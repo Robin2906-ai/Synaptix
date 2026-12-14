@@ -1,86 +1,19 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  getArticles,
+  askTechAI,
+  type Article,
+  type SourceArticle,
+} from "../lib/api";
 
-type Story = {
-  id: number;
-  category: string;
-  source: string;
-  time: string;
-  title: string;
-  summary: string;
-  image: string;
-  impact: string;
-  takeaways: string[];
-  why: string;
-  companies: string[];
+type Message = {
+  role: "user" | "assistant";
+  content: string;
+  sources?: SourceArticle[];
 };
-
-const stories: Story[] = [
-  {
-    id: 1,
-    category: "ARTIFICIAL INTELLIGENCE",
-    source: "Technology Briefing",
-    time: "12 min ago",
-    title:
-      "The next generation of AI is changing how we interact with technology",
-    summary:
-      "Artificial intelligence is moving beyond simple question-and-answer systems. New models are becoming more capable of reasoning, understanding context, and completing complex tasks.",
-    image:
-      "https://images.unsplash.com/photo-1677442136019-21780ecad995?w=1400&q=85",
-    impact: "High impact",
-    takeaways: [
-      "AI models are becoming more capable of multi-step reasoning.",
-      "Businesses are integrating AI into everyday workflows.",
-      "AI agents could automate increasingly complex tasks.",
-    ],
-    why:
-      "This shift could change how businesses operate, how software is developed, and how people interact with computers.",
-    companies: ["OpenAI", "Google", "Microsoft"],
-  },
-  {
-    id: 2,
-    category: "SEMICONDUCTORS",
-    source: "Technology Briefing",
-    time: "28 min ago",
-    title:
-      "The global race for advanced AI chips continues to accelerate",
-    summary:
-      "Demand for advanced processors is growing as technology companies expand their AI infrastructure and invest in next-generation computing.",
-    image:
-      "https://images.unsplash.com/photo-1518770660439-4636190af475?w=1400&q=85",
-    impact: "High impact",
-    takeaways: [
-      "Demand for AI computing continues to increase.",
-      "Advanced chips are essential for training large models.",
-      "Semiconductor supply chains remain strategically important.",
-    ],
-    why:
-      "The ability to design and manufacture advanced chips is becoming a major competitive advantage in the technology industry.",
-    companies: ["NVIDIA", "TSMC", "AMD"],
-  },
-  {
-    id: 3,
-    category: "CLOUD COMPUTING",
-    source: "Technology Briefing",
-    time: "45 min ago",
-    title: "Cloud computing is entering a new era of intelligent infrastructure",
-    summary:
-      "Technology companies are investing in cloud infrastructure designed to support increasingly demanding AI workloads and intelligent applications.",
-    image:
-      "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1400&q=85",
-    impact: "Medium impact",
-    takeaways: [
-      "AI workloads are increasing demand for computing infrastructure.",
-      "Cloud providers are expanding specialized services.",
-      "Efficient infrastructure is becoming a competitive advantage.",
-    ],
-    why:
-      "The infrastructure powering AI will influence the cost, speed, and accessibility of future digital services.",
-    companies: ["Amazon", "Google", "Microsoft"],
-  },
-];
 
 const navigation = [
   { label: "Home", icon: "⌂" },
@@ -90,334 +23,790 @@ const navigation = [
   { label: "Saved", icon: "♡" },
 ];
 
+function formatDate(value: string | null) {
+  if (!value) return "Undated";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Undated"
+    : date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+}
+
+function timestamp(value: string | null) {
+  return Date.parse(value ?? "") || 0;
+}
+
 export default function Home() {
-  const [activeStory, setActiveStory] = useState(0);
-  const [savedStories, setSavedStories] = useState<number[]>([]);
+  const [articles, setArticles] = useState<Article[]>([]);
   const [activeNav, setActiveNav] = useState("Home");
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [category, setCategory] = useState("All");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("latest");
+  const [selected, setSelected] = useState<Article | null>(null);
+  const [saved, setSaved] = useState<number[]>([]);
+  const [company, setCompany] = useState("");
+  const [visibleCount, setVisibleCount] = useState(12);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [messages, setMessages] = useState<Message[]>([]);
   const [question, setQuestion] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [chatError, setChatError] = useState("");
+  const [chatContext, setChatContext] = useState<Article | null>(null);
 
-  const story = stories[activeStory];
-  const isSaved = savedStories.includes(story.id);
+  async function loadNews() {
+    setLoading(true);
+    setError("");
 
-  function nextStory() {
-    setActiveStory((current) => (current + 1) % stories.length);
-    setAssistantOpen(false);
+    try {
+      const result = await getArticles(100);
+      setArticles(result.articles ?? []);
+    } catch {
+      setError("Unable to connect to the Synaptix backend.");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function previousStory() {
-    setActiveStory((current) =>
-      current === 0 ? stories.length - 1 : current - 1
-    );
-    setAssistantOpen(false);
+  useEffect(() => {
+    loadNews();
+
+    try {
+      const stored = JSON.parse(
+        localStorage.getItem("synaptix-bookmarks") ?? "[]"
+      );
+
+      if (Array.isArray(stored)) {
+        setSaved(stored.filter((id) => typeof id === "number"));
+      }
+    } catch {
+      // Ignore invalid local storage.
+    }
+  }, []);
+
+  const categories = useMemo(
+    () => [
+      "All",
+      ...Array.from(
+        new Set(
+          articles
+            .map((a) => a.category)
+            .filter((c): c is string => Boolean(c))
+        )
+      ),
+    ],
+    [articles]
+  );
+
+  const companies = useMemo(() => {
+    const counts: Record<string, number> = {};
+
+    articles.forEach((article) => {
+      new Set(article.companies).forEach((name) => {
+        counts[name] = (counts[name] ?? 0) + 1;
+      });
+    });
+
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [articles]);
+
+  const topics = useMemo(() => {
+    const counts: Record<string, number> = {};
+
+    articles.forEach((article) => {
+      if (article.category) {
+        counts[article.category] =
+          (counts[article.category] ?? 0) + 1;
+      }
+    });
+
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [articles]);
+
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return articles
+      .filter((article) => {
+        if (activeNav === "Saved" && !saved.includes(article.id))
+          return false;
+
+        if (category !== "All" && article.category !== category)
+          return false;
+
+        if (company && !article.companies.includes(company))
+          return false;
+
+        return (
+          !query ||
+          [
+            article.title,
+            article.source,
+            article.category,
+            article.ai_summary,
+            ...article.companies,
+            ...article.technologies,
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(query)
+        );
+      })
+      .sort((a, b) =>
+        sort === "impact"
+          ? b.importance - a.importance ||
+          timestamp(b.published_at) - timestamp(a.published_at)
+          : timestamp(b.published_at) - timestamp(a.published_at)
+      );
+  }, [articles, activeNav, saved, category, company, search, sort]);
+
+  const featured =
+    activeNav === "Home" &&
+      category === "All" &&
+      !search &&
+      !company
+      ? filtered[0]
+      : null;
+
+  const feed = featured
+    ? filtered.filter((a) => a.id !== featured.id)
+    : filtered;
+
+  function navigate(label: string) {
+    setActiveNav(label);
+    setSelected(null);
+    setCategory("All");
+    setCompany("");
+    setSearch("");
+    setVisibleCount(12);
   }
 
-  function toggleSaved() {
-    setSavedStories((current) =>
-      current.includes(story.id)
-        ? current.filter((id) => id !== story.id)
-        : [...current, story.id]
+  function toggleSaved(id: number) {
+    const updated = saved.includes(id)
+      ? saved.filter((value) => value !== id)
+      : [...saved, id];
+
+    setSaved(updated);
+
+    try {
+      localStorage.setItem(
+        "synaptix-bookmarks",
+        JSON.stringify(updated)
+      );
+    } catch {
+      // Bookmarks remain available for this session.
+    }
+  }
+
+  function openArticle(article: Article) {
+    setSelected(article);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openAI(article?: Article) {
+    navigate("AI Assistant");
+    setChatContext(article ?? null);
+    setQuestion("");
+  }
+
+  async function sendQuestion(text: string) {
+    const value = text.trim();
+
+    if (!value || asking) return;
+
+    setAsking(true);
+    setChatError("");
+    setQuestion("");
+
+    setMessages((old) => [
+      ...old,
+      { role: "user", content: value },
+    ]);
+
+    try {
+      const context = chatContext
+        ? `Regarding the article "${chatContext.title}": `
+        : "";
+
+      const result = await askTechAI(context + value);
+
+      const answer = Array.isArray(result.answer)
+        ? result.answer[0]
+        : result.answer ?? "No answer received.";
+
+      const sources = Array.isArray(result.answer)
+        ? result.answer[1]
+        : [];
+
+      setMessages((old) => [
+        ...old,
+        { role: "assistant", content: answer, sources },
+      ]);
+    } catch {
+      setChatError("Unable to generate an answer. Please retry.");
+      setQuestion(value);
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  function NewsCard({
+    article,
+    featuredCard = false,
+  }: {
+    article: Article;
+    featuredCard?: boolean;
+  }) {
+    return (
+      <article
+        className={`news-card ${featuredCard ? "featured-card" : ""}`}
+      >
+        <div className="card-meta">
+          <span className="category-label">
+            {article.category ?? "Technology"}
+          </span>
+
+          <button
+            className="icon-button"
+            aria-label={
+              saved.includes(article.id)
+                ? "Remove bookmark"
+                : "Bookmark article"
+            }
+            onClick={() => toggleSaved(article.id)}
+          >
+            {saved.includes(article.id) ? "♥" : "♡"}
+          </button>
+        </div>
+
+        <button
+          className="card-headline"
+          onClick={() => openArticle(article)}
+        >
+          {article.title}
+        </button>
+
+        <p className="card-summary">
+          {article.ai_summary ?? article.beginner_explanation ??
+            "Read the story for more information."}
+        </p>
+
+        <div className="card-tags">
+          {article.companies.slice(0, 3).map((name) => (
+            <button
+              key={name}
+              onClick={() => {
+                navigate("Explore");
+                setCompany(name);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+
+        <div className="card-footer">
+          <span>
+            {article.source} · {formatDate(article.published_at)}
+          </span>
+
+          <button onClick={() => openArticle(article)}>
+            Read →
+          </button>
+        </div>
+      </article>
     );
   }
 
   return (
-    <main className="rs-app">
-      <aside className="desktop-sidebar">
-        <a className="brand" href="#" aria-label="RS Insight home">
-          <span className="brand-symbol">RS</span>
-          <span className="brand-copy">
-            <strong>RS Insight</strong>
-            <small>Technology, explained.</small>
+    <main className="synaptix-app">
+      <aside className="sidebar">
+        <button className="brand" onClick={() => navigate("Home")}>
+          <span className="brand-mark">S</span>
+          <span>
+            <strong>Synaptix</strong>
+            <small>Intelligence. Connected.</small>
           </span>
-        </a>
+        </button>
 
-        <div className="sidebar-label">WORKSPACE</div>
-        <nav className="side-navigation">
+        <div className="nav-label">WORKSPACE</div>
+
+        <nav className="navigation">
           {navigation.map((item) => (
             <button
               key={item.label}
-              className={`side-link ${activeNav === item.label ? "selected" : ""}`}
-              onClick={() => setActiveNav(item.label)}
+              className={activeNav === item.label ? "active" : ""}
+              onClick={() => navigate(item.label)}
             >
               <span className="nav-icon">{item.icon}</span>
-              <span>{item.label}</span>
-              {item.label === "Saved" && savedStories.length > 0 && (
-                <span className="saved-count">{savedStories.length}</span>
+              {item.label}
+
+              {item.label === "Saved" && saved.length > 0 && (
+                <small className="nav-count">{saved.length}</small>
               )}
             </button>
           ))}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="sidebar-user">
-            <div className="user-avatar">R</div>
-            <div>
-              <strong>My workspace</strong>
-              <small>Personal edition</small>
-            </div>
-            <span className="user-more">···</span>
+          <span className="avatar">R</span>
+          <div>
+            <strong>My workspace</strong>
+            <small>Personal edition</small>
           </div>
         </div>
       </aside>
 
-      <section className="main-panel">
-        <header className="top-header">
-          <div className="mobile-brand">
-            <span className="brand-symbol">RS</span>
-            <strong>RS Insight</strong>
+      <section className="workspace">
+        <header className="header">
+          <button
+            className="mobile-logo"
+            onClick={() => navigate("Home")}
+          >
+            <span className="brand-mark">S</span>
+            Synaptix
+          </button>
+
+          <div className="global-search">
+            <span>⌕</span>
+            <input
+              placeholder="Search news, companies, technologies..."
+              value={search}
+              onChange={(event) => {
+                setActiveNav("Explore");
+                setSelected(null);
+                setCompany("");
+                setCategory("All");
+                setSearch(event.target.value);
+                setVisibleCount(12);
+              }}
+            />
           </div>
 
-          <div className="desktop-breadcrumb">
-            <span>Workspace</span>
-            <span className="breadcrumb-divider">/</span>
-            <strong>Daily briefing</strong>
-          </div>
+          <button
+            className="header-refresh"
+            onClick={loadNews}
+            disabled={loading}
+          >
+            ↻ <span>Refresh</span>
+          </button>
 
-          <div className="header-actions">
-            <span className="edition-status">
-              <i />
-              Daily briefing
-            </span>
-            <button
-              className="header-save"
-              onClick={toggleSaved}
-              aria-label={isSaved ? "Remove bookmark" : "Save story"}
-            >
-              {isSaved ? "♥" : "♡"}
-            </button>
-            <div className="user-avatar header-avatar">R</div>
-          </div>
+          <span className="avatar">R</span>
         </header>
 
-        <div className="page-content">
-          <section className="welcome">
-            <div>
-              <div className="date-label">TUESDAY, NOVEMBER 3, 2026</div>
-              <h1>Technology, explained.</h1>
-              <p>
-                A clearer perspective on the technology shaping our world.
-              </p>
-            </div>
-            <div className="briefing-counter">
-              <span>YOUR BRIEFING</span>
-              <strong>
-                {String(activeStory + 1).padStart(2, "0")}
-                <small> / {String(stories.length).padStart(2, "0")}</small>
-              </strong>
-            </div>
-          </section>
+        <div className="workspace-content">
+          {activeNav === "AI Assistant" ? (
+            <section className="ai-workspace">
+              <div className="ai-header">
+                <div>
+                  <span className="eyebrow">INTELLIGENCE ENGINE</span>
+                  <h1>Synaptix AI</h1>
+                  <p>Research technology with grounded answers.</p>
+                </div>
 
-          <div className="dashboard-grid">
-            <article className="article">
-              <div className="article-meta">
-                <span className="article-category">{story.category}</span>
-                <span className="meta-separator">·</span>
-                <span>{story.time}</span>
-                <span className="meta-separator">·</span>
-                <span>{story.source}</span>
+                <button
+                  className="secondary-button"
+                  disabled={asking}
+                  onClick={() => {
+                    setMessages([]);
+                    setChatContext(null);
+                    setChatError("");
+                    setQuestion("");
+                  }}
+                >
+                  + New chat
+                </button>
               </div>
 
-              <h2 className="article-title">{story.title}</h2>
+              {chatContext && (
+                <div className="context-bar">
+                  <span>Article: {chatContext.title}</span>
+                  <button onClick={() => setChatContext(null)}>×</button>
+                </div>
+              )}
 
-              <div className="article-image-wrap">
-                <img
-                  className="article-image"
-                  src={story.image}
-                  alt="Technology story"
+              <div className="messages">
+                {messages.length === 0 && (
+                  <div className="ai-welcome">
+                    <div className="ai-symbol">✳</div>
+                    <h2>What would you like to understand?</h2>
+                    <p>Explore the technology shaping our world.</p>
+
+                    <div className="suggestion-grid">
+                      {[
+                        "What are the latest developments in AI?",
+                        "Explain recent semiconductor developments.",
+                        "What is happening in cybersecurity?",
+                        "Which companies are featured in recent news?",
+                      ].map((text) => (
+                        <button
+                          key={text}
+                          onClick={() => sendQuestion(text)}
+                        >
+                          {text} ↗
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {messages.map((message, index) => (
+                  <div
+                    className={`message ${message.role}`}
+                    key={index}
+                  >
+                    <strong>
+                      {message.role === "user" ? "You" : "Synaptix AI"}
+                    </strong>
+                    <p>{message.content}</p>
+
+                    {!!message.sources?.length && (
+                      <div className="source-list">
+                        <small>RETRIEVED SOURCES</small>
+                        {message.sources.map((source) => (
+                          <a
+                            key={source.number}
+                            href={source.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            [{source.number}] {source.title} ↗
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                {asking && (
+                  <div className="thinking">
+                    Searching articles and generating insights…
+                  </div>
+                )}
+
+                {chatError && <p className="error">{chatError}</p>}
+              </div>
+
+              <form
+                className="chat-composer"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  sendQuestion(question);
+                }}
+              >
+                <input
+                  placeholder="Ask a technology question..."
+                  value={question}
+                  onChange={(event) => setQuestion(event.target.value)}
                 />
-                <span className="impact-pill">{story.impact}</span>
-                <span className="image-counter">
-                  {String(activeStory + 1).padStart(2, "0")} /{" "}
-                  {String(stories.length).padStart(2, "0")}
+                <button disabled={asking || !question.trim()}>
+                  ↑
+                </button>
+              </form>
+
+              <p className="ai-disclaimer">
+                AI answers may contain errors. Verify important claims
+                using the original sources.
+              </p>
+            </section>
+          ) : selected ? (
+            <section className="reader">
+              <button
+                className="back-button"
+                onClick={() => setSelected(null)}
+              >
+                ← Back to feed
+              </button>
+
+              <div className="card-meta">
+                <span className="category-label">
+                  {selected.category ?? "Technology"}
+                </span>
+                <span className="muted">
+                  {selected.source} · {formatDate(selected.published_at)}
                 </span>
               </div>
 
-              <div className="article-toolbar">
+              <h1>{selected.title}</h1>
+
+              <div className="reader-actions">
                 <button
-                  className={`text-action ${isSaved ? "is-saved" : ""}`}
-                  onClick={toggleSaved}
+                  className="primary-button"
+                  onClick={() => openAI(selected)}
                 >
-                  {isSaved ? "♥ Saved" : "♡ Save story"}
+                  ✳ Ask AI about this story
                 </button>
-                <div className="story-controls">
-                  <button onClick={previousStory} aria-label="Previous story">
-                    ←
-                  </button>
-                  <button onClick={nextStory} aria-label="Next story">
-                    →
-                  </button>
-                </div>
-              </div>
 
-              <section className="article-section summary-block">
-                <div className="section-kicker">
-                  <span className="section-sparkle">✳</span>
-                  <span>THE BIG PICTURE</span>
-                  <span className="ai-chip">AI SUMMARY</span>
-                </div>
-                <p className="article-paragraph">{story.summary}</p>
-              </section>
-
-              <section className="article-section">
-                <h3 className="section-title">Key takeaways</h3>
-                <div className="takeaways">
-                  {story.takeaways.map((item, index) => (
-                    <div className="takeaway" key={item}>
-                      <span className="takeaway-index">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <p>{item}</p>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <section className="article-section">
-                <h3 className="section-title">Why it matters</h3>
-                <p className="article-paragraph">{story.why}</p>
-              </section>
-
-              <section className="article-section company-section">
-                <h3 className="section-title">Companies in this story</h3>
-                <div className="company-tags">
-                  {story.companies.map((company) => (
-                    <span key={company}>{company}</span>
-                  ))}
-                </div>
-              </section>
-
-              <div className="article-footer-actions">
                 <button
-                  className="ask-ai-button"
-                  onClick={() => setAssistantOpen(!assistantOpen)}
+                  className="secondary-button"
+                  onClick={() => toggleSaved(selected.id)}
                 >
-                  <span>✳</span>
-                  Ask AI about this story
-                  <span className="ask-arrow">↗</span>
-                </button>
-                <button className="next-article-button" onClick={nextStory}>
-                  Next story <span>→</span>
+                  {saved.includes(selected.id) ? "♥ Saved" : "♡ Save"}
                 </button>
               </div>
 
-              {assistantOpen && (
-                <section className="assistant-panel">
-                  <div className="assistant-heading">
-                    <span className="assistant-icon">✳</span>
-                    <div>
-                      <strong>RS AI Assistant</strong>
-                      <small>Explore this story in more depth</small>
-                    </div>
-                    <button
-                      onClick={() => setAssistantOpen(false)}
-                      aria-label="Close assistant"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <form
-                    className="assistant-form"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (question.trim()) {
-                        alert(
-                          "The AI assistant will be connected to your RAG backend in the next integration step."
-                        );
-                        setQuestion("");
-                      }
-                    }}
-                  >
-                    <input
-                      value={question}
-                      onChange={(event) => setQuestion(event.target.value)}
-                      placeholder="Ask a question about this article..."
-                    />
-                    <button type="submit" aria-label="Send question">
-                      ↑
-                    </button>
-                  </form>
-                  <small className="assistant-note">
-                    Article context will be included when the AI backend is
-                    connected.
-                  </small>
+              {[
+                ["The big picture", selected.ai_summary],
+                ["Explained simply", selected.beginner_explanation],
+                ["Why it matters", selected.why_it_matters],
+              ].map(([title, content]) => (
+                <section className="reader-section" key={title}>
+                  <h2>{title}</h2>
+                  <p>{content ?? "Not available yet."}</p>
                 </section>
-              )}
-            </article>
+              ))}
 
-            <aside className="insight-rail">
-              <section className="rail-card briefing-card">
-                <div className="rail-heading">
-                  <h3>Today&apos;s briefing</h3>
-                  <span>✳</span>
-                </div>
-                <p>Your technology intelligence, in one place.</p>
-                <div className="rail-stat">
-                  <strong>{String(stories.length).padStart(2, "0")}</strong>
-                  <span>Featured stories</span>
-                </div>
-                <div className="rail-stat">
-                  <strong>05</strong>
-                  <span>Trending topics</span>
+              <section className="reader-section">
+                <h2>Companies and technologies</h2>
+                <div className="card-tags">
+                  {[...selected.companies, ...selected.technologies]
+                    .map((tag, index) => (
+                      <span key={`${tag}-${index}`}>{tag}</span>
+                    ))}
                 </div>
               </section>
 
-              <section className="rail-card">
-                <div className="rail-heading">
-                  <h3>Trending topics</h3>
-                  <button onClick={() => setActiveNav("Explore")}>
-                    Explore
+              <a
+                className="original-link"
+                href={selected.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Read original article at {selected.source} ↗
+              </a>
+            </section>
+          ) : (
+            <>
+              <div className="page-heading">
+                <div>
+                  <span className="eyebrow">
+                    TECHNOLOGY INTELLIGENCE
+                  </span>
+                  <h1>
+                    {activeNav === "Home"
+                      ? "Your daily intelligence."
+                      : activeNav}
+                  </h1>
+                  <p>
+                    {activeNav === "Home"
+                      ? "Discover, understand and connect what matters."
+                      : activeNav === "Saved"
+                        ? "Your personal reading collection."
+                        : activeNav === "Companies"
+                          ? "Discover companies featured in our coverage."
+                          : "Explore the world of technology."}
+                  </p>
+                </div>
+
+                <button
+                  className="primary-button"
+                  onClick={() => openAI()}
+                >
+                  ✳ Ask Synaptix
+                </button>
+              </div>
+
+              {loading ? (
+                <div className="empty-state">Loading your briefing…</div>
+              ) : error ? (
+                <div className="empty-state">
+                  <p>{error}</p>
+                  <button className="primary-button" onClick={loadNews}>
+                    Retry
                   </button>
                 </div>
-                {[
-                  ["01", "Artificial Intelligence"],
-                  ["02", "Semiconductors"],
-                  ["03", "Cloud computing"],
-                  ["04", "Robotics"],
-                  ["05", "Cybersecurity"],
-                ].map(([number, name]) => (
-                  <div className="topic-row" key={number}>
-                    <span>{number}</span>
-                    <strong>{name}</strong>
-                    <span>↗</span>
+              ) : activeNav === "Companies" ? (
+                <div className="company-grid">
+                  {companies.map(([name, count]) => (
+                    <button
+                      className="company-card"
+                      key={name}
+                      onClick={() => {
+                        navigate("Explore");
+                        setCompany(name);
+                      }}
+                    >
+                      <span className="company-logo">
+                        {name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <strong>{name}</strong>
+                      <small>{count} featured articles</small>
+                      <span>Explore company →</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <div className="filter-bar">
+                    <div className="category-tabs">
+                      {categories.map((name) => (
+                        <button
+                          key={name}
+                          className={category === name ? "active" : ""}
+                          onClick={() => {
+                            setCategory(name);
+                            setVisibleCount(12);
+                          }}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+
+                    <select
+                      value={sort}
+                      onChange={(event) => setSort(event.target.value)}
+                      aria-label="Sort articles"
+                    >
+                      <option value="latest">Latest first</option>
+                      <option value="impact">Highest impact</option>
+                    </select>
                   </div>
-                ))}
-              </section>
 
-              <section className="principle-card">
-                <span>“</span>
-                <p>
-                  Understanding technology is more valuable than simply
-                  following it.
-                </p>
-                <small>THE RS INSIGHT PRINCIPLE</small>
-              </section>
-            </aside>
-          </div>
+                  {company && (
+                    <div className="context-bar">
+                      <span>Company: {company}</span>
+                      <button onClick={() => setCompany("")}>×</button>
+                    </div>
+                  )}
 
-          <footer className="desktop-footer">
-            <span>© 2026 RS Insight</span>
-            <span>Technology, explained.</span>
-          </footer>
+                  <div className="dashboard">
+                    <section className="feed">
+                      {featured && (
+                        <div className="featured-section">
+                          <div className="section-heading">
+                            <h2>Featured story</h2>
+                            <span>EDITORIAL BRIEFING</span>
+                          </div>
+                          <NewsCard article={featured} featuredCard />
+                        </div>
+                      )}
+
+                      <div className="section-heading">
+                        <h2>
+                          {activeNav === "Saved"
+                            ? "Saved stories"
+                            : "Latest developments"}
+                        </h2>
+                        <span>{filtered.length} STORIES</span>
+                      </div>
+
+                      <div className="news-grid">
+                        {feed.slice(0, visibleCount).map((article) => (
+                          <NewsCard key={article.id} article={article} />
+                        ))}
+                      </div>
+
+                      {filtered.length === 0 && (
+                        <div className="empty-state">
+                          No matching articles found.
+                        </div>
+                      )}
+
+                      {feed.length > visibleCount && (
+                        <button
+                          className="load-more"
+                          onClick={() => setVisibleCount((n) => n + 12)}
+                        >
+                          Load more stories ↓
+                        </button>
+                      )}
+                    </section>
+
+                    <aside className="right-rail">
+                      <section className="rail-card">
+                        <div className="section-heading">
+                          <h2>Coverage overview</h2>
+                        </div>
+
+                        <div className="stat">
+                          <strong>{articles.length}</strong>
+                          <span>Loaded stories</span>
+                        </div>
+                        <div className="stat">
+                          <strong>{companies.length}</strong>
+                          <span>Companies</span>
+                        </div>
+                        <div className="stat">
+                          <strong>{categories.length - 1}</strong>
+                          <span>Topics</span>
+                        </div>
+                      </section>
+
+                      <section className="rail-card">
+                        <div className="section-heading">
+                          <h2>Top covered topics</h2>
+                        </div>
+
+                        {topics.slice(0, 5).map(([name, count]) => (
+                          <button
+                            className="rail-row"
+                            key={name}
+                            onClick={() => {
+                              navigate("Explore");
+                              setCategory(name);
+                            }}
+                          >
+                            <span>{name}</span>
+                            <small>{count}</small>
+                          </button>
+                        ))}
+                      </section>
+
+                      <section className="rail-card">
+                        <div className="section-heading">
+                          <h2>Featured companies</h2>
+                        </div>
+
+                        {companies.slice(0, 5).map(([name, count]) => (
+                          <button
+                            className="rail-row"
+                            key={name}
+                            onClick={() => {
+                              navigate("Explore");
+                              setCompany(name);
+                            }}
+                          >
+                            <span>{name}</span>
+                            <small>{count}</small>
+                          </button>
+                        ))}
+                      </section>
+
+                      <section className="rail-card ai-promo">
+                        <span className="eyebrow">✳ SYNAPTIX AI</span>
+                        <h2>Go beyond the headlines.</h2>
+                        <p>
+                          Ask questions and explore the context behind
+                          technology developments.
+                        </p>
+                        <button onClick={() => openAI()}>
+                          Start researching ↗
+                        </button>
+                      </section>
+                    </aside>
+                  </div>
+                </>
+              )}
+            </>
+          )}
         </div>
       </section>
 
-      <nav className="mobile-navigation">
-        {[
-          ["Home", "⌂"],
-          ["Explore", "⌕"],
-          ["AI Assistant", "✳"],
-          ["Saved", "♡"],
-        ].map(([label, icon]) => (
+      <nav className="mobile-nav">
+        {navigation.map((item) => (
           <button
-            key={label}
-            className={activeNav === label ? "mobile-nav-active" : ""}
-            onClick={() => {
-              setActiveNav(label);
-              if (label === "AI Assistant") setAssistantOpen(true);
-            }}
+            key={item.label}
+            className={activeNav === item.label ? "active" : ""}
+            onClick={() => navigate(item.label)}
           >
-            <span>{icon}</span>
-            <small>{label}</small>
+            <span>{item.icon}</span>
+            <small>{item.label}</small>
           </button>
         ))}
       </nav>

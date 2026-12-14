@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TechPulse | Technology Intelligence",
-  description:
-    "AI-powered technology intelligence platform",
+  title: "Synaptix — Intelligence. Connected.",
+  description: "AI-powered technology intelligence platform.",
+  applicationName: "Synaptix",
 };
 
 export default function RootLayout({
