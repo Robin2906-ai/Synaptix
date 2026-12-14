@@ -1,0 +1,9 @@
+feedparser>=6.0,<7.0
+psycopg[binary]>=3.3,<4.0
+fastapi
+uvicorn
+pydantic
+python-dotenv
+openai
+sentence-transformers
+tavily-python
