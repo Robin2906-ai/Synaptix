@@ -30,7 +30,7 @@ def scrape_websites(results, batch_size=5):
 
         except Exception as error:
 
-            print(f"Extraction error: {error}")
+            print(f"Extraction error: {type(error).__name__}")
 
     enriched = []
 

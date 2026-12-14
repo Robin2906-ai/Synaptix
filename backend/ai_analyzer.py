@@ -1,30 +1,21 @@
-import os
 import json
 
-from dotenv import load_dotenv
-from openai import OpenAI
+from openai_config import OPENAI_MODEL, get_openai_client
 
 
 # ============================================
-# 1. LOAD ENVIRONMENT VARIABLES
+# 1. CONNECT TO OPENAI
 # ============================================
 
-load_dotenv()
-
-api_key = os.getenv("OPENROUTER_API_KEY")
-
-if not api_key:
-    raise ValueError("OPENROUTER_API_KEY not found")
+client = None
+MODEL = OPENAI_MODEL
 
 
-# ============================================
-# 2. CONNECT TO OPENROUTER
-# ============================================
-
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=api_key
-)
+def _get_client():
+    global client
+    if client is None:
+        client = get_openai_client()
+    return client
 
 
 # ============================================
@@ -33,13 +24,15 @@ client = OpenAI(
 
 def analyze_article(title, description):
 
-    response = client.chat.completions.create(
+    response = _get_client().chat.completions.create(
 
-        # OpenRouter model
-        model="openai/gpt-4.1-mini",
+        # OpenAI model
+        model=MODEL,
 
         # Maximum output tokens
-        max_tokens=1000,
+        max_completion_tokens=1000,
+        reasoning_effort="low",
+        response_format={"type": "json_object"},
 
         messages=[
             {
@@ -140,9 +133,7 @@ Description:
 
     if not result:
 
-        print("\n========== OPENROUTER RESPONSE ==========")
-        print(response)
-        print("=========================================\n")
+        print("\n========== OPENAI EMPTY RESPONSE ==========")
 
         raise ValueError(
             "AI returned an empty response"
@@ -160,8 +151,6 @@ Description:
     except json.JSONDecodeError:
 
         print("\n========== INVALID JSON ==========")
-        print(result)
-        print("==================================\n")
 
         raise ValueError(
             "AI returned invalid JSON"

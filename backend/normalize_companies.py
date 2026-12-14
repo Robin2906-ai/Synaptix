@@ -1,149 +1,103 @@
+import os
+
 import psycopg
 
-
-# ============================================
-# DATABASE CONNECTION
-# ============================================
-
-connection = psycopg.connect("dbname=technews")
-cursor = connection.cursor()
+from openai_config import load_project_env
 
 
-# ============================================
-# KNOWN COMPANY NAME NORMALIZATIONS
-# ============================================
-
-normalizations = {
+DEFAULT_NORMALIZATIONS = {
     "Anthropics": "Anthropic",
 }
 
 
-# ============================================
-# NORMALIZE COMPANIES
-# ============================================
+def normalize_companies(normalizations=None):
+    """Merge or rename known duplicate company names in PostgreSQL."""
+    load_project_env()
+    mapping = normalizations or DEFAULT_NORMALIZATIONS
 
-print("\n============================================")
-print("       COMPANY NORMALIZATION")
-print("============================================")
+    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"))
+    cursor = connection.cursor()
 
+    print("\n============================================")
+    print("       COMPANY NORMALIZATION")
+    print("============================================")
 
-for old_name, new_name in normalizations.items():
+    try:
+        for old_name, new_name in mapping.items():
+            print(f"\nChecking: {old_name} → {new_name}")
 
-    print(f"\nChecking: {old_name} → {new_name}")
-
-    # Find old company
-    cursor.execute(
-        """
-        SELECT id
-        FROM companies
-        WHERE LOWER(name) = LOWER(%s)
-        """,
-        (old_name,)
-    )
-
-    old_company = cursor.fetchone()
-
-    if not old_company:
-        print(f"⏭️ {old_name} not found")
-        continue
-
-    old_company_id = old_company[0]
-
-    # Check if canonical company already exists
-    cursor.execute(
-        """
-        SELECT id
-        FROM companies
-        WHERE LOWER(name) = LOWER(%s)
-        """,
-        (new_name,)
-    )
-
-    new_company = cursor.fetchone()
-
-    if new_company:
-
-        new_company_id = new_company[0]
-
-        print(
-            f"Found existing canonical company: "
-            f"{new_name}"
-        )
-
-        # Copy relationships to canonical company
-        cursor.execute(
-            """
-            INSERT INTO article_companies
-            (
-                article_id,
-                company_id
+            cursor.execute(
+                """
+                SELECT id
+                FROM companies
+                WHERE LOWER(name) = LOWER(%s)
+                """,
+                (old_name,),
             )
-            SELECT
-                article_id,
-                %s
-            FROM article_companies
-            WHERE company_id = %s
-            ON CONFLICT DO NOTHING
-            """,
-            (
-                new_company_id,
-                old_company_id
+            old_company = cursor.fetchone()
+            if not old_company:
+                print(f"⏭️ {old_name} not found")
+                continue
+
+            old_company_id = old_company[0]
+            cursor.execute(
+                """
+                SELECT id
+                FROM companies
+                WHERE LOWER(name) = LOWER(%s)
+                """,
+                (new_name,),
             )
-        )
+            new_company = cursor.fetchone()
 
-        # Remove old relationships
-        cursor.execute(
-            """
-            DELETE FROM article_companies
-            WHERE company_id = %s
-            """,
-            (old_company_id,)
-        )
+            if new_company:
+                new_company_id = new_company[0]
+                print(f"Found existing canonical company: {new_name}")
+                cursor.execute(
+                    """
+                    INSERT INTO article_companies (article_id, company_id)
+                    SELECT article_id, %s
+                    FROM article_companies
+                    WHERE company_id = %s
+                    ON CONFLICT DO NOTHING
+                    """,
+                    (new_company_id, old_company_id),
+                )
+                cursor.execute(
+                    """
+                    DELETE FROM article_companies
+                    WHERE company_id = %s
+                    """,
+                    (old_company_id,),
+                )
+                cursor.execute(
+                    """
+                    DELETE FROM companies
+                    WHERE id = %s
+                    """,
+                    (old_company_id,),
+                )
+                print("✅ Merged successfully")
+            else:
+                cursor.execute(
+                    """
+                    UPDATE companies
+                    SET name = %s
+                    WHERE id = %s
+                    """,
+                    (new_name, old_company_id),
+                )
+                print("✅ Renamed successfully")
 
-        # Remove old company
-        cursor.execute(
-            """
-            DELETE FROM companies
-            WHERE id = %s
-            """,
-            (old_company_id,)
-        )
+        connection.commit()
+    finally:
+        cursor.close()
+        connection.close()
 
-        print("✅ Merged successfully")
-
-    else:
-
-        # Simply rename if canonical name doesn't exist
-        cursor.execute(
-            """
-            UPDATE companies
-            SET name = %s
-            WHERE id = %s
-            """,
-            (
-                new_name,
-                old_company_id
-            )
-        )
-
-        print("✅ Renamed successfully")
-
-
-# ============================================
-# COMMIT
-# ============================================
-
-connection.commit()
-
-
-# ============================================
-# CLOSE
-# ============================================
-
-cursor.close()
-connection.close()
+    print("\n============================================")
+    print("     NORMALIZATION FINISHED")
+    print("============================================")
 
 
-print("\n============================================")
-print("     NORMALIZATION FINISHED")
-print("============================================")
+if __name__ == "__main__":
+    normalize_companies()

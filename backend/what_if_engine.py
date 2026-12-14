@@ -1,42 +1,22 @@
-import os
 import psycopg
 
-from dotenv import load_dotenv
-from openai import OpenAI
-from sentence_transformers import SentenceTransformer
+from local_embeddings import get_embedding_model
+from openai_config import OPENAI_MODEL, get_openai_client
 
 
 # ============================================
-# LOAD ENVIRONMENT
+# OPENAI CLIENT
 # ============================================
 
-load_dotenv()
-
-api_key = os.getenv("OPENROUTER_API_KEY")
-
-if not api_key:
-    raise ValueError("OPENROUTER_API_KEY not found")
+client = None
+MODEL = OPENAI_MODEL
 
 
-# ============================================
-# OPENROUTER CLIENT
-# ============================================
-
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=api_key
-)
-
-
-# ============================================
-# EMBEDDING MODEL
-# ============================================
-
-print("Loading embedding model...")
-
-model = SentenceTransformer("all-MiniLM-L6-v2")
-
-print("Embedding model loaded!")
+def _get_client():
+    global client
+    if client is None:
+        client = get_openai_client()
+    return client
 
 
 # ============================================
@@ -45,7 +25,7 @@ print("Embedding model loaded!")
 
 def retrieve_articles(query, limit=5):
 
-    query_embedding = model.encode(query)
+    query_embedding = get_embedding_model().encode(query)
 
     embedding_string = "[" + ",".join(
         str(float(value))
@@ -155,9 +135,9 @@ Why It Matters:
 
 def generate_what_if_analysis(question, context):
 
-    response = client.chat.completions.create(
-        model="openai/gpt-4.1-mini",
-        max_tokens=1800,
+    response = _get_client().chat.completions.create(
+        model=MODEL,
+        max_completion_tokens=1800,
         messages=[
             {
                 "role": "system",

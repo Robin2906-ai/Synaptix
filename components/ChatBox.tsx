@@ -35,8 +35,6 @@ export default function ChatBox({
                 : prompt;
             const result = await askTechAI(context);
 
-            console.log("CHAT RESPONSE:", result);
-
             /*
              Backend response:
       
@@ -80,8 +78,8 @@ export default function ChatBox({
 
             setError("No valid answer received from TechPulse AI.");
 
-        } catch (err) {
-            console.error("CHAT ERROR:", err);
+        } catch {
+            console.error("Chat request failed.");
 
             setError(
                 "Sorry, I could not connect to the Tech Intelligence AI. Make sure the FastAPI backend is running on port 8000."

@@ -1,77 +1,57 @@
+import json
 import os
+
 import psycopg
-from dotenv import load_dotenv
-from openai import OpenAI
+
+from openai_config import OPENAI_MODEL, get_openai_client, load_project_env
 
 
-# ============================================
-# LOAD ENVIRONMENT
-# ============================================
-
-load_dotenv()
-
-api_key = os.getenv("OPENROUTER_API_KEY")
-
-if not api_key:
-    raise ValueError("OPENROUTER_API_KEY not found")
+client = None
+MODEL = OPENAI_MODEL
 
 
-# ============================================
-# OPENROUTER
-# ============================================
-
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=api_key
-)
+def _get_client():
+    global client
+    if client is None:
+        client = get_openai_client()
+    return client
 
 
-# ============================================
-# DATABASE
-# ============================================
+def clean_companies():
+    """Normalize stored company names using the configured OpenAI model."""
+    load_project_env()
+    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"))
+    cursor = connection.cursor()
 
-connection = psycopg.connect("dbname=technews")
-cursor = connection.cursor()
+    try:
+        cursor.execute(
+            """
+            SELECT id, name
+            FROM companies
+            ORDER BY name
+            """
+        )
+        companies = cursor.fetchall()
 
+        print("\n============================================")
+        print("          COMPANY NORMALIZATION")
+        print("============================================")
+        print(f"Companies found: {len(companies)}")
 
-# ============================================
-# GET COMPANIES
-# ============================================
+        for company_id, company_name in companies:
+            print("\n--------------------------------------------")
+            print(f"Company: {company_name}")
+            print("--------------------------------------------")
 
-cursor.execute(
-    """
-    SELECT id, name
-    FROM companies
-    ORDER BY name
-    """
-)
-
-companies = cursor.fetchall()
-
-print("\n============================================")
-print("          COMPANY NORMALIZATION")
-print("============================================")
-
-print(f"Companies found: {len(companies)}")
-
-
-# ============================================
-# NORMALIZE EACH COMPANY NAME
-# ============================================
-
-for company_id, company_name in companies:
-
-    print("\n--------------------------------------------")
-    print(f"Company: {company_name}")
-    print("--------------------------------------------")
-
-    response = client.chat.completions.create(
-        model="openai/gpt-4.1-mini",
-        max_tokens=100,
-        messages=[
-            {
-                "role": "system",
-                "content": """
+            response = _get_client().chat.completions.create(
+                model=MODEL,
+                max_completion_tokens=300,
+                reasoning_effort="low",
+                response_format={"type": "json_object"},
+                messages=[
+                    {
+                        "role": "system",
+                        "content": """
 You normalize technology company names.
 
 Return ONLY JSON.
@@ -95,104 +75,76 @@ Rules:
    removing them yet.
 7. Return only JSON.
 """
-            },
-            {
-                "role": "user",
-                "content": company_name
-            }
-        ]
-    )
-
-    result = response.choices[0].message.content
-
-    if not result:
-        print("❌ Empty AI response")
-        continue
-
-    import json
-
-    try:
-
-        data = json.loads(result)
-
-        canonical_name = data.get(
-            "canonical_name",
-            company_name
-        ).strip()
-
-        print(f"→ {canonical_name}")
-
-        if canonical_name != company_name:
-
-            # Check whether canonical company already exists
-            cursor.execute(
-                """
-                SELECT id
-                FROM companies
-                WHERE LOWER(name) = LOWER(%s)
-                """,
-                (canonical_name,)
+                    },
+                    {
+                        "role": "user",
+                        "content": company_name,
+                    },
+                ],
             )
 
-            existing = cursor.fetchone()
+            result = response.choices[0].message.content
+            if not result:
+                print("❌ Empty AI response")
+                continue
 
-            if existing:
+            try:
+                data = json.loads(result)
+                canonical_name = data.get("canonical_name", company_name).strip()
+                print(f"→ {canonical_name}")
 
-                canonical_id = existing[0]
-
-                # Move article relationships
-                cursor.execute(
-                    """
-                    UPDATE article_companies
-                    SET company_id = %s
-                    WHERE company_id = %s
-                    ON CONFLICT DO NOTHING
-                    """,
-                    (
-                        canonical_id,
-                        company_id
+                if canonical_name != company_name:
+                    cursor.execute(
+                        """
+                        SELECT id
+                        FROM companies
+                        WHERE LOWER(name) = LOWER(%s)
+                        """,
+                        (canonical_name,),
                     )
-                )
+                    existing = cursor.fetchone()
 
-                # Remove old company
-                cursor.execute(
-                    """
-                    DELETE FROM companies
-                    WHERE id = %s
-                    """,
-                    (company_id,)
-                )
+                    if existing:
+                        canonical_id = existing[0]
+                        cursor.execute(
+                            """
+                            UPDATE article_companies
+                            SET company_id = %s
+                            WHERE company_id = %s
+                            ON CONFLICT DO NOTHING
+                            """,
+                            (canonical_id, company_id),
+                        )
+                        cursor.execute(
+                            """
+                            DELETE FROM companies
+                            WHERE id = %s
+                            """,
+                            (company_id,),
+                        )
+                    else:
+                        cursor.execute(
+                            """
+                            UPDATE companies
+                            SET name = %s
+                            WHERE id = %s
+                            """,
+                            (canonical_name, company_id),
+                        )
 
-            else:
+                    connection.commit()
 
-                # Rename company
-                cursor.execute(
-                    """
-                    UPDATE companies
-                    SET name = %s
-                    WHERE id = %s
-                    """,
-                    (
-                        canonical_name,
-                        company_id
-                    )
-                )
+            except Exception as error:
+                print(f"❌ Error: {type(error).__name__}")
+                connection.rollback()
+    finally:
+        cursor.close()
+        connection.close()
 
-            connection.commit()
-
-    except Exception as e:
-
-        print(f"❌ Error: {e}")
-        connection.rollback()
+    print("\n============================================")
+    print("      COMPANY NORMALIZATION FINISHED")
+    print("============================================")
 
 
-# ============================================
-# FINISH
-# ============================================
-
-cursor.close()
-connection.close()
-
-print("\n============================================")
-print("      COMPANY NORMALIZATION FINISHED")
-print("============================================")
+if __name__ == "__main__":
+    clean_companies()

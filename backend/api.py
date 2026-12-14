@@ -1,9 +1,13 @@
-from fastapi import FastAPI, HTTPException, Query
+import os
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import psycopg
 
+from openai_config import load_project_env
 from research_engine import answer_question
+
+load_project_env()
 
 
 # ============================================================
@@ -38,7 +42,7 @@ app.add_middleware(
 # ============================================================
 
 def get_connection():
-    return psycopg.connect("dbname=technews")
+    return psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"))
 
 
 # ============================================================
@@ -150,9 +154,9 @@ def chat(request: ChatRequest):
 
     except Exception as e:
 
-        print("CHAT ERROR:", e)
+        print(f"CHAT ERROR: {type(e).__name__}")
 
         return {
             "answer": "Sorry, I was unable to generate an answer.",
-            "error": str(e),
+            "error": "Unable to generate an answer.",
         }

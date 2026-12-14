@@ -40,7 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Backend security
+# Backend security and private artifacts
 .env
 .env.*
 !.env.example
@@ -49,4 +49,12 @@ venv/
 __pycache__/
 *.pyc
 *.log
+logs/
 *.dump
+*.sql.gz
+*.sqlite
+*.db
+*.bak
+*backup*.py
+*benchmark*.csv
+*.csv

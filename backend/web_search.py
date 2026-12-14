@@ -1,12 +1,14 @@
 
 import os
-from dotenv import load_dotenv
 from tavily import TavilyClient
 
-load_dotenv()
+from openai_config import load_project_env
+
+load_project_env()
 
 
 def get_client():
+    load_project_env()
     api_key = os.getenv("TAVILY_API_KEY")
 
     if not api_key:
@@ -17,7 +19,7 @@ def get_client():
 
 def search_web(query, max_results=10):
 
-    print(f"Searching web: {query}")
+    print("Searching web...")
 
     response = get_client().search(
         query=query,

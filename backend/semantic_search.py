@@ -1,16 +1,6 @@
 import psycopg
-from sentence_transformers import SentenceTransformer
 
-
-# ============================================
-# LOAD EMBEDDING MODEL
-# ============================================
-
-print("Loading embedding model...")
-
-model = SentenceTransformer("all-MiniLM-L6-v2")
-
-print("Model loaded!")
+from local_embeddings import get_embedding_model
 
 
 # ============================================
@@ -20,7 +10,7 @@ print("Model loaded!")
 def search_articles(query, limit=5):
 
     # Convert user's question into an embedding
-    query_embedding = model.encode(query)
+    query_embedding = get_embedding_model().encode(query)
 
     # Convert embedding to PostgreSQL vector format
     embedding_string = "[" + ",".join(
