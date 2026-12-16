@@ -1,5 +1,5 @@
-from transformers import AutoTokenizer
 
+from transformers import AutoTokenizer
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
@@ -10,10 +10,14 @@ _tokenizer = None
 
 
 def get_tokenizer():
-    """Lazily load and cache the chunking tokenizer."""
     global _tokenizer
+
     if _tokenizer is None:
-        _tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+        _tokenizer = AutoTokenizer.from_pretrained(
+            MODEL_NAME,
+            use_fast=True
+        )
+
     return _tokenizer
 
 
@@ -22,51 +26,80 @@ def chunk_text(
     chunk_size=CHUNK_SIZE,
     overlap=CHUNK_OVERLAP
 ):
-
-    if not text or not text.strip():
-        return []
+    if not isinstance(text, str):
+        raise TypeError("Content must be a string.")
 
     if not 0 <= overlap < chunk_size <= 254:
-        raise ValueError("Invalid chunk configuration")
+        raise ValueError("Invalid chunk configuration.")
+
+    if not text.strip():
+        return []
 
     tokenizer = get_tokenizer()
-    tokens = tokenizer.encode(
+
+    encoded = tokenizer(
         text,
         add_special_tokens=False,
         truncation=False,
+        return_offsets_mapping=True,
         verbose=False
     )
 
-    chunks = []
+    offsets = encoded["offset_mapping"]
 
+    chunks = []
     start = 0
 
-    while start < len(tokens):
+    while start < len(offsets):
 
         end = min(
             start + chunk_size,
-            len(tokens)
+            len(offsets)
         )
 
-        chunk_tokens = tokens[start:end]
+        while end > start:
 
-        content = tokenizer.decode(
-            chunk_tokens,
-            skip_special_tokens=True
-        ).strip()
+            char_start = offsets[start][0]
+            char_end = offsets[end - 1][1]
 
-        if content:
+            content = text[
+                char_start:char_end
+            ].strip()
+
+            token_count = len(
+                tokenizer.encode(
+                    content,
+                    add_special_tokens=False,
+                    truncation=False,
+                    verbose=False
+                )
+            )
+
+            if token_count <= chunk_size:
+                break
+
+            end -= 1
+
+        if end == start:
+            raise ValueError(
+                "Unable to fit token window."
+            )
+
+        if content and token_count:
 
             chunks.append({
                 "chunk_index": len(chunks),
                 "content": content,
-                "token_count": len(chunk_tokens)
+                "token_count": token_count
             })
 
-        if end == len(tokens):
+        if end == len(offsets):
             break
 
-        start = end - overlap
+        start = max(
+            start + 1,
+            end - overlap
+        )
 
     return chunks
 
@@ -74,26 +107,17 @@ def chunk_text(
 if __name__ == "__main__":
 
     text = """
-    NVIDIA develops graphics processing units
-    and artificial intelligence accelerators.
+NVIDIA develops GPUs for AI workloads.
 
-    Its GPUs are widely used for training
-    large language models.
+CUDA supports parallel computing using C++.
 
-    AMD and Intel compete with NVIDIA in
-    the semiconductor industry.
-    """
+GPT-6 Luna can use retrieved technical context.
+"""
 
     chunks = chunk_text(text)
 
     for chunk in chunks:
 
-        print(
-            f"\nChunk: {chunk['chunk_index']}"
-        )
-
-        print(
-            f"Tokens: {chunk['token_count']}"
-        )
-
+        print(f"\nChunk: {chunk['chunk_index']}")
+        print(f"Tokens: {chunk['token_count']}")
         print(chunk["content"])
