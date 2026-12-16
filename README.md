@@ -34,3 +34,20 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## V5 Retrieval Improvements
+
+Synaptix is an AI-powered technology intelligence platform.
+
+- Intelligent local query routing
+- Adaptive semantic retrieval
+- Content cleaning and optimized chunking
+- Local 384-dimensional MiniLM embeddings
+- Context budgeting and deduplication
+- GPT-6 Luna generation
+- 79 passing automated tests in the V5 development run
+
+The experimental V2 index reduced retrieved context
+tokens by 57.48% in a ten-question benchmark.
+
+See BENCHMARK.md for results and limitations.
