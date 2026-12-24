@@ -24,6 +24,7 @@ def search_web(query, max_results=10):
     response = get_client().search(
         query=query,
         search_depth="advanced",
+        timeout=15,
         max_results=max_results,
         include_answer=False,
         include_raw_content=False

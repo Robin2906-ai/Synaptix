@@ -134,6 +134,9 @@ class ChatGate:
         self._global = _Counter()
         self._invitations = {digest: _Counter() for digest in policy.invitation_hashes}
 
+    def ready(self):
+        return True
+
     def _authorize(self, authorization):
         if not (self.policy.token or self._invitations):
             return None
@@ -174,7 +177,14 @@ _initialization_lock = Lock()
 
 @lru_cache(maxsize=1)
 def _load_chat_gate():
-    return ChatGate(ChatPolicy.from_env())
+    policy = ChatPolicy.from_env()
+    storage = os.getenv("SYNAPTIX_CHAT_LIMIT_STORAGE", "memory").strip().lower()
+    if storage == "memory":
+        return ChatGate(policy)
+    if storage == "postgres":
+        from durable_chat_guard import PostgresChatGate
+        return PostgresChatGate(policy)
+    raise ValueError("Invalid chat limit storage configuration.")
 
 
 def get_chat_gate():

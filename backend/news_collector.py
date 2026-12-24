@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 from datetime import datetime, timedelta, timezone
 import os
 
@@ -56,7 +57,7 @@ def fetch_feed(url):
     return feedparser.parse(payload)
 
 
-def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None):
+def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejections=False, source_offset=0, reserve_analysis=None):
     """Collect recent RSS stories, classify/analyze new ones, and store in PostgreSQL."""
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("Feed limit must be between 1 and 100.")
@@ -64,6 +65,8 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None):
         raise ValueError("Invalid analysis call budget.")
     if max_age_hours is not None and (type(max_age_hours) is not int or max_age_hours <= 0):
         raise ValueError("Invalid age limit.")
+    if type(source_offset) is not int or source_offset < 0:
+        raise ValueError("Invalid source offset.")
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).replace(tzinfo=None) if max_age_hours else None
     load_project_env()
     connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"))
@@ -78,10 +81,18 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None):
     ai_calls = 0
     feed_errors = 0
     budget_skipped = 0
+    cached_rejections = 0
+    budget_exhausted = False
     seen_urls = set()
 
     try:
-        for source_name, rss_url in sources.items():
+        ordered_sources = list(sources.items())
+        if ordered_sources:
+            offset = source_offset % len(ordered_sources)
+            ordered_sources = ordered_sources[offset:] + ordered_sources[:offset]
+        if cache_rejections:
+            cursor.execute("DELETE FROM synaptix_news_skip WHERE expires_at <= CURRENT_TIMESTAMP")
+        for source_name, rss_url in ordered_sources:
             print("\n========================================")
             print(f"Collecting from: {source_name}")
             print("========================================")
@@ -126,7 +137,19 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None):
                     existing_articles += 1
                     continue
 
-                if max_ai_calls is not None and ai_calls >= max_ai_calls:
+                fingerprint = None
+                if cache_rejections:
+                    fingerprint = hashlib.sha256(values["url"].encode("utf-8")).hexdigest()
+                    cursor.execute("SELECT 1 FROM synaptix_news_skip WHERE url_hash = %s AND expires_at > CURRENT_TIMESTAMP", (fingerprint,))
+                    if cursor.fetchone():
+                        cached_rejections += 1
+                        continue
+
+                if budget_exhausted or (max_ai_calls is not None and ai_calls >= max_ai_calls):
+                    budget_skipped += 1
+                    continue
+                if reserve_analysis is not None and not reserve_analysis():
+                    budget_exhausted = True
                     budget_skipped += 1
                     continue
                 ai_calls += 1
@@ -145,6 +168,12 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None):
                 if not is_tech:
                     print("🚫 Not technology — skipped")
                     non_tech_articles += 1
+                    if cache_rejections:
+                        cursor.execute("""
+                            INSERT INTO synaptix_news_skip (url_hash, expires_at)
+                            VALUES (%s, CURRENT_TIMESTAMP + INTERVAL '7 days')
+                            ON CONFLICT (url_hash) DO UPDATE SET expires_at = EXCLUDED.expires_at
+                        """, (fingerprint,))
                     continue
 
                 category = analysis.get("category", "")
@@ -219,12 +248,13 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None):
     print(f"Feed errors: {feed_errors}")
     print(f"Analysis calls attempted: {ai_calls}")
     print(f"Deferred by budget: {budget_skipped}")
+    print(f"Cached non-technology stories skipped: {cached_rejections}")
     print("============================================")
     return {"new_articles": new_articles, "existing_articles": existing_articles,
             "old_articles": old_articles, "invalid_articles": invalid_articles,
             "non_tech_articles": non_tech_articles, "ai_errors": ai_errors,
             "feed_errors": feed_errors, "ai_calls": ai_calls,
-            "budget_skipped": budget_skipped}
+            "budget_skipped": budget_skipped, "cached_rejections": cached_rejections}
 
 
 if __name__ == "__main__":

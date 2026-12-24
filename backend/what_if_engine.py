@@ -139,6 +139,7 @@ Why It Matters:
 def generate_what_if_analysis(question, context):
 
     response = _get_client().chat.completions.create(
+        store=False,
         model=MODEL,
         max_completion_tokens=1800,
         messages=[

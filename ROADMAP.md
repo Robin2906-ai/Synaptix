@@ -54,3 +54,17 @@ See [beta launch handover](docs/BETA_LAUNCH.md).
 - [ ] Approval of staging infrastructure, durable authentication/limits, privacy/source review and production release
 
 See [public launch gates](docs/PUBLIC_LAUNCH_CHECKLIST.md).
+
+## End-to-end release candidate (implementation)
+
+- [x] Opt-in database-backed request quotas; fail closed on storage failure
+- [x] Continuous news worker profile with persistent daily analysis reservations, rotating feeds, negative classification cache and incremental indexing
+- [x] Bounded synthetic live model benchmark, streaming latency and actual usage instrumentation; dry run by default
+- [x] Human retrieval review template and calibration/held-out score screening
+- [x] Explicit no-store request settings, bounded web calls and selective extraction
+- [x] Public HTTPS edge candidate, aggregate gateway protection and disposable backup/restore drill
+- [ ] Verify latest CI, explicit local/staging migration, real device and provider tests
+- [ ] Independent relevance labels, source/answer quality, live freshness and operating cost validation
+- [ ] Founder-approved hosting/domain, provider controls, public product/rights/privacy/security and go/no-go
+
+See [release operations](docs/RELEASE_OPERATIONS.md).

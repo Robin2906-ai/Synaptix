@@ -131,6 +131,7 @@ Why It Matters:
 def generate_company_intelligence(company_name, context):
 
     response = _get_client().chat.completions.create(
+        store=False,
         model=MODEL,
         max_completion_tokens=1600,
         messages=[

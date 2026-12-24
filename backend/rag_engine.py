@@ -141,6 +141,7 @@ Why It Matters:
 def generate_answer(question, context):
 
     response = _get_client().chat.completions.create(
+        store=False,
         model=MODEL,
         max_completion_tokens=1200,
         messages=[

@@ -51,6 +51,34 @@ class CollectorBudgetTests(unittest.TestCase):
         self.assertEqual(report["budget_skipped"], 2)
         analyze.assert_called_once()
 
+    def test_denied_reservation_never_invokes_analyzer(self):
+        conn = MagicMock()
+        conn.cursor.return_value.fetchone.return_value = None
+        feed = SimpleNamespace(entries=[
+            {"title": f"Fixture {i}", "link": f"https://example.invalid/{i}"} for i in range(2)])
+        from unittest.mock import Mock
+        reserve = Mock(return_value=False)
+        with (patch("news_collector.psycopg.connect", return_value=conn),
+              patch("news_collector.fetch_feed", return_value=feed),
+              patch.dict("news_collector.sources", {"Test": "https://example.invalid/feed"}, clear=True),
+              patch("news_collector.analyze_article") as analyze):
+            report = collect_news(limit=2, max_ai_calls=2, reserve_analysis=reserve)
+        reserve.assert_called_once()
+        analyze.assert_not_called()
+        self.assertEqual(report["budget_skipped"], 2)
+
+    def test_cached_nontech_story_skips_paid_analysis(self):
+        conn = MagicMock()
+        conn.cursor.return_value.fetchone.side_effect = [None, (1,)]
+        feed = SimpleNamespace(entries=[{"title":"Public fixture","link":"https://example.invalid/story"}])
+        with (patch("news_collector.psycopg.connect", return_value=conn),
+              patch("news_collector.fetch_feed", return_value=feed),
+              patch.dict("news_collector.sources", {"Test": "https://example.invalid/feed"}, clear=True),
+              patch("news_collector.analyze_article") as analyze):
+            report = collect_news(limit=1, max_ai_calls=1, cache_rejections=True)
+        analyze.assert_not_called()
+        self.assertEqual(report["cached_rejections"], 1)
+
     def test_invalid_url_scheme(self):
         self.assertIsNone(article_values({"title": "Bad", "link": "javascript:alert(1)"}, "Source"))
 

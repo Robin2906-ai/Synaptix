@@ -88,6 +88,7 @@ jobs:
     timeout-minutes: 18
     env:
       SYNAPTIX_DB_PASSWORD: disposable-ci-only
+      SYNAPTIX_CHAT_LIMIT_STORAGE: postgres
       SYNAPTIX_INVITE_TOKEN_HASHES: "f2a9f824ef3a622e1808314153bf541014ac2588412ac294d37fd67ebf4b2a2d"
       OPENAI_API_KEY: ""
       TAVILY_API_KEY: ""
@@ -129,6 +130,24 @@ jobs:
       - name: Diagnostic output from disposable stack
         if: failure()
         run: docker compose logs --tail=80
+      - name: Backup and restore drill (disposable database only)
+        run: |
+          set -eu
+          umask 077
+          trap 'rm -f /tmp/synaptix-ci-backup.dump' EXIT
+          docker compose exec -T db pg_dump -U synaptix -d synaptix -Fc --exclude-table-data=public.synaptix_chat_leases --exclude-table-data=public.synaptix_refresh_budget --exclude-table-data=public.synaptix_news_skip > /tmp/synaptix-ci-backup.dump
+          docker compose exec -T db createdb -U synaptix synaptix_restore_ci
+          docker compose exec -T db pg_restore -U synaptix -d synaptix_restore_ci --exit-on-error --no-owner --no-acl < /tmp/synaptix-ci-backup.dump
+          test "$(docker compose exec -T db psql -U synaptix -d synaptix_restore_ci -Atqc 'SELECT COUNT(*) FROM articles')" = 2
+          test "$(docker compose exec -T db psql -U synaptix -d synaptix_restore_ci -Atqc 'SELECT COUNT(*) FROM synaptix_chat_leases')" = 0
+          echo "Disposable database backup and restore verified; ephemeral quota rows excluded."
+      - name: Validate production edge configuration without exposing ports
+        env:
+          SYNAPTIX_DOMAIN: synaptix.example.invalid
+          SYNAPTIX_TLS_EMAIL: test@example.invalid
+        run: |
+          docker compose -f compose.yaml -f compose.production.yaml --profile public-edge config --quiet
+          docker run --rm -e SYNAPTIX_DOMAIN -e SYNAPTIX_TLS_EMAIL -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Stop disposable CI stack
         if: always()
         run: docker compose down --volumes

@@ -73,6 +73,9 @@ class ImportSafetyTests(unittest.TestCase):
             "refresh_news",
             "update_chunk_index",
             "query_router",
+            "durable_chat_guard",
+            "refresh_budget",
+            "release_evaluation",
         ]
         fail_db = MagicMock(side_effect=AssertionError("DB connect called on import"))
         fail_openai = MagicMock(side_effect=AssertionError("OpenAI called on import"))
@@ -182,6 +185,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             result = ai_analyzer.analyze_article("Title", "Desc")
         self.assertTrue(result["is_tech"])
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 1000)
         self.assertEqual(kwargs["reasoning_effort"], "low")
@@ -205,6 +209,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             clean_companies.clean_companies()
 
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 300)
         self.assertEqual(kwargs["reasoning_effort"], "low")
@@ -223,6 +228,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             )
         self.assertIn("Company briefing", result)
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 1600)
 
@@ -235,6 +241,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             result = rag_engine.generate_answer("What is CUDA?", "ARTICLE 1")
         self.assertIn("Grounded answer", result)
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 1200)
 
@@ -249,6 +256,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             )
         self.assertIn("Scenario analysis", result)
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 1800)
 

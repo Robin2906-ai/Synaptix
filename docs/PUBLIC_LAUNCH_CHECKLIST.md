@@ -116,3 +116,13 @@ and bookmark behavior were exercised with synthetic articles. Chat was mocked
 in the browser; the isolated API rejected unauthorized requests with no provider
 keys configured. Actual iPhone Safari, live provider behavior, and corpus-specific
 answer quality remain separate gates.
+
+## Additional release implementation
+
+See [release operations](RELEASE_OPERATIONS.md) for the opt-in PostgreSQL quota
+store, continuous budgeted news refresh, synthetic model usage/latency
+evaluation, offline relevance calibration, HTTPS edge template and disposable
+database recovery drill. These are candidate changes, not completed live/staging
+validation. Retention of limited quota metadata is distinct from conversation
+storage. Keep public access invitation-only until abuse-control and operational
+review is complete.

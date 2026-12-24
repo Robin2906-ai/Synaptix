@@ -25,6 +25,7 @@ def _get_client():
 def analyze_article(title, description):
 
     response = _get_client().chat.completions.create(
+        store=False,
 
         # OpenAI model
         model=MODEL,

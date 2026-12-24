@@ -34,6 +34,7 @@ services:
       SYNAPTIX_INVITE_CONCURRENT: ${SYNAPTIX_INVITE_CONCURRENT:-1}
       SYNAPTIX_CHAT_PER_MINUTE: ${SYNAPTIX_CHAT_PER_MINUTE:-12}
       SYNAPTIX_CHAT_PER_DAY: ${SYNAPTIX_CHAT_PER_DAY:-100}
+      SYNAPTIX_CHAT_LIMIT_STORAGE: ${SYNAPTIX_CHAT_LIMIT_STORAGE:-memory}
       SYNAPTIX_CHAT_CONCURRENT: ${SYNAPTIX_CHAT_CONCURRENT:-2}
       SYNAPTIX_EXPERIMENTAL_RESEARCH: ${SYNAPTIX_EXPERIMENTAL_RESEARCH:-0}
       HF_HOME: /home/app/.cache/huggingface
@@ -46,6 +47,25 @@ services:
       timeout: 8s
       retries: 10
     restart: unless-stopped
+  news-worker:
+    profiles: ["news"]
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "dbname=synaptix host=db user=synaptix"
+      PGPASSWORD: ${SYNAPTIX_DB_PASSWORD:?Set a strong database password}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+      SYNAPTIX_ENABLE_AUTO_REFRESH: ${SYNAPTIX_ENABLE_AUTO_REFRESH:-0}
+      HF_HOME: /home/app/.cache/huggingface
+    command: ["python", "refresh_news.py", "--continuous", "--apply", "--daily-ai-budget", "${SYNAPTIX_REFRESH_DAILY_BUDGET:-24}", "--max-ai-calls", "${SYNAPTIX_REFRESH_BATCH:-4}", "--interval-minutes", "${SYNAPTIX_REFRESH_INTERVAL_MINUTES:-30}", "--max-age-hours", "72"]
+    volumes:
+      - model_cache:/home/app/.cache
+    restart: "on-failure:3"
   frontend:
     build:
       context: .

@@ -61,3 +61,6 @@ logs/
 
 # Local relevance judgments
 benchmark_labels.local.json
+
+# Local synthetic relevance score reviews
+benchmark_evidence_labels.local.json

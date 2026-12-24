@@ -1,0 +1,172 @@
+# Synaptix end-to-end release candidate: operator handover
+
+Robin and Saumya · 24 December 2026
+
+This work prepares the remaining controllable parts of release: bounded live
+evaluation, score calibration, automated continuous news collection, durable
+chat throttling, a staged HTTPS edge and a database recovery drill. It does not
+activate providers, change the existing Mac database, provision a server or
+open a public website. Keep the release branch separate until its checks pass.
+
+## 1. Local migration and smoke check
+
+From the repository backend, run `python db_setup.py --check` to inspect the
+existing schema. For the new operational tables, first make and verify a local
+backup outside Git; explicitly run `python db_setup.py --apply` only after review.
+This is additive SQL. It creates operational tables and indexes; it does not
+drop articles or change the 384-dimensional embeddings.
+
+Use `SYNAPTIX_CHAT_LIMIT_STORAGE=postgres` in the private environment to enable
+cross-process quotas. Old databases without the operational tables will fail
+the readiness check until bootstrapped. Admission fails closed if PostgreSQL is
+unavailable. The default is still memory-based on local installations.
+
+The database-backed limiter stores random request lease IDs, timestamps, optional
+invitation SHA-256 digests and in-flight expiration only. It never writes questions,
+search terms, conversations, answers, IP addresses, names or raw bearer tokens.
+These are private, pseudonymous operational metadata, not content. Rows older
+than 24 hours are pruned on admission and by the continuous worker; if the system
+is idle they remain until a maintenance run. Active leases expire after 30 minutes
+for crash recovery; do not allow requests longer than this without lease renewal.
+The limiter is not a dollar cap. All nodes must use the same PostgreSQL database.
+Provider-side spending limits remain essential. Keep the setting off if even
+this limited operational metadata is unacceptable.
+
+## 2. Live news ingestion, disabled by default
+
+The worker supports rotating source priority, public URL-hash rejection caching
+for seven days, automatic incremental embedding updates and a UTC-day reservation
+counter that survives restarts. It reserves one slot just before each actual
+analysis attempt and releases the daily allowance gradually across the UTC day.
+It does not refund ambiguous attempts after an error or crash. The
+budget covers scheduled article analysis invocations, not all other scripts,
+chat, provider billing, or API retries. Check actual provider usage separately.
+
+Preview without network, model or DB access:
+```bash
+cd backend
+python refresh_news.py --continuous --daily-ai-budget 24 --max-ai-calls 4
+```
+
+For an approved isolated staging database, bootstrap first, set the private
+`.env.beta` values including a valid OpenAI key and
+`SYNAPTIX_ENABLE_AUTO_REFRESH=1`, then explicitly start the Compose news profile:
+```bash
+docker compose --env-file .env.beta --profile news up -d news-worker
+```
+Default reservation: at most 24 analysis invocations per UTC day, batches
+of up to four every 30 minutes. To stop: `docker compose --env-file .env.beta
+--profile news stop news-worker`. If daily budget is exhausted the worker still
+checks feeds and incrementally indexes existing articles; it makes no additional
+analysis calls. A failed cycle reports only its exception type and retries at
+the configured interval. Default Compose startup does not start this worker.
+
+## 3. AI speed and accuracy evaluation
+
+All active Chat Completions calls explicitly request `store=False`. This is not
+a guarantee of zero provider-side retention: abuse monitoring, provider policies
+and contract settings still need separate review. No conversation data is
+persisted by Synaptix. In experimental research, short search excerpts are
+enriched only for up to four top candidates; the baseline route is retained for
+comparison. Tavily calls have explicit 15-second request timeouts.
+
+Preview the synthetic-query benchmark:
+```bash
+cd backend
+python release_evaluation.py --max-questions 3
+python release_evaluation.py --group freshness --max-questions 2 --strategies baseline optimized stream
+```
+
+Only after choosing an API-call budget and checking local model/index readiness,
+add `--apply`. Add `--allow-web` separately to permit Tavily calls; without it,
+the comparison is not a live freshness evaluation. Each selected strategy/case
+has at most one planner and one generator invocation; failed calls can still
+cost money. No outputs or questions are written to files. Numeric results include
+actual SDK usage, cached input, reasoning and generated tokens, estimated USD
+at configured rates, total latency, streaming time to first visible text, and
+unresolved citation counts. Missing usage is unavailable, not zero. Estimated
+USD is not the provider invoice; Tavily credits are not included. Citation number
+validity is not proof of factual support.
+
+For independent retrieval review, both founders inspect the same frozen corpus:
+```bash
+python review_retrieval.py --ids T01 T02 T03 T04 O01 O02 O03 O04
+# Explicitly read the database and local model; no OpenAI/Tavily calls:
+python review_retrieval.py --review --ids T01 T02 T03 T04 O01 O02 O03 O04
+```
+The second command prints public indexed snippets to the operator terminal and
+an unjudged JSON template to stdout. Copy only the JSON template to the ignored
+`benchmark_evidence_labels.local.json` file. Label each candidate as relevant
+or not; mark whether the *corpus* contains sufficient evidence independently of
+candidate scores. Omitted candidates are not known to be irrelevant. Compare
+Robin's and Saumya's judgments, resolve disagreements and keep the held-out
+cases separate. Then:
+```bash
+python calibrate_evidence.py benchmark_evidence_labels.local.json
+```
+This reports screened candidate metrics and a calibration recommendation, not
+a production setting or a proof of factual correctness. A missed evidence case
+and a false acceptance can both occur if only irrelevant passages are returned.
+The four-case-per-split minimum is only a smoke-test floor; expand the set
+before claiming quality. Review actual answers in the app against original sources.
+
+## 4. Staging and deployment template
+
+The base Docker stack stays loopback-only. A separate `compose.production.yaml`
+adds an optional Caddy HTTPS edge on ports 80/443, enforces individual invite
+digests and PostgreSQL quotas, and retains the private backend/database network.
+The API gateway also has aggregate request/concurrency limits without indexing
+IP addresses. Public readers can browse news; chat remains invitation-only.
+No public registration, payments or account storage has been introduced.
+
+**Do not run the public edge until Robin and Saumya approve hosting, domain,
+TLS contact, provider spend controls, security/privacy and publisher rights.**
+A real domain must resolve to the approved host and its firewall must allow
+certificate validation. Populate the private environment with the domain,
+TLS contact email, invitation digests, database password and server-only
+provider keys. Validate before starting:
+```bash
+docker compose --env-file .env.beta -f compose.yaml -f compose.production.yaml --profile public-edge config --quiet
+```
+After release approval, the deployment command is:
+```bash
+docker compose --env-file .env.beta -f compose.yaml -f compose.production.yaml --profile public-edge up -d
+```
+No domain or hosting has been selected or actually exposed. Protect the Caddy
+certificate data volume. Nginx access logs are disabled and the edge discards
+its own logs to avoid content leakage; monitor aggregate health and resource
+usage separately. A deployment-grade independent security review and load test
+remain necessary.
+
+## 5. Backup and recovery
+
+The CI recovery drill dumps only its disposable database, omits operational
+quota/rejection row data, restores into a new disposable database and checks
+row counts. It never touches the Mac database. For production, create encrypted
+backups outside the repository, verify integrity, protect secrets and rehearse
+restore into a new separate database before performing a planned switchover.
+Do not reset provider quotas when recovering, and never run a destructive
+restore against the original database. The backup/restore test does not simulate
+the capacity, schema history or recovery time of the real corpus.
+
+## 6. Release responsibilities
+
+- Robin: verify bootstrap on a backed-up local copy, run the budgeted synthetic
+  live benchmark and confirm source freshness / worker reliability in staging.
+- Saumya: independent relevance labels, answer/citation review, actual iPhone
+  Safari/read-aloud/accessibility testing, product feedback.
+- Both: decide staging host/domain, pilot consent and privacy disclosures,
+  publisher rights, provider retention and spend limits, recovery objectives,
+  security review, public registration/payment requirements, and release go/no-go.
+
+No percentages of completion or claims of launch readiness are inferred from
+unit tests. Use the actual CI run and the checklist as evidence.
+
+### Technical references
+
+- [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
+- [OpenAI state storage](https://developers.openai.com/api/docs/guides/migrate-to-responses)
+- [Tavily search best practices](https://docs.tavily.com/documentation/best-practices/best-practices-search)
+- [PostgreSQL advisory lock functions](https://www.postgresql.org/docs/current/functions-admin.html)
+- [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)
+- [PostgreSQL pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html)

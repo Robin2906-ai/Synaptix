@@ -20,7 +20,7 @@ def scrape_websites(results, batch_size=5):
 
         try:
 
-            response = client.extract(urls=batch)
+            response = client.extract(urls=batch, timeout=15)
 
             for item in response.get("results", []):
 

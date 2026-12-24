@@ -101,7 +101,8 @@ def health_live():
 def health_ready():
     from db_setup import schema_status
     try:
-        get_chat_gate()
+        if not get_chat_gate().ready():
+            return JSONResponse({"status": "not_ready"}, status_code=503)
         with get_connection() as connection:
             connection.read_only = True
             status = schema_status(connection)
