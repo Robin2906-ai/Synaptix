@@ -8,6 +8,7 @@ import math
 import time
 from collections import Counter
 from functools import lru_cache
+from threading import Lock
 
 MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L6-v2"
 MAX_CANDIDATES = 30
@@ -18,12 +19,19 @@ DEFAULT_MAX_PER_ARTICLE = 2
 BATCH_SIZE = 8
 
 
-@lru_cache(maxsize=1)
-def get_cross_encoder():
-    """Load once per process; initial model download may require network access."""
-    from sentence_transformers import CrossEncoder
+_model_lock = Lock()
 
+
+@lru_cache(maxsize=1)
+def _load_cross_encoder():
+    from sentence_transformers import CrossEncoder
     return CrossEncoder(MODEL_NAME, max_length=512)
+
+
+def get_cross_encoder():
+    """Single-flight loading; first use may download model weights."""
+    with _model_lock:
+        return _load_cross_encoder()
 
 
 def _question_text(question):

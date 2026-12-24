@@ -1,4 +1,6 @@
 import os
+from contextlib import asynccontextmanager
+import asyncio
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,10 +21,22 @@ load_project_env()
 # APP
 # ============================================================
 
+@asynccontextmanager
+async def lifespan(_app):
+    if os.getenv("SYNAPTIX_WARM_LOCAL_MODELS") == "1":
+        from model_warmup import warm_models
+        report = await asyncio.to_thread(
+            warm_models, reranker=os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") == "1"
+        )
+        print("Local retrieval warmup:", report)
+    yield
+
+
 app = FastAPI(
     title="Synaptix Technology Intelligence API",
     description="AI-powered technology intelligence backend",
     version="1.1.0",
+    lifespan=lifespan,
 )
 
 
@@ -112,6 +126,17 @@ def health_ready():
     except Exception as error:
         print(f"READINESS ERROR: {type(error).__name__}")
         return JSONResponse({"status": "not_ready"}, status_code=503)
+
+
+@app.get("/health/news")
+def health_news():
+    from refresh_status import read_status
+    try:
+        with get_connection() as connection:
+            return read_status(connection)
+    except Exception as error:
+        print(f"NEWS HEALTH ERROR: {type(error).__name__}")
+        return JSONResponse({"status": "unavailable"}, status_code=503)
 
 
 # ============================================================

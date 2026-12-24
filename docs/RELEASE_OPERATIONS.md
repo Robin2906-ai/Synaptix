@@ -59,7 +59,10 @@ of up to four every 30 minutes. To stop: `docker compose --env-file .env.beta
 --profile news stop news-worker`. If daily budget is exhausted the worker still
 checks feeds and incrementally indexes existing articles; it makes no additional
 analysis calls. A failed cycle reports only its exception type and retries at
-the configured interval. Default Compose startup does not start this worker.
+the configured interval. Default Compose startup does not start this worker. Check `/api/health/news` at
+the gateway for aggregate worker status, latest indexed publication time,
+recent story count and last completed/successful cycle. This reports no
+questions, sources' private credentials or user information.
 
 ## 3. AI speed and accuracy evaluation
 
@@ -68,7 +71,12 @@ a guarantee of zero provider-side retention: abuse monitoring, provider policies
 and contract settings still need separate review. No conversation data is
 persisted by Synaptix. In experimental research, short search excerpts are
 enriched only for up to four top candidates; the baseline route is retained for
-comparison. Tavily calls have explicit 15-second request timeouts.
+comparison. Tavily calls have explicit 15-second request timeouts. Enable
+`SYNAPTIX_WARM_LOCAL_MODELS=1` in staging to prewarm the embedding model and,
+when experimental research is enabled, the reranker during API startup.
+This is opt-in because it may download local model weights; there are no paid
+provider calls or database operations in prewarming. Model loading is serialized
+within each process to avoid simultaneous duplicate initialization.
 
 Preview the synthetic-query benchmark:
 ```bash
@@ -170,3 +178,14 @@ unit tests. Use the actual CI run and the checklist as evidence.
 - [PostgreSQL advisory lock functions](https://www.postgresql.org/docs/current/functions-admin.html)
 - [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)
 - [PostgreSQL pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html)
+
+### Verification checkpoint
+
+CI run [51547114663](https://github.com/Robin2906-ai/Synaptix/actions/runs/51547114663)
+passed all three jobs: 188 tests with real SDKs, additive PostgreSQL bootstrap,
+cross-instance quota and daily reservation checks, frontend build/lint/audits,
+desktop/mobile Chromium smoke, disposable backup/restore and Caddy configuration
+validation. PyPI-based audit reported no known vulnerabilities in covered packages;
+CPU-specific PyTorch was skipped and requires separate review. The subsequent
+model warmup, news health visibility and UI status changes have 194 passing
+local offline tests; CI must verify the combined release candidate separately.

@@ -50,3 +50,11 @@ Mocked automated tests do not require paid API calls. See [December 24 developme
 ## Privacy and research
 
 The application does not persist chat messages or search queries by design. The browser remembers bookmark IDs and the theme only. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
+
+## Release operations
+
+The optional continuous news worker, durable chat quotas, startup model prewarming,
+synthetic live-model benchmark, independent relevance calibration, HTTPS edge
+candidate and recovery drill are documented in [Release operations](docs/RELEASE_OPERATIONS.md).
+The default setup remains local and does not send automated paid requests. Do not
+activate staging/public infrastructure without the required review and credentials.

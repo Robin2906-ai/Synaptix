@@ -42,6 +42,7 @@ def exercise(browser, options, name):
         page.goto(BASE, wait_until="domcontentloaded")
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible(timeout=30000)
         expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
+        expect(page.locator(".feed-freshness")).to_contain_text("Automatic source refresh is not running.")
 
         # Search uses the real database and a real frontend preview.
         page.get_by_role("textbox", name="Search news").fill("Aurora processor")

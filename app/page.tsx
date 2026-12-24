@@ -7,6 +7,8 @@ import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePre
 import ReadAloud from "../components/ReadAloud";
 import {
   getArticles,
+  getNewsHealth,
+  type NewsHealth,
   getArticle,
   searchNews,
   type NewsSearchRequest,
@@ -151,6 +153,8 @@ export default function Home() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const previewRequest = useRef<AbortController | null>(null);
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
+  const [newsHealth, setNewsHealth] = useState<NewsHealth | null>(null);
+  const healthRequest = useRef<AbortController | null>(null);
   const [refreshError, setRefreshError] = useState("");
   const loadingRef = useRef(false);
   const [theme, setTheme] = useState("system");
@@ -169,6 +173,16 @@ export default function Home() {
       const result = await getArticles(100);
       setArticles(result.articles ?? []);
       setLastChecked(new Date());
+      healthRequest.current?.abort();
+      const controller = new AbortController();
+      healthRequest.current = controller;
+      // This separate, nonblocking check distinguishes indexed-feed polling
+      // from actual scheduled source collection.
+      void getNewsHealth(controller.signal).then((status) => {
+        if (!controller.signal.aborted) setNewsHealth(status);
+      }).catch(() => {
+        if (!controller.signal.aborted) setNewsHealth(null);
+      });
       setRefreshError("");
       setError("");
     } catch {
@@ -204,6 +218,7 @@ export default function Home() {
       window.clearTimeout(initialLoad);
       window.clearInterval(timer);
       previewRequest.current?.abort();
+      healthRequest.current?.abort();
       chatRequest.current?.abort();
     };
   }, [loadNews]);
@@ -850,7 +865,14 @@ export default function Home() {
 
               {lastChecked && (
                 <p className="feed-freshness" role="status">
-                  Feed checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
+                  Indexed feed checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
+                  {newsHealth?.worker_status === "running" ? " Source refresh in progress." : ""}
+                  {newsHealth?.worker_status === "not_started" || newsHealth?.worker_status === "not_configured"
+                    ? " Automatic source refresh is not running." : ""}
+                  {newsHealth?.worker_status === "degraded" || newsHealth?.worker_status === "error"
+                    ? " The last source refresh did not fully complete." : ""}
+                  {newsHealth?.last_successful_cycle_at && timestamp(newsHealth.last_successful_cycle_at)
+                    ? ` Last successful source refresh: ${new Date(newsHealth.last_successful_cycle_at).toLocaleString()}.` : ""}
                   {articles.length > 0 && !timestamp(articles[0].published_at)
                     ? " Latest publication time unavailable."
                     : articles.length > 0 && timestamp(articles[0].published_at) < lastChecked.getTime() - 86400000

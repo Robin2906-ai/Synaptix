@@ -95,3 +95,13 @@ CREATE TABLE IF NOT EXISTS public.synaptix_news_skip (
     url_hash TEXT PRIMARY KEY CHECK (url_hash ~ '^[0-9a-f]{64}$'),
     expires_at TIMESTAMPTZ NOT NULL
 );
+
+
+-- One aggregate worker status record; no user or article content.
+CREATE TABLE IF NOT EXISTS public.synaptix_refresh_state (
+    singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+    started_at TIMESTAMPTZ NOT NULL,
+    finished_at TIMESTAMPTZ,
+    last_success_at TIMESTAMPTZ,
+    status TEXT NOT NULL CHECK (status IN ('running','ok','degraded','error'))
+);

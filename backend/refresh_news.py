@@ -78,6 +78,7 @@ def main():
     if args.continuous:
         from openai_config import load_project_env
         from refresh_budget import reserve_calls
+        from refresh_status import mark_started, mark_finished, cycle_status
         from durable_chat_guard import PostgresChatGate, purge_expired
         from chat_guard import ChatPolicy
         load_project_env()
@@ -87,6 +88,7 @@ def main():
             cycle_index = int(time.time() // (args.interval_minutes * 60))
             while True:
                 try:
+                    mark_started()
                     # Only operational quota metadata, no user questions.
                     purge_expired(PostgresChatGate(ChatPolicy()).connect)
                     report = run_cycle(feed_limit=args.feed_limit, max_ai_calls=args.max_ai_calls,
@@ -95,9 +97,14 @@ def main():
                                        reserve_analysis=lambda: reserve_calls(
                                            1, args.daily_ai_budget, pace_minutes=args.interval_minutes
                                        ) == 1)
+                    mark_finished(cycle_status(report))
                     print("Scheduled refresh report:", report)
                 except Exception as error:
                     print(f"Scheduled refresh failed: {type(error).__name__}")
+                    try:
+                        mark_finished("error")
+                    except Exception as status_error:
+                        print(f"Refresh status unavailable: {type(status_error).__name__}")
                 cycle_index += 1
                 time.sleep(args.interval_minutes * 60)
         return

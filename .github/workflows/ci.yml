@@ -135,7 +135,7 @@ jobs:
           set -eu
           umask 077
           trap 'rm -f /tmp/synaptix-ci-backup.dump' EXIT
-          docker compose exec -T db pg_dump -U synaptix -d synaptix -Fc --exclude-table-data=public.synaptix_chat_leases --exclude-table-data=public.synaptix_refresh_budget --exclude-table-data=public.synaptix_news_skip > /tmp/synaptix-ci-backup.dump
+          docker compose exec -T db pg_dump -U synaptix -d synaptix -Fc --exclude-table-data=public.synaptix_chat_leases --exclude-table-data=public.synaptix_refresh_budget --exclude-table-data=public.synaptix_news_skip --exclude-table-data=public.synaptix_refresh_state > /tmp/synaptix-ci-backup.dump
           docker compose exec -T db createdb -U synaptix synaptix_restore_ci
           docker compose exec -T db pg_restore -U synaptix -d synaptix_restore_ci --exit-on-error --no-owner --no-acl < /tmp/synaptix-ci-backup.dump
           test "$(docker compose exec -T db psql -U synaptix -d synaptix_restore_ci -Atqc 'SELECT COUNT(*) FROM articles')" = 2

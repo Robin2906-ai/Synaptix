@@ -20,6 +20,21 @@ export interface ArticlesResponse {
     articles: Article[];
 }
 
+export interface NewsHealth {
+    latest_published_at: string | null;
+    indexed_last_24h: number;
+    worker_status: "running" | "ok" | "degraded" | "error" | "not_started" | "not_configured";
+    last_cycle_started_at: string | null;
+    last_cycle_finished_at: string | null;
+    last_successful_cycle_at: string | null;
+}
+
+export async function getNewsHealth(signal?: AbortSignal): Promise<NewsHealth> {
+    const response = await fetch(`${API_URL}/health/news`, { cache: "no-store", signal });
+    if (!response.ok) throw new Error("News status unavailable");
+    return response.json();
+}
+
 export interface SourceArticle {
     number: number;
     article_id: number;
