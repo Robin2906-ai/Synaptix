@@ -6,6 +6,7 @@ import AnswerMarkdown from "../components/AnswerMarkdown";
 import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePreview";
 import ReadAloud from "../components/ReadAloud";
 import ThemeControl from "../components/ThemeControl";
+import NewsReel from "../components/NewsReel";
 import { FeedSkeleton, GlideTabs, HoldConfirmButton, LiquidHeart, MagneticButton } from "../components/MotionControls";
 import {
   getArticles,
@@ -590,7 +591,7 @@ export default function Home() {
           <span className="avatar">R</span>
         </header>
 
-        <div className="workspace-content">
+        <div className={`workspace-content ${activeNav === "Home" && !selected ? "home-ambient" : ""}`}>
           {activeNav === "AI Assistant" ? (
             <section className={`ai-workspace ${activePreview || previewSource ? "with-preview" : ""}`}>
               <div className="chat-main">
@@ -868,6 +869,10 @@ export default function Home() {
                     ? " Latest indexed news is over 24 hours old." : ""}
                   {refreshError ? ` ${refreshError}` : ""}
                 </p>
+              )}
+
+              {activeNav === "Home" && category === "All" && !loading && !error && articles.length > 0 && (
+                <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle} />
               )}
 
               {loading ? (

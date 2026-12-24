@@ -189,12 +189,89 @@ def exercise(browser, options, name):
         context.close()
 
 
+def exercise_reel(browser, options, name):
+    """Use a deterministic overflowing feed, with no paid calls."""
+    context = browser.new_context(**options)
+    page = context.new_page()
+    page.set_default_timeout(12000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    fixture = [
+        {"id": 100 + i, "title": f"Reel fixture {i}", "source": "Synthetic reel",
+         "url": f"https://example.invalid/reel-{i}", "category": "Technology",
+         "companies": [], "technologies": [], "importance": 5,
+         "ai_summary": "Synthetic news summary.", "beginner_explanation": "Synthetic explanation.",
+         "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-24T{10+i:02d}:00:00Z"}
+        for i in range(8)
+    ]
+
+    def intercept(route):
+        url = urlsplit(route.request.url)
+        if url.scheme != "http" or url.netloc != "127.0.0.1:3000" or url.path.startswith("/api/chat"):
+            route.abort()
+        elif url.path == "/api/articles":
+            route.fulfill(status=200, json={"count": len(fixture), "articles": fixture})
+        else:
+            route.continue_()
+
+    try:
+        page.route("**/*", intercept)
+        page.emulate_media(reduced_motion="no-preference")
+        page.goto(BASE, wait_until="domcontentloaded")
+        reel = page.get_by_role("region", name="Rolling news reel")
+        rail = reel.locator(".reel-viewport")
+        expect(reel).to_be_visible(timeout=30000)
+        expect(reel.get_by_text("Latest indexed news", exact=True)).to_be_visible()
+        expect(reel.get_by_role("button", name="Open news reel story:", exact=False)).to_have_count(8)
+        expect(reel.locator(".reel-story").first).to_contain_text("Reel fixture 7")
+        expect(reel).to_have_attribute("data-moving", "true")
+        page.wait_for_function("(el) => el.scrollLeft > 7", arg=rail.element_handle())
+        reel.get_by_role("button", name="Pause news reel").click()
+        expect(reel).to_have_attribute("data-moving", "false")
+        initial = rail.evaluate("(el) => el.scrollLeft")
+        page.wait_for_timeout(350)
+        assert abs(rail.evaluate("(el) => el.scrollLeft") - initial) <= 1
+        reel.get_by_role("button", name="Play news reel").click()
+        expect(reel).to_have_attribute("data-moving", "true")
+        page.wait_for_function("([el, initial]) => el.scrollLeft > initial + 5",
+                               arg=[rail.element_handle(), initial])
+
+        if name == "desktop":
+            rail.hover(position={"x": 30, "y": 20})
+            expect(reel).to_have_attribute("data-moving", "false")
+            initial = rail.evaluate("(el) => el.scrollLeft")
+            page.wait_for_timeout(300)
+            assert abs(rail.evaluate("(el) => el.scrollLeft") - initial) <= 1
+            page.mouse.move(2, 2)
+            expect(reel).to_have_attribute("data-moving", "true")
+
+        page.emulate_media(reduced_motion="reduce")
+        expect(reel).to_have_attribute("data-moving", "false")
+        expect(reel.get_by_role("button", name="Pause news reel")).to_have_count(0)
+        initial = rail.evaluate("(el) => el.scrollLeft")
+        page.wait_for_timeout(350)
+        assert abs(rail.evaluate("(el) => el.scrollLeft") - initial) <= 1
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+        rail.evaluate("(el) => { el.scrollLeft = 0; }")
+        reel.get_by_role("button", name="Open news reel story: Reel fixture 7", exact=True).click()
+        expect(page.locator(".reader").get_by_role("heading", name="Reel fixture 7")).to_be_visible()
+        expect(reel).to_have_count(0)
+        assert not errors, "Unexpected news reel browser error"
+        print(f"{name}: accessible news reel motion, pause/resume, reduced motion and reader navigation passed")
+    finally:
+        context.close()
+
+
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
         try:
-            exercise(browser, {"viewport": {"width": 1440, "height": 900}}, "desktop")
-            exercise(browser, {k: v for k, v in p.devices["iPhone 13"].items() if k != "default_browser_type"}, "mobile")
+            desktop = {"viewport": {"width": 1440, "height": 900}}
+            mobile = {k: v for k, v in p.devices["iPhone 13"].items() if k != "default_browser_type"}
+            exercise(browser, desktop, "desktop")
+            exercise(browser, mobile, "mobile")
+            exercise_reel(browser, desktop, "desktop")
+            exercise_reel(browser, mobile, "mobile")
         finally:
             browser.close()
 
