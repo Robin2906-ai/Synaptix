@@ -262,3 +262,12 @@ cd backend
 ```
 
 Reports IDs, recall@5, MRR, nDCG@5, false-acceptance and rejection rates, MiniLM context tokens and latency. It compares strict keyword matching with the new coverage-based candidate experiment, both before and after the same evidence gate. Neither this small controlled fixture nor passed automated tests prove performance on the real evolving publisher corpus. `SYNAPTIX_RELAXED_KEYWORDS=1` is deliberately opt-in; promote it only after independent real-corpus labels and regression review. The previous default remains in place.
+
+## Limited-free public release target
+
+Use the independent [public free launch overlay and runbook](PUBLIC_FREE_LAUNCH.md).
+It requires durable quotas, a private signing key and approved HTTPS host. The
+existing invitation overlay is unchanged. For idle quota retention use
+`python quota_maintenance.py --apply` on the intended deployment only, or the
+container command in the runbook. No provider calls are made by this maintenance
+command.

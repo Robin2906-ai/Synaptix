@@ -191,3 +191,28 @@ A worker session acquires a PostgreSQL advisory lock; it will not run if another
 Robin reported that automatic collection was not working. Identified separation between browser polling and explicit worker enablement, missing operational-schema checks, and stale stored worker status. Added read-only `refresh_news.py --check`, optional RSS-only `--probe-feeds`, operational migration checks, real advisory-lock status, lock connection checks before subsequent cycles, one-shot status recording after schema bootstrap, individual commits for valid news stories, bounded/validated RSS input and strict classifier output validation. Existing stored article/vector data is not rewritten. User Mac/real RSS and GPT-6 Luna ingestion require local verification; automatic collection is still off until deliberately enabled. See [release operations](RELEASE_OPERATIONS.md#troubleshoot-the-existing-mac-installation).
 
 The follow-up session also added provider source URL/record checks and an isolated PostgreSQL integration test running the complete refresh pipeline with synthetic external data. The local follow-up suite passed 207 tests using offline shims; six Node transport tests and Python syntax compilation passed. The previous fully green CI run remains 51548197119; new commit-specific checks must complete before review. A single terminal launch script (`bash scripts/run_local.sh` or `--news`) is available after dependencies and schema preparation. The script was shell syntax and dry-run tested, not exercised with Robin’s personal database or real keys.
+
+## Follow-up — controlled retrieval and public free-tier candidate
+
+The previous CI run 51636933595 passed backend, frontend and isolated container
+checks using actual installed SDKs, real PostgreSQL and locally downloaded
+MiniLM/cross-encoder weights. On twelve labeled synthetic positive queries and
+four negatives, strict hybrid achieved recall@5/MRR/nDCG@5 of 1.0, rejected 4/4
+negatives, used 640 MiniLM context tokens and median 7.49 ms retrieval.
+Coverage-based hybrid achieved the same quality with 693 tokens and 8.07 ms.
+The strict evidence gate returned ten of twelve positives and all four correct
+negative rejections (recall@5/MRR/nDCG@5 0.8333; 432 context tokens, 16.87 ms).
+Coverage with gating matched quality/tokens (17.41 ms). Retain strict defaults;
+a synthetic benchmark is not an independent judgment on evolving real news.
+No paid API calls or persistent corpus writes were made by the evaluation.
+
+Robin chose a limited-free public launch and deployment preparation on an
+existing server. Added short-lived signed anonymous session cookies, cross-process
+per-session/global PostgreSQL quotas, a daily new-pass ceiling, bounded public
+model generation, and skipped the planner for local-only news research.
+Default public web research and experimental retrieval stay off. Quota metadata
+is private and pruned after expiry; no conversation records are added. Added
+a separate HTTPS Compose overlay and [public operator runbook](PUBLIC_FREE_LAUNCH.md).
+The previous private invitation setup remains available. No server, personal
+database, paid provider request, merge to main, or public deployment has been
+performed for this work. Both founders must review the release checklist.

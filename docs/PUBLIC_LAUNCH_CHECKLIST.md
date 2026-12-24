@@ -1,6 +1,6 @@
 # Synaptix public release gates
 
-**Owners:** Robin and Saumya · **Status:** private pilot candidate; not public production.
+**Owners:** Robin and Saumya · **Status:** limited-free public release candidate; not public production.
 
 The project remains on the review branch. No live database, production credential,
 publisher account or hosting configuration is needed by the automated smoke checks.
@@ -23,12 +23,14 @@ Global limits are still enforced. Denials do not charge counters. To revoke acce
 remove that digest and recreate the backend. The old shared beta key remains an
 alternative for local/private use, not a simultaneous bypass.
 
-This is single-process throttling with in-memory counters; all counters reset on
-restart. Invitations are not accounts, identity verification, persistent quotas,
+The default private beta uses single-process counters, reset on restart.
+The optional PostgreSQL limiter survives restarts and is required for public free access. Invitations are not accounts, identity verification, persistent quotas,
 or payment enforcement. Keep one backend worker. Before unrestricted public access,
 choose a real authentication/abuse-control architecture, use durable distributed
 quotas, and configure provider-level billing limits and monitoring. Do not expose
-anonymous paid model routes. Read-only news endpoints still need independent
+unlimited anonymous paid model routes. The separate public overlay uses signed
+24-hour anonymous passes, persistent shared quotas and bounded generation; it
+requires operational and privacy review before exposure. Read-only news endpoints still need independent
 request protection and load testing for public traffic.
 
 ## 2. Engineering checks
@@ -86,7 +88,7 @@ Suggested sequence:
    recovery. Collect voluntary feedback without retaining conversation text.
 5. Complete privacy, provider retention, source rights, access control,
    distributed abuse limits, and production operational review.
-6. Agree go/no-go and a rollback plan. Only then open public registration.
+6. Agree go/no-go and a rollback plan. Only then open the limited-free public release; registration is not part of this candidate.
 
 ### References
 
@@ -124,5 +126,5 @@ store, continuous budgeted news refresh, synthetic model usage/latency
 evaluation, offline relevance calibration, HTTPS edge template and disposable
 database recovery drill. These are candidate changes, not completed live/staging
 validation. Retention of limited quota metadata is distinct from conversation
-storage. Keep public access invitation-only until abuse-control and operational
-review is complete.
+storage. Keep the gate closed until abuse-control and operational review is complete.
+The selected target is documented in [Public free launch](PUBLIC_FREE_LAUNCH.md).

@@ -1,7 +1,7 @@
 import os
 from contextlib import asynccontextmanager
 import asyncio
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -63,9 +63,17 @@ async def validation_error(_request, _error):
     return JSONResponse({"detail": "Invalid request."}, status_code=422)
 
 
-def acquire_chat(authorization):
+def acquire_chat(authorization, http_request):
     try:
-        return get_chat_gate().acquire(authorization)
+        gate = get_chat_gate()
+        key = gate.policy.public_session_key
+        if key:
+            from public_sessions import COOKIE_NAME, issue_token, session_digest
+            cookie = http_request.cookies.get(COOKIE_NAME)
+            new = session_digest(key, cookie) is None
+            token = issue_token(key) if new else cookie
+            return gate.acquire("Bearer " + token, newly_issued=new), token if new else None
+        return gate.acquire(authorization), None
     except GuardError as error:
         headers = {}
         if error.retry_after is not None:
@@ -75,6 +83,14 @@ def acquire_chat(authorization):
         raise HTTPException(status_code=error.status, detail=str(error), headers=headers) from None
     except ValueError:
         raise HTTPException(status_code=503, detail="Chat access is not configured.") from None
+
+
+def set_free_cookie(response, token):
+    if token:
+        from public_sessions import COOKIE_NAME, COOKIE_PATH, TTL_SECONDS
+        response.set_cookie(COOKIE_NAME, token, max_age=TTL_SECONDS, secure=True,
+                            httponly=True, samesite="strict", path=COOKIE_PATH)
+    response.headers["Cache-Control"] = "no-store"
 
 
 # ============================================================
@@ -259,7 +275,7 @@ def get_article(article_id: int):
 # ============================================================
 
 @app.post("/chat")
-def chat(request: ChatRequest, authorization: str | None = Header(default=None)):
+def chat(request: ChatRequest, http_request: Request, response: Response, authorization: str | None = Header(default=None)):
 
     question = request.question.strip()
 
@@ -274,7 +290,8 @@ def chat(request: ChatRequest, authorization: str | None = Header(default=None))
             "answer": "Please enter a technology question."
         }
 
-    lease = acquire_chat(authorization)
+    lease, token = acquire_chat(authorization, http_request)
+    set_free_cookie(response, token)
     try:
 
         answer = answer_question(question, **({"conversation_context": request.conversation_context} if request.conversation_context else {}))
@@ -295,13 +312,13 @@ def chat(request: ChatRequest, authorization: str | None = Header(default=None))
         lease.release()
 
 @app.post("/chat/stream")
-def chat_stream(request: ChatRequest, authorization: str | None = Header(default=None)):
+def chat_stream(request: ChatRequest, http_request: Request, authorization: str | None = Header(default=None)):
     if os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") != "1":
         raise HTTPException(status_code=409, detail="Experimental streaming is disabled.")
     question = request.question.strip()
     if not question or len(question) > 8000 or len(request.conversation_context) > 4000:
         raise HTTPException(status_code=400, detail="Enter a question of 1–8000 characters.")
-    lease = acquire_chat(authorization)
+    lease, token = acquire_chat(authorization, http_request)
 
     def guarded_events():
         try:
@@ -312,9 +329,11 @@ def chat_stream(request: ChatRequest, authorization: str | None = Header(default
         finally:
             lease.release()
 
-    return StreamingResponse(
+    response = StreamingResponse(
         guarded_events(),
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         background=BackgroundTask(lease.release),
     )
+    set_free_cookie(response, token)
+    return response

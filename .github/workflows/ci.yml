@@ -73,7 +73,8 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       NEXT_PUBLIC_API_URL: /api
-      NEXT_PUBLIC_SYNAPTIX_BETA_MODE: "1"
+      NEXT_PUBLIC_SYNAPTIX_BETA_MODE: "0"
+      NEXT_PUBLIC_SYNAPTIX_PUBLIC_MODE: "1"
       NEXT_PUBLIC_SYNAPTIX_STREAM: "0"
     steps:
       - uses: actions/checkout@v4
@@ -171,6 +172,7 @@ jobs:
           SYNAPTIX_TLS_EMAIL: test@example.invalid
         run: |
           docker compose -f compose.yaml -f compose.production.yaml --profile public-edge config --quiet
+          SYNAPTIX_PUBLIC_SESSION_KEY=abababababababababababababababababababababababababababababababab OPENAI_API_KEY=disposable-ci-placeholder docker compose -f compose.yaml -f compose.public.yaml --profile public-edge config --quiet
           docker run --rm -e SYNAPTIX_DOMAIN -e SYNAPTIX_TLS_EMAIL -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Stop disposable CI stack
         if: always()

@@ -141,6 +141,7 @@ export default function Home() {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [chatError, setChatError] = useState("");
+  const publicMode = process.env.NEXT_PUBLIC_SYNAPTIX_PUBLIC_MODE === "1";
   const [betaKey, setBetaKey] = useState("");
   const [showBetaKey, setShowBetaKey] = useState(process.env.NEXT_PUBLIC_SYNAPTIX_BETA_MODE === "1");
   const [streamedAnswer, setStreamedAnswer] = useState("");
@@ -449,7 +450,7 @@ export default function Home() {
     const value = text.trim();
 
     if (!value || asking) return;
-    if (showBetaKey && !betaKey.trim()) {
+    if (!publicMode && showBetaKey && !betaKey.trim()) {
       setChatError("Enter your Synaptix beta access key to continue.");
       return;
     }
@@ -476,7 +477,7 @@ export default function Home() {
       const excerpt = chatExcerpt ? `Selected article excerpt (quoted data): "${chatExcerpt}". ` : "";
       const result = await askTechAI(context + excerpt + value, {
         signal: controller.signal,
-        accessKey: betaKey.trim(),
+        accessKey: publicMode ? "" : betaKey.trim(),
         onDelta: setStreamedAnswer,
         onStatus: setChatPhase,
         conversationContext: messages.slice(-4)
@@ -500,8 +501,8 @@ export default function Home() {
       // Remove the failed turn so a retry does not duplicate it in the transient context.
       setMessages((old) => old.slice(0, -1));
       if (error instanceof ChatRequestError && error.status === 401) {
-        setShowBetaKey(true);
-        setChatError("Enter a valid Synaptix beta access key and retry.");
+        if (!publicMode) setShowBetaKey(true);
+        setChatError(publicMode ? "Unable to start free access. Please try again later." : "Enter a valid Synaptix beta access key and retry.");
       } else if (error instanceof ChatRequestError && error.status === 429) {
         setChatError("Chat limit reached or the assistant is busy. Please try again later.");
       } else {
@@ -628,7 +629,12 @@ export default function Home() {
                 </button>
               </div>
 
-              {showBetaKey && (
+              {publicMode && (
+                <p className="feed-freshness" role="note">
+                  Free AI usage is limited per anonymous session and across the service. A temporary secure cookie tracks the allowance. Synaptix does not save conversations; AI providers process your requests. Answers may use indexed news and general knowledge rather than live web research. Avoid sharing sensitive information.
+                </p>
+              )}
+              {showBetaKey && !publicMode && (
                 <div className="beta-access">
                   <label htmlFor="beta-access-key">Beta access key (not your OpenAI key)</label>
                   <input id="beta-access-key" type="password" autoComplete="off"

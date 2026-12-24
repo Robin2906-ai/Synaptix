@@ -11,8 +11,11 @@ import psycopg
 def main():
     if os.getenv("SYNAPTIX_TEST_DATABASE") != "1":
         raise RuntimeError("Requires an explicitly disposable test database.")
-    assert setup_database(apply=True)["ready"]
     url = os.environ["DATABASE_URL"]
+    with psycopg.connect(url) as conn, conn.cursor() as cur:
+        cur.execute("SELECT current_database()")
+        assert cur.fetchone()[0] == "synaptix_test", "Refusing to mutate a non-CI database"
+    assert setup_database(apply=True)["ready"]
     # Preserve a synthetic row through a second bootstrap.
     with psycopg.connect(url) as conn:
         with conn.cursor() as cur:
@@ -150,6 +153,38 @@ def main():
         assert response.status_code==200 and response.json()["articles"][0]["title"]=="CI refresh fresh"
         assert client.get("/health/news").json()["indexed_last_24h"] >= 1
     print("Disposable database: real ingestion, durable budgets, deduplication, both indexes and newest-first API verified using synthetic providers.")
+    # Exercise anonymous public cookies with the real persistent quota tables.
+    # This database is explicitly disposable and verified by name above.
+    from fastapi import FastAPI
+    import api
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM synaptix_chat_leases")
+    public = PostgresChatGate(ChatPolicy(public_session_key="ab"*32,per_minute=8,per_day=5,
+        invite_per_minute=3,invite_per_day=2,invite_concurrent=1,free_passes_per_day=1),connect=connect)
+    mounted=FastAPI();mounted.mount("/api",app)
+    with patch.object(api,"get_chat_gate",return_value=public),patch.object(api,"answer_question",return_value=("synthetic",[])) as generate:
+        with TestClient(mounted,base_url="https://synaptix.example.invalid") as client:
+            first=client.post("/api/chat",json={"question":"synthetic first"})
+            assert first.status_code==200 and "HttpOnly" in first.headers["set-cookie"]
+            assert client.post("/api/chat",json={"question":"synthetic second"}).status_code==200
+            assert client.post("/api/chat",json={"question":"synthetic denied"}).status_code==429
+        with TestClient(mounted,base_url="https://synaptix.example.invalid") as fresh:
+            assert fresh.post("/api/chat",json={"question":"new pass denied"}).status_code==429
+        assert generate.call_count==2
+    with connect() as conn,conn.cursor() as cur:
+        cur.execute("SELECT COUNT(*),COUNT(DISTINCT invite_digest),COUNT(active_until) FROM synaptix_chat_leases")
+        assert cur.fetchone()==(2,1,0)
+    print("Disposable PostgreSQL: anonymous cookie reuse, free-session limits, pass cap and zero denied model calls verified.")
+    from uuid import uuid4
+    from durable_chat_guard import purge_expired
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("INSERT INTO synaptix_chat_leases (lease_id, created_at) VALUES (%s, CURRENT_TIMESTAMP - INTERVAL '25 hours')", (uuid4(),))
+    assert purge_expired(connect) == 1
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT COUNT(*) FROM synaptix_chat_leases")
+        assert cur.fetchone() == (2,)
+    print("Disposable PostgreSQL: expired metadata pruned without removing active-window leases.")
+
 
 
 

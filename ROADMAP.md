@@ -74,5 +74,17 @@ See [release operations](docs/RELEASE_OPERATIONS.md).
 - [x] Latest preceding CI run 51635512316 green on all three jobs, including disposable PostgreSQL ingestion, browser smoke and bounded read-only traffic
 - [x] Local launcher and read-only refresh diagnosis
 - [x] Frozen labeled synthetic RAG quality benchmark; new coverage lexical candidate experiment off by default
-- [ ] Verify actual model downloads and evaluate the synthetic quality results, then independent founder labels on the real news corpus
+- [x] Actual MiniLM and cross-encoder evaluation on a frozen synthetic corpus (CI 51636933595); strict default retained
+- [ ] Independent founder labels on the real news corpus and held-out relevance evaluation
 - [ ] Live-model, live-source and actual-device validation plus founder-approved staging/public operation
+
+## Limited-free public target (24 December 2026)
+
+- [x] Public access with signed 24-hour session cookies and durable admission quotas
+- [x] Shared global and per-session limits, bounded completions, no planner call when web is disabled
+- [x] Independent public HTTPS deployment overlay and operator instructions; no paid hosting purchased
+- [x] Private quota pruning command and anonymous-session UX disclosure
+- [ ] Real HTTPS browser, live provider, news freshness and full staging acceptance on approved host
+- [ ] Cofounder, publisher rights, privacy/terms and operational sign-off before public exposure
+
+See [Public free launch](docs/PUBLIC_FREE_LAUNCH.md).

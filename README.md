@@ -64,3 +64,10 @@ synthetic live-model benchmark, independent relevance calibration, HTTPS edge
 candidate and recovery drill are documented in [Release operations](docs/RELEASE_OPERATIONS.md).
 The default setup remains local and does not send automated paid requests. Do not
 activate staging/public infrastructure without the required review and credentials.
+
+## Limited-free public release candidate
+
+For the founder-approved target of a public free tier on an existing server, see
+[Public free launch](docs/PUBLIC_FREE_LAUNCH.md). The separate public Compose
+overlay requires HTTPS, a private signing key and persistent PostgreSQL quotas.
+No actual server has been deployed. Private beta remains available.

@@ -51,8 +51,16 @@ class ChatPolicy:
     invite_per_minute: int = 4
     invite_per_day: int = 20
     invite_concurrent: int = 1
+    public_session_key: str = field(default="", repr=False)
+    free_passes_per_day: int = 40
 
     def __post_init__(self):
+        if self.public_session_key:
+            from public_sessions import valid_key
+            if not valid_key(self.public_session_key) or self.token or self.invitation_hashes:
+                raise ValueError("Invalid public free-access configuration.")
+        if self.free_passes_per_day <= 0:
+            raise ValueError("Invalid free pass limit.")
         if self.token and not valid_token(self.token):
             raise ValueError("Invalid beta token configuration.")
         hashes = self.invitation_hashes
@@ -68,7 +76,7 @@ class ChatPolicy:
     @classmethod
     def from_env(cls):
         mode = os.getenv("SYNAPTIX_DEPLOYMENT_MODE", "local").strip().lower()
-        if mode not in {"local", "beta", "pilot"}:
+        if mode not in {"local", "beta", "pilot", "public"}:
             raise ValueError("Invalid deployment mode.")
         token = os.getenv("SYNAPTIX_BETA_TOKEN", "").strip()
         raw = os.getenv("SYNAPTIX_INVITE_TOKEN_HASHES", "").strip()
@@ -77,15 +85,20 @@ class ChatPolicy:
             raise ValueError("Beta access is not configured.")
         if mode == "pilot" and (token or not hashes):
             raise ValueError("Pilot mode requires individual invitation digests.")
+        public_key = os.getenv("SYNAPTIX_PUBLIC_SESSION_KEY", "").strip() if mode == "public" else ""
+        if mode == "public" and (not public_key or token or hashes):
+            raise ValueError("Public free-access mode requires a signing key and no invitation keys.")
         return cls(
             token=token,
             invitation_hashes=hashes,
             per_minute=_integer("SYNAPTIX_CHAT_PER_MINUTE", 12, 1, 120),
             per_day=_integer("SYNAPTIX_CHAT_PER_DAY", 100, 1, 10000),
             concurrent=_integer("SYNAPTIX_CHAT_CONCURRENT", 2, 1, 16),
-            invite_per_minute=_integer("SYNAPTIX_INVITE_PER_MINUTE", 4, 1, 120),
-            invite_per_day=_integer("SYNAPTIX_INVITE_PER_DAY", 20, 1, 10000),
-            invite_concurrent=_integer("SYNAPTIX_INVITE_CONCURRENT", 1, 1, 16),
+            invite_per_minute=_integer("SYNAPTIX_FREE_SESSION_PER_MINUTE", 1, 1, 10) if public_key else _integer("SYNAPTIX_INVITE_PER_MINUTE", 4, 1, 120),
+            invite_per_day=_integer("SYNAPTIX_FREE_SESSION_PER_DAY", 3, 1, 50) if public_key else _integer("SYNAPTIX_INVITE_PER_DAY", 20, 1, 10000),
+            invite_concurrent=1 if public_key else _integer("SYNAPTIX_INVITE_CONCURRENT", 1, 1, 16),
+            public_session_key=public_key,
+            free_passes_per_day=_integer("SYNAPTIX_FREE_PASSES_PER_DAY", 40, 1, 1000),
         )
 
 
@@ -138,6 +151,13 @@ class ChatGate:
         return True
 
     def _authorize(self, authorization):
+        if self.policy.public_session_key:
+            from public_sessions import session_digest
+            scheme, separator, supplied = (authorization or "").partition(" ")
+            digest = session_digest(self.policy.public_session_key, supplied) if scheme.lower() == "bearer" and separator else None
+            if digest is None:
+                raise GuardError(401, "Free access session is invalid.")
+            return digest
         if not (self.policy.token or self._invitations):
             return None
         scheme, separator, supplied = (authorization or "").partition(" ")
@@ -156,6 +176,8 @@ class ChatGate:
         raise GuardError(401, "A valid Synaptix beta access key is required.")
 
     def acquire(self, authorization=None):
+        if self.policy.public_session_key:
+            raise GuardError(503, "Free access requires durable usage limits.")
         invite = self._authorize(authorization)
         with self._lock:
             now = self._clock()
@@ -179,6 +201,8 @@ _initialization_lock = Lock()
 def _load_chat_gate():
     policy = ChatPolicy.from_env()
     storage = os.getenv("SYNAPTIX_CHAT_LIMIT_STORAGE", "memory").strip().lower()
+    if policy.public_session_key and storage != "postgres":
+        raise ValueError("Public access requires persistent PostgreSQL limits.")
     if storage == "memory":
         return ChatGate(policy)
     if storage == "postgres":

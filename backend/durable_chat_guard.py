@@ -74,7 +74,7 @@ class PostgresChatGate(ChatGate):
             cur.execute(sql + " WHERE invite_digest = %s", (invite,))
         return cur.fetchone()
 
-    def acquire(self, authorization=None):
+    def acquire(self, authorization=None, *, newly_issued=False):
         invite = self._authorize(authorization)
         lease_id = uuid4()
         p = self.policy
@@ -88,6 +88,15 @@ class PostgresChatGate(ChatGate):
                 self._check(self._counts(cur), p.per_minute, p.per_day, p.concurrent)
                 if invite is not None:
                     self._check(self._counts(cur, invite), p.invite_per_minute, p.invite_per_day, p.invite_concurrent)
+                if p.public_session_key and newly_issued:
+                    # No separate account table: first successful admission for
+                    # a cookie counts as one anonymous pass in the same rolling window.
+                    cur.execute("""
+                        SELECT COUNT(DISTINCT invite_digest) FROM synaptix_chat_leases
+                        WHERE created_at > CURRENT_TIMESTAMP - INTERVAL '1 day'
+                    """)
+                    if cur.fetchone()[0] >= p.free_passes_per_day:
+                        raise GuardError(429, "Free access is full. Try again later.", 86400)
                 cur.execute("""
                     INSERT INTO synaptix_chat_leases (lease_id, invite_digest, created_at, active_until)
                     VALUES (%s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + %s * INTERVAL '1 second')
