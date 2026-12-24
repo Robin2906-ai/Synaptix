@@ -1,5 +1,6 @@
 
 import os
+import math
 import re
 import time
 
@@ -110,14 +111,18 @@ def semantic_search(cursor, vector):
 # STRICT KEYWORD SEARCH
 # ==========================================
 
-def keyword_search(cursor, question):
+def keyword_search(cursor, question, *, relaxed=False):
 
     keywords = extract_keywords(question)
 
     if not keywords:
         return []
 
-    # Require all extracted keywords to match.
+    # Keep strict matching as the default. The alternative prioritizes full
+    # coverage while allowing some terms to be absent on longer questions.
+    # Candidate recall is not answer correctness; the downstream gate still applies.
+    if relaxed and len(keywords) >= 3:
+        return coverage_keyword_search(cursor, keywords)
     search_query = " & ".join(keywords)
 
     cursor.execute(
@@ -209,6 +214,35 @@ def keyword_search(cursor, question):
     return cursor.fetchall()
 
 
+
+def coverage_keyword_search(cursor, keywords):
+    minimum = max(2, math.ceil(len(keywords) * 0.6))
+    cursor.execute("""
+        WITH keyword_query AS (
+            SELECT to_tsquery('simple', %s) AS query
+        ), documents AS (
+            SELECT c.chunk_id, c.article_id, c.chunk_index, c.content, c.token_count,
+                   a.title, a.source, a.url, a.category,
+                   setweight(to_tsvector('simple', COALESCE(a.title, '')), 'A') ||
+                   setweight(to_tsvector('simple', COALESCE(c.content, '')), 'D') AS document
+            FROM article_chunks_v2 c JOIN articles a ON a.id = c.article_id
+            WHERE a.is_tech = TRUE
+        )
+        SELECT d.chunk_id, d.article_id, d.chunk_index, d.content, d.token_count,
+               d.title, d.source, d.url, d.category, matches.coverage AS keyword_coverage,
+               ts_rank_cd(d.document, q.query) AS keyword_score
+        FROM documents d CROSS JOIN keyword_query q
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS coverage FROM unnest(%s::text[]) AS terms(term)
+            WHERE d.document @@ plainto_tsquery('simple', terms.term)
+        ) matches
+        WHERE d.document @@ q.query AND matches.coverage >= %s
+        ORDER BY matches.coverage DESC, keyword_score DESC, d.chunk_id
+        LIMIT %s
+    """, (" | ".join(keywords), keywords, minimum, CANDIDATE_LIMIT))
+    return cursor.fetchall()
+
+
 # ==========================================
 # RECIPROCAL RANK FUSION
 # ==========================================
@@ -277,7 +311,7 @@ def reciprocal_rank_fusion(
 # COMPLETE HYBRID RETRIEVAL
 # ==========================================
 
-def retrieve_hybrid(question, limit=10):
+def retrieve_hybrid(question, limit=10, *, relaxed=None):
 
     if not isinstance(question, str):
 
@@ -293,7 +327,7 @@ def retrieve_hybrid(question, limit=10):
             "Question cannot be empty."
         )
 
-    if not isinstance(limit, int):
+    if type(limit) is not int:
 
         raise TypeError(
             "Limit must be an integer."
@@ -312,11 +346,16 @@ def retrieve_hybrid(question, limit=10):
         "dbname=technews"
     )
 
+    if relaxed is None:
+        relaxed = os.getenv("SYNAPTIX_RELAXED_KEYWORDS") == "1"
+    if type(relaxed) is not bool:
+        raise ValueError("Invalid keyword retrieval mode.")
     vector = get_query_embedding(question)
 
     with psycopg.connect(
         database_url,
-        row_factory=dict_row
+        row_factory=dict_row,
+        connect_timeout=5
     ) as connection:
 
         connection.read_only = True
@@ -330,7 +369,8 @@ def retrieve_hybrid(question, limit=10):
 
             keyword_results = keyword_search(
                 cursor,
-                question
+                question,
+                relaxed=relaxed
             )
 
     results = reciprocal_rank_fusion(

@@ -68,3 +68,11 @@ See [public launch gates](docs/PUBLIC_LAUNCH_CHECKLIST.md).
 - [ ] Founder-approved hosting/domain, provider controls, public product/rights/privacy/security and go/no-go
 
 See [release operations](docs/RELEASE_OPERATIONS.md).
+
+## Final release checks — follow-up
+
+- [x] Latest preceding CI run 51635512316 green on all three jobs, including disposable PostgreSQL ingestion, browser smoke and bounded read-only traffic
+- [x] Local launcher and read-only refresh diagnosis
+- [x] Frozen labeled synthetic RAG quality benchmark; new coverage lexical candidate experiment off by default
+- [ ] Verify actual model downloads and evaluate the synthetic quality results, then independent founder labels on the real news corpus
+- [ ] Live-model, live-source and actual-device validation plus founder-approved staging/public operation

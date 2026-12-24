@@ -250,3 +250,15 @@ Search and extraction now filter malformed or unsafe URL records, bound web pass
 ### Local API load smoke
 
 From the repository root, `python3 scripts/load_probe.py` previews the read-only request plan. With the local app running, `python3 scripts/load_probe.py --apply --requests 60 --workers 4` reports aggregate per-route p50 and p95 latency, failures and throughput. For the disposable Docker gateway add `--base http://127.0.0.1:3000/api`. The script rejects non-loopback hosts, redirects, unexpected response shapes and excessive request/concurrency parameters. It never uses chat endpoints or paid providers. The CI smoke tests it separately; this is not a substitute for larger representative concurrency, live LLM load, or independent security review.
+
+## Frozen synthetic retrieval evaluation
+
+`backend/synthetic_retrieval_eval.py` defines twelve original technology passages and sixteen fixed relevance questions (twelve positive, four negative). It measures actual configured MiniLM embeddings, PostgreSQL/pgvector semantic and lexical SQL, RRF, local MS MARCO reranking and the experimental evidence gate against pre-authored labels. SQL data lives exclusively in `pg_temp` session tables and the transaction is rolled back; existing news records and indexes are never read or overwritten. No user query, secret, paid-provider call or permanent benchmark file is involved. Model weights may be downloaded on explicit execution.
+
+```bash
+cd backend
+../../venv/bin/python synthetic_retrieval_eval.py  # dry run
+../../venv/bin/python synthetic_retrieval_eval.py --apply  # real local models, temporary SQL tables
+```
+
+Reports IDs, recall@5, MRR, nDCG@5, false-acceptance and rejection rates, MiniLM context tokens and latency. It compares strict keyword matching with the new coverage-based candidate experiment, both before and after the same evidence gate. Neither this small controlled fixture nor passed automated tests prove performance on the real evolving publisher corpus. `SYNAPTIX_RELAXED_KEYWORDS=1` is deliberately opt-in; promote it only after independent real-corpus labels and regression review. The previous default remains in place.

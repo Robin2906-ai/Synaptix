@@ -17,6 +17,21 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(parameters[0], "nvidia & cuda")
         self.assertNotIn("nvidia", statement.lower())
 
+    def test_relaxed_long_question_checks_coverage_and_preserves_parameters(self):
+        cursor = Mock()
+        cursor.fetchall.return_value = []
+        keyword_search(cursor, "Explain NVIDIA CUDA architecture", relaxed=True)
+        statement, parameters = cursor.execute.call_args.args
+        self.assertIn("coverage DESC", statement)
+        self.assertEqual(parameters[:3], ("nvidia | cuda | architecture", ["nvidia", "cuda", "architecture"], 2))
+        self.assertNotIn("nvidia", statement.lower())
+
+    def test_relaxed_short_question_does_not_weaken_matching(self):
+        cursor = Mock()
+        cursor.fetchall.return_value = []
+        keyword_search(cursor, "NVIDIA CUDA", relaxed=True)
+        self.assertEqual(cursor.execute.call_args.args[1][0], "nvidia & cuda")
+
     def test_no_keywords_skip_database(self):
         cursor = Mock()
         self.assertEqual(keyword_search(cursor, "what is it"), [])
