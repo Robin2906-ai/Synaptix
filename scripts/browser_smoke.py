@@ -245,7 +245,8 @@ def exercise_reel(browser, options, name):
     page.on("pageerror", lambda error: errors.append(str(error)))
     fixture = [
         {"id": 100 + i, "title": f"Reel fixture {i}", "source": "Synthetic reel",
-         "url": f"https://example.invalid/reel-{i}", "category": "Technology",
+         "url": f"https://example.invalid/reel-{i}",
+         "category": ("Technology", "Programming", "Artificial Intelligence", "Semiconductors", "Space Technology", "Programming", "Consumer Technology", "Technology")[i],
          "companies": [], "technologies": [], "importance": 5,
          "ai_summary": "Synthetic news summary.", "beginner_explanation": "Synthetic explanation.",
          "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-24T{10+i:02d}:00:00Z"}
@@ -289,17 +290,18 @@ def exercise_reel(browser, options, name):
         assert hero_art.evaluate("(el) => el.toDataURL()") != first_frame
         # Feed visuals are actually present, with offscreen cards idle.
         expect(page.locator(".story-motion-art")).to_have_count(len(fixture))
-        expect(page.locator(".story-photo")).to_have_count(len(fixture))
-        expect(page.locator(".story-photo-credit").first).to_have_text("Illustration")
-        assert page.request.get(BASE + "/editorial/technology-atlas.webp").ok
-        assert page.locator(".story-photo").first.evaluate("(el) => getComputedStyle(el).backgroundImage.includes('technology-atlas.webp')")
+        expect(page.locator(".story-photo, .story-photo-credit, .story-art-panel img")).to_have_count(0)
+        assert page.locator(".story-art-panel").evaluate_all(
+            "(els) => els.every(el => { const bg = getComputedStyle(el).backgroundImage; return bg.includes('gradient') && !bg.includes('url('); })"
+        )
+        patterns = page.locator(".story-motion-art").evaluate_all("(els) => els.map(el => el.dataset.pattern)")
+        assert set(patterns) == {"field", "lattice", "flow", "circuit", "orbit"}
         expect(page.locator(".story-motion-art").last).to_have_attribute("data-animating", "false")
-        assert page.locator(".story-photo").last.evaluate("(el) => getComputedStyle(el).animationPlayState") == "paused"
         page.wait_for_function("(el) => el.scrollLeft > 7", arg=rail.element_handle())
         reel.get_by_role("button", name="Pause news reel").click()
         expect(reel).to_have_attribute("data-moving", "false")
         expect(hero_art).to_have_attribute("data-animating", "false")
-        assert page.locator(".story-photo").first.evaluate("(el) => getComputedStyle(el).animationPlayState") == "paused"
+        expect(page.locator(".story-motion-art").first).to_have_attribute("data-animating", "false")
         still_frame = hero_art.evaluate("(el) => el.toDataURL()")
         initial = rail.evaluate("(el) => el.scrollLeft")
         page.wait_for_timeout(350)

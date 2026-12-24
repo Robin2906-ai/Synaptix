@@ -352,3 +352,14 @@ its actual navigation, and pointer lighting reset. The reference's interactive
 scene did not initialize in the review browser; this change uses the general
 interactive centerpiece idea, not its geometry or assets. Physical-device
 visual review remains pending.
+
+### Geometric article patterns (no photo thumbnails)
+
+Robin preferred abstract patterns to photo illustrations. Removed the photo
+atlas from the UI and replaced it with theme-aware CSS dot fields and seeded
+canvas geometry: woven lattices for programming, contour waves for AI,
+circuit traces for hardware/security, orbital lines for space, and particles
+for other stories. The decorative panels require no images, remote requests,
+or generation costs. Existing card layout, shared animation pause, visibility
+gating, reduced motion and all backend features remain unchanged. Smoke tests
+cover category variation, gradient-only surfaces, offscreen idling, and pause.

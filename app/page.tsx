@@ -9,7 +9,6 @@ import ThemeControl from "../components/ThemeControl";
 import NewsReel from "../components/NewsReel";
 import SignalAtlas, { CoverageRow } from "../components/SignalAtlas";
 import SignalArtwork from "../components/SignalArtwork";
-import StoryBackdrop from "../components/StoryBackdrop";
 import { FeedSkeleton, GlideTabs, HoldConfirmButton, LiquidHeart, MagneticButton } from "../components/MotionControls";
 import {
   getArticles,
@@ -123,7 +122,6 @@ function NewsCard({
         </div>
 
         <div className="story-art-panel">
-          <StoryBackdrop category={article.category} />
           <SignalArtwork seed={article.id} category={article.category} animate={animateArt} />
         </div>
 

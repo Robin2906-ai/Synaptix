@@ -2,13 +2,15 @@
 
 import { useEffect, useRef } from "react";
 
-type Pattern = "circuit" | "flow" | "orbit" | "field";
+type Pattern = "circuit" | "flow" | "orbit" | "lattice" | "field";
 
 function patternFor(category: string | null): Pattern {
   const name = (category ?? "").toLowerCase();
-  if (/semiconductor|hardware|chip|robot|network|cyber/.test(name)) return "circuit";
-  if (/space|science|quantum/.test(name)) return "orbit";
-  if (/ai|artificial intelligence|machine learning|program|software/.test(name)) return "flow";
+  if (/semiconductor|hardware|chip|robot|network|cyber|graphics/.test(name)) return "circuit";
+  if (/space|astronomy|quantum/.test(name)) return "orbit";
+  if (/\bai\b|artificial intelligence|machine learning|data science/.test(name)) return "flow";
+  if (/program|software|open source|operating system/.test(name)) return "lattice";
+  if (/science/.test(name)) return "orbit";
   return "field";
 }
 
@@ -23,7 +25,8 @@ function paint(ctx: CanvasRenderingContext2D, w: number, h: number, time: number
   seed: number, pattern: Pattern, dark: boolean) {
   const color = pattern === "circuit" ? (dark ? "#8bd5d0" : "#268b94")
     : pattern === "orbit" ? (dark ? "#b3a5ff" : "#7767bc")
-    : pattern === "flow" ? (dark ? "#92bdff" : "#416dbd")
+    : pattern === "flow" ? (dark ? "#a5baff" : "#556abd")
+    : pattern === "lattice" ? (dark ? "#b3c9f3" : "#6279a8")
     : (dark ? "#9aaedc" : "#687fb5");
   const phase = time * .00065;
   ctx.clearRect(0, 0, w, h);
@@ -52,10 +55,11 @@ function paint(ctx: CanvasRenderingContext2D, w: number, h: number, time: number
   } else if (pattern === "flow") {
     for (let i = 0; i < 12; i++) {
       const offset = (i / 11 - .5) * h * .8;
-      const frequency = 3.4 + rnd(i + 4) * .7;
-      const theta = phase * .8 + rnd(i + 19) * 1.8;
-      const wave = (x: number) => h * .5 + offset + Math.sin(x * frequency + theta) * h * .18
-        + Math.cos(x * 5 + theta * .7 + i * .12) * h * .08;
+      // Parallel contours share a coherent flow rather than crossing at random.
+      const frequency = 4.2 + rnd(4) * 1.3;
+      const theta = phase * .55 + rnd(19) * 2.8;
+      const wave = (x: number) => h * .5 + offset + Math.sin(x * frequency + theta + i * .07) * h * .23
+        + Math.cos(x * 7 + theta * .7 + i * .13) * h * .06;
       ctx.globalAlpha = .19 + rnd(i + 42) * .5;
       ctx.beginPath();
       for (let j = 0; j <= 32; j++) {
@@ -79,6 +83,35 @@ function paint(ctx: CanvasRenderingContext2D, w: number, h: number, time: number
       const dx = rx * Math.cos(a), dy = ry * Math.sin(a);
       ctx.globalAlpha = .9; ctx.beginPath();
       ctx.arc(x + dx * Math.cos(rotate) - dy * Math.sin(rotate), y + dx * Math.sin(rotate) + dy * Math.cos(rotate), 1.9, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (pattern === "lattice") {
+    // An angled woven grid, drawn as geometry rather than a raster asset.
+    const spacing = Math.max(12, Math.min(19, h / 5));
+    const offset = (rnd(12) - .5) * spacing;
+    const slant = .72;
+    const lines = Math.ceil((w + 2 * h) / spacing);
+    for (let i = 0; i <= lines; i++) {
+      const x = i * spacing - h + offset;
+      ctx.globalAlpha = .24 + rnd(i + 70) * .18;
+      ctx.beginPath();
+      ctx.moveTo(x, 0); ctx.lineTo(x + h * slant, h);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, 0); ctx.lineTo(x - h * slant, h);
+      ctx.stroke();
+    }
+    const columns = Math.ceil(w / spacing);
+    const rows = Math.ceil(h / spacing);
+    for (let row = 0; row <= rows; row++) {
+      for (let column = 0; column <= columns; column++) {
+        const n = row * (columns + 1) + column;
+        if (rnd(n + 133) < .73) continue;
+        const x = (column + (row % 2) * .5) * spacing + offset;
+        const y = row * spacing;
+        const glow = .5 + Math.sin(phase * 2 + n * .57) * .5;
+        ctx.globalAlpha = .32 + .55 * glow;
+        ctx.beginPath(); ctx.arc(x, y, 1 + glow * 1.25, 0, Math.PI * 2); ctx.fill();
+      }
     }
   } else {
     const count = w > 450 ? 260 : 96;
@@ -118,9 +151,8 @@ export default function SignalArtwork({ seed, category, animate, hero = false }:
     let dark = false;
 
     function readTheme() {
-      // Story artwork sits over dark photographic illustrations in both
-      // themes; the home particle field still follows the actual theme.
-      dark = !hero || document.documentElement.dataset.theme === "dark" ||
+      // Both the home field and story patterns follow the actual theme.
+      dark = document.documentElement.dataset.theme === "dark" ||
         (!document.documentElement.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
     }
     function draw() { if (w && h) paint(drawing, w, h, elapsed.current, seed, pattern, dark); }
@@ -168,5 +200,5 @@ export default function SignalArtwork({ seed, category, animate, hero = false }:
     };
   }, [seed, category, animate, hero]);
 
-  return <canvas ref={canvas} className={hero ? "hero-motion-art" : "story-motion-art"} aria-hidden="true" data-animating="false"/>;
+  return <canvas ref={canvas} className={hero ? "hero-motion-art" : "story-motion-art"} data-pattern={hero ? "field" : patternFor(category)} aria-hidden="true" data-animating="false"/>;
 }
