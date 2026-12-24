@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { Article } from "../lib/api";
 
 const MOTION = "(prefers-reduced-motion: reduce)";
-const SPEED = 36; // pixels per second; independent of display refresh rate
+const SPEED = 34; // px/sec, independent of display refresh rate
 
 function subscribeMotion(listener: () => void) {
   const media = window.matchMedia(MOTION);
@@ -26,8 +26,9 @@ function newestStories(articles: Article[]) {
   }).slice(0, 10);
 }
 
-/** A real, native-scroll headline reel. No duplicate tabbable stories, no network,
- *  and no fake progress or "live" status. Motion pauses off-screen by design. */
+/** Quiet, fixed news wire. Real indexed articles only, no extra requests.
+ * The duplicate is visual-only to make the scroll seamless; only the primary
+ * group is keyboard/screen-reader accessible. */
 export default function NewsReel({ articles, sourceActive, onOpen }: {
   articles: Article[];
   sourceActive: boolean;
@@ -35,57 +36,42 @@ export default function NewsReel({ articles, sourceActive, onOpen }: {
 }) {
   const stories = useMemo(() => newestStories(articles), [articles]);
   const rail = useRef<HTMLDivElement>(null);
-  const direction = useRef(1);
+  const primary = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(true);
   const [overflow, setOverflow] = useState(false);
-  const [visible, setVisible] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const reduce = useSyncExternalStore(subscribeMotion, reducedMotion, serverMotion);
-  const moving = playing && overflow && visible && !hovered && !focused && !reduce;
+  const moving = playing && overflow && !hovered && !focused && !reduce;
 
   useEffect(() => {
     const element = rail.current;
-    if (!element) return;
-    const measure = () => setOverflow(element.scrollWidth - element.clientWidth > 2);
+    const group = primary.current;
+    if (!element || !group) return;
+    const measure = () => setOverflow(group.scrollWidth - element.clientWidth > 2);
     const frame = requestAnimationFrame(measure);
     const resize = new ResizeObserver(measure);
     resize.observe(element);
-    if (element.firstElementChild) resize.observe(element.firstElementChild);
-    const intersection = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
-    intersection.observe(element);
-    return () => {
-      cancelAnimationFrame(frame);
-      resize.disconnect();
-      intersection.disconnect();
-    };
+    resize.observe(group);
+    return () => { cancelAnimationFrame(frame); resize.disconnect(); };
   }, [stories]);
 
   useEffect(() => {
     const element = rail.current;
-    if (!moving || !element) return;
-    let frame = 0, last = 0, waitUntil = 0;
+    const group = primary.current;
+    if (!moving || !element || !group) return;
+    let frame = 0, last = 0;
     let position = element.scrollLeft;
     function tick(now: number) {
-      if (!element) return;
+      if (!element || !group) return;
       const elapsed = last ? Math.min((now - last) / 1000, .05) : 0;
       last = now;
-      // Do not advance while the page is in another tab.
-      if (!document.hidden && now >= waitUntil) {
-        const max = element.scrollWidth - element.clientWidth;
-        if (max > 2) {
-          // Native touch/trackpad/keyboard scrolling retains its real position.
+      if (!document.hidden) {
+        const cycle = group.getBoundingClientRect().width;
+        if (cycle > element.clientWidth + 2) {
           if (Math.abs(element.scrollLeft - position) > 2) position = element.scrollLeft;
-          position = Math.max(0, Math.min(max, position + direction.current * SPEED * elapsed));
+          position = (position + SPEED * elapsed) % cycle;
           element.scrollLeft = position;
-          // Pan back in the other direction, avoiding inaccessible duplicated items.
-          if (position >= max - .5 && direction.current > 0) {
-            direction.current = -1;
-            waitUntil = now + 1100;
-          } else if (position <= .5 && direction.current < 0) {
-            direction.current = 1;
-            waitUntil = now + 1100;
-          }
         }
       }
       frame = requestAnimationFrame(tick);
@@ -96,47 +82,56 @@ export default function NewsReel({ articles, sourceActive, onOpen }: {
 
   if (!stories.length) return null;
 
+  function storyLabel(article: Article) {
+    return <>
+      <span className="reel-story-category">{article.category ?? "Technology"}</span>
+      <span className="reel-story-title">{article.title}</span>
+      <span className="reel-story-source">{article.source}</span>
+    </>;
+  }
+
   return (
     <section className="news-reel" aria-label="Rolling news reel" data-moving={moving}>
-      <div className="reel-header">
-        <div className="reel-heading">
-          <span className="reel-icon" aria-hidden="true">▤</span>
-          <div>
-            <h2>News reel</h2>
-            <p>{sourceActive ? <><span className="reel-status-dot" aria-hidden="true"/> Source worker active</> : "Latest indexed news"}</p>
-          </div>
-        </div>
-        {overflow && !reduce && <button className="reel-toggle" type="button"
-          aria-label={playing ? "Pause news reel" : "Play news reel"}
-          onClick={() => setPlaying(value => !value)}>
-          <span aria-hidden="true">{playing ? "Ⅱ" : "▷"}</span> {playing ? "Pause" : "Play"}
-        </button>}
+      <div className="reel-heading" title={sourceActive ? "Source refresh in progress" : "Latest indexed news"}>
+        <span className={`reel-status-dot ${sourceActive ? "active" : ""}`} aria-hidden="true"/>
+        <span>News wire</span>
       </div>
-      <div className="reel-frame">
-        <div className="reel-perforations reel-perforations-top" aria-hidden="true"/>
-        <div className="reel-viewport" ref={rail}
-          tabIndex={0} role="group" aria-label="Newest headlines; scroll to browse"
-          onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }}
-          onPointerLeave={() => setHovered(false)}
-          onPointerDown={event => { if (event.pointerType === "touch") setPlaying(false); }}
-          onWheel={() => setPlaying(false)}
-          onFocusCapture={() => setFocused(true)}
-          onBlurCapture={event => {
-            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
-          }}>
-          <div className="reel-track">
+      <div className="reel-viewport" ref={rail}
+        tabIndex={0} role="group" aria-label="Newest indexed headlines; scroll to browse"
+        onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }}
+        onPointerLeave={() => setHovered(false)}
+        onPointerDown={event => { if (event.pointerType === "touch") setPlaying(false); }}
+        onWheel={() => setPlaying(false)}
+        onFocusCapture={() => setFocused(true)}
+        onBlurCapture={event => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+        }}>
+        <div className="reel-track">
+          <div className="reel-group" ref={primary}>
             {stories.map(article => (
               <button type="button" className="reel-story" key={article.id}
+                title={article.title}
                 aria-label={`Open news reel story: ${article.title}`} onClick={() => onOpen(article)}>
-                <span className="reel-story-meta"><span>{article.category ?? "Technology"}</span><span className="reel-story-arrow" aria-hidden="true">↗</span></span>
-                <strong>{article.title}</strong>
-                <small>{article.source}</small>
+                {storyLabel(article)}
               </button>
             ))}
           </div>
+          {overflow && !reduce && <div className="reel-group reel-repeat" aria-hidden="true">
+            {stories.map(article => (
+              <button type="button" className="reel-story" key={article.id}
+                tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => onOpen(article)}>
+                {storyLabel(article)}
+              </button>
+            ))}
+          </div>}
         </div>
-        <div className="reel-perforations reel-perforations-bottom" aria-hidden="true"/>
       </div>
+      {overflow && !reduce && <button className="reel-toggle" type="button"
+        aria-label={playing ? "Pause news reel" : "Play news reel"}
+        title={playing ? "Pause headlines" : "Play headlines"}
+        onClick={() => setPlaying(value => !value)}>
+        <span aria-hidden="true">{playing ? "Ⅱ" : "▷"}</span>
+      </button>}
     </section>
   );
 }

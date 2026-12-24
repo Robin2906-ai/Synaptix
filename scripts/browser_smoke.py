@@ -221,7 +221,17 @@ def exercise_reel(browser, options, name):
         reel = page.get_by_role("region", name="Rolling news reel")
         rail = reel.locator(".reel-viewport")
         expect(reel).to_be_visible(timeout=30000)
-        expect(reel.get_by_text("Latest indexed news", exact=True)).to_be_visible()
+        expect(reel.locator(".reel-heading")).to_have_attribute("title", "Latest indexed news")
+        assert reel.evaluate("(el) => getComputedStyle(el).position") == "fixed"
+        assert page.locator(".home-hero").evaluate("(el) => getComputedStyle(el, '::before').backgroundImage.includes('radial-gradient')")
+        rect = reel.bounding_box()
+        assert rect
+        if name == "mobile":
+            nav = page.locator(".mobile-nav").bounding_box()
+            assert nav and abs(rect["y"] + rect["height"] - nav["y"]) <= 2
+        else:
+            assert abs(rect["y"] + rect["height"] - page.evaluate("window.innerHeight")) <= 1
+            assert rect["x"] >= page.locator(".sidebar").bounding_box()["width"] - 1
         expect(reel.get_by_role("button", name="Open news reel story:", exact=False)).to_have_count(8)
         expect(reel.locator(".reel-story").first).to_contain_text("Reel fixture 7")
         expect(reel).to_have_attribute("data-moving", "true")
@@ -245,8 +255,16 @@ def exercise_reel(browser, options, name):
             page.mouse.move(2, 2)
             expect(reel).to_have_attribute("data-moving", "true")
 
+        # Move close to the end of one cycle; the seamless repeat should wrap.
+        rail.evaluate("""(el) => {
+            el.scrollLeft = el.querySelector('.reel-group').getBoundingClientRect().width - 5;
+        }""")
+        page.wait_for_function("(el) => el.scrollLeft < 100", arg=rail.element_handle())
+
         page.emulate_media(reduced_motion="reduce")
         expect(reel).to_have_attribute("data-moving", "false")
+        assert page.locator(".home-hero").evaluate("(el) => getComputedStyle(el, '::before').animationName") == "none"
+        expect(reel.locator(".reel-repeat")).to_have_count(0)
         expect(reel.get_by_role("button", name="Pause news reel")).to_have_count(0)
         initial = rail.evaluate("(el) => el.scrollLeft")
         page.wait_for_timeout(350)
@@ -257,7 +275,7 @@ def exercise_reel(browser, options, name):
         expect(page.locator(".reader").get_by_role("heading", name="Reel fixture 7")).to_be_visible()
         expect(reel).to_have_count(0)
         assert not errors, "Unexpected news reel browser error"
-        print(f"{name}: accessible news reel motion, pause/resume, reduced motion and reader navigation passed")
+        print(f"{name}: fixed news wire, seamless loop, pause/resume, ambient background, reduced motion and reader navigation passed")
     finally:
         context.close()
 

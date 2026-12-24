@@ -509,8 +509,10 @@ export default function Home() {
   }
 
 
+  const showTicker = activeNav === "Home" && !selected && category === "All" && !loading && !error && articles.length > 0;
+
   return (
-    <main className="synaptix-app">
+    <main className={`synaptix-app ${showTicker ? "has-news-ticker" : ""}`}>
       <aside className="sidebar">
         <button className="brand" onClick={() => navigate("Home")}>
           <span className="brand-mark">S</span>
@@ -827,7 +829,7 @@ export default function Home() {
             </section>
           ) : (
             <>
-              <div className="page-heading">
+              <div className={`page-heading ${activeNav === "Home" ? "home-hero" : ""}`}>
                 <div>
                   <span className="eyebrow">
                     TECHNOLOGY INTELLIGENCE
@@ -869,10 +871,6 @@ export default function Home() {
                     ? " Latest indexed news is over 24 hours old." : ""}
                   {refreshError ? ` ${refreshError}` : ""}
                 </p>
-              )}
-
-              {activeNav === "Home" && category === "All" && !loading && !error && articles.length > 0 && (
-                <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle} />
               )}
 
               {loading ? (
@@ -1083,6 +1081,10 @@ export default function Home() {
           )}
         </div>
       </section>
+
+      {showTicker && (
+        <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle} />
+      )}
 
       <nav className="mobile-nav">
         {navigation.map((item) => (

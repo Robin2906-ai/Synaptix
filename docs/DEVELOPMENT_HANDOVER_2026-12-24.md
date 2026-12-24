@@ -250,20 +250,25 @@ in system, light and dark modes on both Mac and iPhone, including keyboard
 navigation, long press, and reading speed. Confirm that animations enhance
 clarity rather than slowing the workflow.
 
-### Cinematic news reel
+### Cinematic news wire and signal field
 
-Home (All topics) now has a film-inspired rolling strip with a soft ambient
-background. It reuses up to ten unique, newest indexed articles from the
-existing feed and opens the actual article reader. There are no additional
-requests, animation packages, paid model calls, or tracking. The strip pans
-back and forth rather than duplicating focusable headlines. It stops while
-off screen, hovered, keyboard-focused, or in a hidden browser tab; manual
-touch/trackpad scrolling pauses autoplay. Explicit Play/Pause controls and
-OS reduced-motion support are included. Both light and dark palettes use the
-existing theme variables. A source-refresh indicator reflects the actual
-worker state and never claims live coverage without it.
+Following Robin's reference, the initial large filmstrip was replaced with
+a compact fixed news wire along the bottom of Home (All topics), and an
+original animated dot-mesh signal field behind the introduction. On mobile,
+the ticker sits just above the bottom navigation with reserved page space.
+It reuses up to ten unique, newest indexed articles from the existing feed
+and opens the actual article reader. There are no additional requests,
+animation packages, paid model calls, external assets or tracking.
+The ticker loops continuously, with the repeat excluded from keyboard
+navigation and screen-reader announcements. Motion pauses on hover,
+keyboard focus, hidden tabs, manual touch/trackpad scrolling and explicit
+Pause. The pause control also stops the ambient background. Both palettes
+use the existing theme tokens and reduced-motion mode remains fully usable.
+The source-refresh indicator reflects the actual worker state, not fake
+live coverage.
 
-The synthetic browser smoke suite now checks real scrolling, explicit pause
-and resume, desktop hover pause, reduced-motion behavior, and opening an
-article on desktop and a mobile viewport. Physical iPhone Safari review
-is still required before public launch.
+The synthetic browser smoke suite now checks fixed ticker placement on
+desktop and mobile, native scroll movement, seamless wrap, explicit pause
+and resume, hover pause, reduced-motion behavior, decorative background
+and opening an article. Physical iPhone Safari review remains necessary
+before public launch.
