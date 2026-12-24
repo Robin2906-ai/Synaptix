@@ -2,10 +2,11 @@
 
 /** An original interactive coverage map. Every label/count is derived from the
  * loaded feed, not a simulated trend, stock price, or third-party request. */
-export default function SignalAtlas({ topics, total, onTopic }: {
+export default function SignalAtlas({ topics, total, onTopic, onBrowse }: {
   topics: [string, number][];
   total: number;
   onTopic: (name: string) => void;
+  onBrowse: () => void;
 }) {
   const visible = topics.slice(0, 4);
   return (
@@ -16,11 +17,12 @@ export default function SignalAtlas({ topics, total, onTopic }: {
       </div>
       <div className="signal-constellation">
         <div className="signal-connections" aria-hidden="true"/>
-        <div className="signal-core">
+        <button type="button" className="signal-core" onClick={onBrowse}
+          aria-label={`Browse all ${total} indexed stories`} title="Browse all indexed stories">
           <span className="signal-orbit" aria-hidden="true"/>
           <strong>{total}</strong>
           <small>loaded stories</small>
-        </div>
+        </button>
         {visible.map(([name, count], index) => (
           <button type="button" className={`signal-node signal-node-${index}`}
             key={name} onClick={() => onTopic(name)}

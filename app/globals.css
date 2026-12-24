@@ -1843,3 +1843,117 @@ input, select, button { accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .story-photo, .feed-freshness-dot { animation: none !important; transition: none !important; }
 }
+
+/* Quiet editorial finish: a tactile, interactive lens over real news coverage.
+   All layout geometry and existing theme and motion controls are retained. */
+.home-ambient {
+  --signal-bright: #4759a6;
+  --signal-tint: #e7e8f8;
+  --lens-pearl: #ffffff;
+  --lens-edge: #d3d9ee;
+  --lens-light: #edf1ff;
+  --lens-shadow: rgb(56 69 132 / 16%);
+  --lens-highlight: rgb(255 255 255 / 84%);
+  --hero-aura: rgb(154 163 226 / 28%);
+  --hero-tide: rgb(159 209 216 / 23%);
+}
+:root[data-theme="dark"] .home-ambient {
+  --signal-bright: #bcc6ff;
+  --signal-tint: #29314b;
+  --lens-pearl: #32425b;
+  --lens-edge: #536380;
+  --lens-light: #222b42;
+  --lens-shadow: rgb(5 10 26 / 44%);
+  --lens-highlight: rgb(178 197 255 / 17%);
+  --hero-aura: rgb(104 113 192 / 21%);
+  --hero-tide: rgb(72 151 161 / 12%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .home-ambient {
+    --signal-bright: #bcc6ff;
+    --signal-tint: #29314b;
+    --lens-pearl: #32425b;
+    --lens-edge: #536380;
+    --lens-light: #222b42;
+    --lens-shadow: rgb(5 10 26 / 44%);
+    --lens-highlight: rgb(178 197 255 / 17%);
+    --hero-aura: rgb(104 113 192 / 21%);
+    --hero-tide: rgb(72 151 161 / 12%);
+  }
+}
+.home-hero {
+  background:
+    radial-gradient(ellipse at 87% 90%, var(--hero-tide), transparent 57%),
+    radial-gradient(ellipse at 79% 12%, var(--hero-aura), transparent 60%),
+    linear-gradient(118deg, var(--surface) 17%, var(--lens-light) 100%);
+  border-color: color-mix(in srgb, var(--lens-edge) 82%, var(--border));
+  box-shadow: inset 0 1px 0 var(--lens-highlight), 0 10px 32px rgb(34 47 80 / 5%);
+}
+.home-hero::before { opacity: .43; }
+.home-hero::after { opacity: .24; }
+.home-hero .hero-motion-art { opacity: .45; }
+.hero-accent { font-weight: inherit; }
+.hero-actions .primary-button {
+  box-shadow: 0 4px 12px var(--lens-shadow), inset 0 1px 0 rgb(255 255 255 / 9%);
+}
+.signal-constellation {
+  background: radial-gradient(ellipse at center, var(--hero-aura), transparent 62%);
+  border-radius: 16px;
+}
+.signal-connections { opacity: .67; transition: opacity 240ms var(--motion-ease); }
+.signal-core {
+  appearance: none; padding: 0; cursor: pointer;
+  background:
+    radial-gradient(circle at 29% 21%, var(--lens-highlight), transparent 52%),
+    linear-gradient(142deg, var(--lens-pearl) 17%, var(--lens-light) 66%, var(--lens-edge));
+  border: 1px solid var(--lens-edge);
+  box-shadow: inset 0 1px 1px var(--lens-highlight), inset 0 -7px 12px var(--lens-shadow),
+    0 10px 24px var(--lens-shadow), 0 0 0 5px color-mix(in srgb, var(--lens-pearl) 32%, transparent);
+  transition: box-shadow 230ms var(--motion-ease), transform 320ms var(--motion-spring), border-color 220ms;
+}
+.signal-core::before {
+  content: ""; position: absolute; inset: 5px; border-radius: inherit; pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--lens-highlight) 72%, transparent);
+}
+.signal-core small { color: var(--secondary); }
+.signal-orbit { border-style: solid; border-color: color-mix(in srgb, var(--signal-bright) 27%, transparent); }
+.signal-orbit::after { opacity: .8; }
+.signal-node {
+  border-radius: 11px;
+  background: linear-gradient(155deg, var(--lens-pearl), color-mix(in srgb, var(--surface) 92%, var(--signal-tint)));
+  border-color: color-mix(in srgb, var(--lens-edge) 65%, var(--border));
+  box-shadow: inset 0 1px 0 var(--lens-highlight), 0 3px 12px rgb(40 50 80 / 6%);
+}
+.signal-node-light { box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal-bright) 11%, transparent); }
+.signal-node:focus-visible, .signal-core:focus-visible {
+  outline: 2px solid var(--signal-bright); outline-offset: 4px;
+}
+.signal-constellation:has(.signal-node:focus-visible, .signal-core:focus-visible) .signal-connections { opacity: 1; }
+.featured-card {
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--accent) 4%, var(--surface)), var(--surface) 74%);
+}
+.story-art-panel { border-radius: 11px; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .home-hero:hover {
+    background:
+      radial-gradient(310px circle at var(--hero-light-x, 79%) var(--hero-light-y, 45%), var(--hero-aura), transparent 80%),
+      radial-gradient(ellipse at 87% 90%, var(--hero-tide), transparent 57%),
+      linear-gradient(118deg, var(--surface) 17%, var(--lens-light) 100%);
+  }
+  .signal-core:hover, .signal-core:focus-visible {
+    transform: translateY(-2px) scale(1.055);
+    border-color: var(--signal-bright);
+    box-shadow: inset 0 1px 1px var(--lens-highlight), inset 0 -7px 12px var(--lens-shadow),
+      0 13px 32px var(--lens-shadow), 0 0 0 7px color-mix(in srgb, var(--signal-bright) 9%, transparent);
+  }
+  .signal-core:active { transform: scale(.96); }
+  .signal-constellation:has(.signal-node:hover, .signal-core:hover) .signal-connections { opacity: 1; }
+  .signal-constellation:has(.signal-node:hover) .signal-core {
+    border-color: var(--signal-bright);
+  }
+}
+@media (max-width: 760px) {
+  .home-hero::before { opacity: .3; }
+  .home-hero::after { opacity: .18; }
+  .home-hero .hero-motion-art { opacity: .35; }
+}

@@ -334,3 +334,21 @@ The original hero particle field is slightly more visible. The feed
 refresh dot shows the actual worker state, only pulsing during real refresh.
 Browser tests now check the local artwork loads, is labeled, and its
 off-screen/pause behavior; prior visual and functional tests are retained.
+
+### Elegant visual refinement — Monolith inspiration
+
+Robin supplied Monolith as a visual reference but asked not to replace the
+existing Synaptix GUI. Retained all screen structure, typography, feed
+navigation and behavior. The Home signal field has a softer pearl/lavender
+and teal palette, layered lighting, and an original tactile circular signal
+lens. Moving the pointer over the hero subtly shifts its lighting (desktop
+only). The center lens now opens Explore with all indexed stories, while
+the topic nodes still open filtered Explore views. Its numbers come from
+actual indexed feed data; it is not a decorative or simulated metric. Dark
+and light use distinct theme-aware colors. No new packages, images, API calls,
+storage or database changes were added. Existing motion pause, accessibility
+and reduced-motion behavior are retained. Browser smoke checks cover the hub,
+its actual navigation, and pointer lighting reset. The reference's interactive
+scene did not initialize in the review browser; this change uses the general
+interactive centerpiece idea, not its geometry or assets. Physical-device
+visual review remains pending.

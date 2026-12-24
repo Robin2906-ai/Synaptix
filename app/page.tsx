@@ -852,7 +852,19 @@ export default function Home() {
             </section>
           ) : (
             <>
-              <div className={`page-heading ${activeNav === "Home" ? "home-hero" : ""} ${activeNav === "Home" && articles.length > 0 ? "with-signal-atlas" : ""}`}>
+              <div className={`page-heading ${activeNav === "Home" ? "home-hero" : ""} ${activeNav === "Home" && articles.length > 0 ? "with-signal-atlas" : ""}`}
+                onPointerMove={event => {
+                  if (activeNav !== "Home" || event.pointerType !== "mouse" ||
+                      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+                  const hero = event.currentTarget;
+                  const bounds = hero.getBoundingClientRect();
+                  hero.style.setProperty("--hero-light-x", `${event.clientX - bounds.left}px`);
+                  hero.style.setProperty("--hero-light-y", `${event.clientY - bounds.top}px`);
+                }}
+                onPointerLeave={event => {
+                  event.currentTarget.style.removeProperty("--hero-light-x");
+                  event.currentTarget.style.removeProperty("--hero-light-y");
+                }}>
                 {activeNav === "Home" && <SignalArtwork seed={17} category={null} animate={showTicker && motionPlaying} hero />}
                 <div className="heading-copy">
                   <span className="eyebrow">
@@ -880,7 +892,7 @@ export default function Home() {
                 </div>
 
                 {activeNav === "Home" && articles.length > 0 ? (
-                  <SignalAtlas topics={topics} total={articles.length} onTopic={name => {
+                  <SignalAtlas topics={topics} total={articles.length} onBrowse={() => navigate("Explore")} onTopic={name => {
                     navigate("Explore"); setCategory(name);
                   }} />
                 ) : activeNav !== "Home" ? (

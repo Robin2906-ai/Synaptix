@@ -101,6 +101,22 @@ def exercise(browser, options, name):
         atlas = page.get_by_role("region", name="Technology signal map")
         expect(atlas).to_be_visible()
         expect(atlas.locator(".signal-core strong")).to_have_text("2")
+        # The tactile lens is a real, accessible all-stories shortcut.
+        hub = atlas.get_by_role("button", name="Browse all 2 indexed stories")
+        expect(hub).to_be_visible()
+        if name == "desktop":
+            hero = page.locator(".home-hero")
+            hero.hover(position={"x": 40, "y": 45})
+            page.wait_for_function("(el) => !!el.style.getPropertyValue('--hero-light-x')", arg=hero.element_handle())
+            page.mouse.move(2, 2)
+            page.wait_for_function("(el) => !el.style.getPropertyValue('--hero-light-x')", arg=hero.element_handle())
+        hub.click()
+        expect(page.get_by_role("heading", name="Explore", exact=True)).to_be_visible()
+        expect(page.locator(".category-tabs").get_by_role("button", name="All", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
+        page.locator(".mobile-nav" if name == "mobile" else ".sidebar").get_by_role("button", name="Home", exact=False).click()
+        expect(atlas).to_be_visible()
         # Coverage panels are intentionally hidden on small phones; the signal
         # atlas covers the same topic navigation there.
         if name == "desktop":
