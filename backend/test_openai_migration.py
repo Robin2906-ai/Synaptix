@@ -64,6 +64,15 @@ class ImportSafetyTests(unittest.TestCase):
             "web_scraper",
             "web_search",
             "what_if_engine",
+            "hybrid_retrieval",
+            "local_reranker",
+            "evidence_validator",
+            "benchmark_hybrid",
+            "optimized_research",
+            "chat_stream",
+            "refresh_news",
+            "update_chunk_index",
+            "query_router",
         ]
         fail_db = MagicMock(side_effect=AssertionError("DB connect called on import"))
         fail_openai = MagicMock(side_effect=AssertionError("OpenAI called on import"))
@@ -284,7 +293,7 @@ class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
             }
         ]
         with (
-            patch.dict(os.environ, {"ENABLE_RESEARCH_BENCHMARK": "0"}),
+            patch.dict(os.environ, {"ENABLE_RESEARCH_BENCHMARK": "0", "SYNAPTIX_EXPERIMENTAL_RESEARCH": "0"}),
             patch.object(research_engine, "client", mock_client),
             patch.object(research_engine, "retrieve_articles", return_value=fake_db_rows),
             patch.object(research_engine, "search_web", return_value=fake_web),
@@ -307,6 +316,7 @@ class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
     def test_opt_in_benchmark_mode_records_without_logging_question(self):
         mock_client, fake_db_rows = self._mock_research_calls()
         with (
+            patch.dict(os.environ, {"SYNAPTIX_EXPERIMENTAL_RESEARCH": "0"}),
             patch.object(research_engine, "client", mock_client),
             patch.object(research_engine, "retrieve_articles", return_value=fake_db_rows),
             patch.object(research_engine, "search_web", return_value=[]),

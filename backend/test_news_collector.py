@@ -1,7 +1,9 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 from datetime import datetime
 
-from news_collector import article_values, published_at
+from news_collector import article_values, published_at, collect_news
 
 
 class FeedEntryTests(unittest.TestCase):
@@ -30,6 +32,27 @@ class FeedEntryTests(unittest.TestCase):
 
     def test_missing_publication_time_is_allowed(self):
         self.assertIsNone(published_at({}))
+
+
+class CollectorBudgetTests(unittest.TestCase):
+    def test_maximum_ai_invocations(self):
+        conn = MagicMock()
+        conn.cursor.return_value.fetchone.return_value = None
+        conn.cursor.return_value.rowcount = 1
+        feed = SimpleNamespace(entries=[
+            {"title": f"Article {i}", "link": f"https://example.org/{i}"} for i in range(3)
+        ])
+        with (patch("news_collector.psycopg.connect", return_value=conn),
+              patch("news_collector.fetch_feed", return_value=feed),
+              patch.dict("news_collector.sources", {"Test": "https://example.org/feed"}, clear=True),
+              patch("news_collector.analyze_article", return_value={"is_tech": True}) as analyze):
+            report = collect_news(limit=3, max_ai_calls=1)
+        self.assertEqual(report["ai_calls"], 1)
+        self.assertEqual(report["budget_skipped"], 2)
+        analyze.assert_called_once()
+
+    def test_invalid_url_scheme(self):
+        self.assertIsNone(article_values({"title": "Bad", "link": "javascript:alert(1)"}, "Source"))
 
 
 if __name__ == "__main__":

@@ -1,27 +1,32 @@
 # Development Roadmap
 
-## Completed
+## Complete before 24 December
 
-- [x] Local query routing
-- [x] Semantic chunk retrieval
-- [x] Adaptive similarity filtering
-- [x] Content cleaning
-- [x] Context budgeting
-- [x] V2 index creation
-- [x] Comparative retrieval benchmark
+- [x] RSS ingestion, classification and AI article summaries
+- [x] PostgreSQL, local 384-dimensional embeddings, article retrieval and research assistant
+- [x] Backend consolidation, import safety and privacy-focused logging
+- [x] Local query routing, content cleaning, semantic chunk retrieval, V2 index and comparative benchmark
+- [x] Hybrid keyword and vector search, reciprocal rank fusion and local cross-encoder reranking (feature branch)
 
-## Upcoming
+## 24 December feature branch
 
-- [ ] Hybrid keyword and vector search
-- [ ] Reciprocal rank fusion
-- [ ] Local cross-encoder reranking
-- [ ] Evidence sufficiency validation
-- [ ] Automatic web fallback
-- [ ] Labeled retrieval evaluation dataset
-- [ ] End-to-end token benchmarking
-- [ ] Production V2 integration
+- [x] Experimental score-based evidence gate and read-only five-way benchmark
+- [x] Optional query-routed research, bounded external research and streamed answers
+- [x] Incremental V2 indexing and operator-controlled, budgeted news refresh
+- [x] Article detail endpoint, contextual previews, selected-text chat, safe Markdown subset
+- [x] System/light/dark preferences, local device read-aloud, automatic indexed-feed polling
+- [x] Bounded conversation context in memory only, with no server-side history persistence
+- [x] Offline unit/integration tests and handover documentation
 
-## Engineering Priorities
+## Validation and release gates (not yet complete)
 
-Accuracy, grounded answers, privacy, token efficiency
-and maintainable architecture.
+- [ ] Label representative retrieval queries and assess relevance, recall, rejection and score thresholds
+- [ ] Run real PostgreSQL and model benchmarks on a representative corpus; verify quality and latency
+- [ ] Test live GPT-6 Luna streaming and compare baseline versus experimental actual API tokens with explicit budget
+- [ ] Install/check Next.js dependencies, build and test desktop/mobile GUI, theme, read-aloud and accessibility
+- [ ] Test refresh dry run, guarded ingestion, incremental indexes, outdated and failed feed handling
+- [ ] Security and deployment review: authentication, rate limiting, provider data handling, CORS, secrets, backups, observability and monitoring
+- [ ] Promote experimental RAG only after regression tests and joint review by Robin and Saumya
+- [ ] Pilot users, feedback, launch readiness and production hosting
+
+See [handover](docs/DEVELOPMENT_HANDOVER_2026-12-24.md).

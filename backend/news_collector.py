@@ -1,9 +1,12 @@
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import os
 
 import feedparser
 import psycopg
+
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from ai_analyzer import analyze_article
 from openai_config import load_project_env
@@ -29,7 +32,7 @@ def article_values(entry, source_name):
     """Normalize a feed entry dictionary or return None if missing required fields."""
     title = (entry.get("title") or "").strip()
     url = (entry.get("link") or "").strip()
-    if not title or not url:
+    if not title or urlparse(url).scheme not in {"http", "https"} or not urlparse(url).netloc:
         return None
     description = (
         entry.get("summary") or entry.get("description") or ""
@@ -43,8 +46,25 @@ def article_values(entry, source_name):
     }
 
 
-def collect_news(limit=10):
+def fetch_feed(url):
+    # The source list is fixed; cap response size and request time.
+    request = Request(url, headers={"User-Agent": "Synaptix RSS reader/1.0"})
+    with urlopen(request, timeout=15) as response:
+        payload = response.read(4 * 1024 * 1024 + 1)
+    if len(payload) > 4 * 1024 * 1024:
+        raise ValueError("Feed exceeds size limit")
+    return feedparser.parse(payload)
+
+
+def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None):
     """Collect recent RSS stories, classify/analyze new ones, and store in PostgreSQL."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Feed limit must be between 1 and 100.")
+    if max_ai_calls is not None and (type(max_ai_calls) is not int or max_ai_calls < 0):
+        raise ValueError("Invalid analysis call budget.")
+    if max_age_hours is not None and (type(max_age_hours) is not int or max_age_hours <= 0):
+        raise ValueError("Invalid age limit.")
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).replace(tzinfo=None) if max_age_hours else None
     load_project_env()
     connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"))
     cursor = connection.cursor()
@@ -55,6 +75,10 @@ def collect_news(limit=10):
     invalid_articles = 0
     non_tech_articles = 0
     ai_errors = 0
+    ai_calls = 0
+    feed_errors = 0
+    budget_skipped = 0
+    seen_urls = set()
 
     try:
         for source_name, rss_url in sources.items():
@@ -62,7 +86,12 @@ def collect_news(limit=10):
             print(f"Collecting from: {source_name}")
             print("========================================")
 
-            feed = feedparser.parse(rss_url)
+            try:
+                feed = fetch_feed(rss_url)
+            except Exception as error:
+                feed_errors += 1
+                print(f"Feed unavailable: {type(error).__name__}")
+                continue
             print(f"Found {len(feed.entries)} articles in RSS feed")
             print(f"Processing first {limit} articles")
 
@@ -72,6 +101,16 @@ def collect_news(limit=10):
                     print("⚠️ Skipping invalid article")
                     invalid_articles += 1
                     continue
+
+                if cutoff is not None and (
+                    values["published_at"] is None or values["published_at"] < cutoff
+                ):
+                    old_articles += 1
+                    continue
+                if values["url"] in seen_urls:
+                    existing_articles += 1
+                    continue
+                seen_urls.add(values["url"])
 
                 cursor.execute(
                     """
@@ -87,6 +126,10 @@ def collect_news(limit=10):
                     existing_articles += 1
                     continue
 
+                if max_ai_calls is not None and ai_calls >= max_ai_calls:
+                    budget_skipped += 1
+                    continue
+                ai_calls += 1
                 print(f"\n🤖 Analyzing: {values['title'][:70]}")
                 try:
                     analysis = analyze_article(
@@ -173,11 +216,21 @@ def collect_news(limit=10):
     print(f"🚫 Non-tech articles skipped: {non_tech_articles}")
     print(f"⚠️ Invalid articles skipped: {invalid_articles}")
     print(f"❌ AI errors: {ai_errors}")
+    print(f"Feed errors: {feed_errors}")
+    print(f"Analysis calls attempted: {ai_calls}")
+    print(f"Deferred by budget: {budget_skipped}")
     print("============================================")
+    return {"new_articles": new_articles, "existing_articles": existing_articles,
+            "old_articles": old_articles, "invalid_articles": invalid_articles,
+            "non_tech_articles": non_tech_articles, "ai_errors": ai_errors,
+            "feed_errors": feed_errors, "ai_calls": ai_calls,
+            "budget_skipped": budget_skipped}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Collect recent tech news stories.")
     parser.add_argument("--limit", type=int, default=10, help="Items per RSS source.")
+    parser.add_argument("--max-ai-calls", type=int, default=None)
+    parser.add_argument("--max-age-hours", type=int, default=None)
     args = parser.parse_args()
-    collect_news(limit=args.limit)
+    collect_news(limit=args.limit, max_ai_calls=args.max_ai_calls, max_age_hours=args.max_age_hours)

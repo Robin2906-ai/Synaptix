@@ -51,3 +51,8 @@ The experimental V2 index reduced retrieved context
 tokens by 57.48% in a ten-question benchmark.
 
 See BENCHMARK.md for results and limitations.
+
+## 24 December 2026 — feature branch
+
+See [development handover](docs/DEVELOPMENT_HANDOVER_2026-12-24.md) for Synaptix-specific startup commands, evidence filtering, experimental routed/streamed chat, local-device read-aloud, news refresh controls, tests and release gates. The baseline chat stays the default. The optional refresh worker performs paid article analysis only when explicitly run with the apply flag.
+

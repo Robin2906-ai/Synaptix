@@ -1,0 +1,187 @@
+# Synaptix — Development handover
+
+**24 December 2026 | Robin Bavarva and Saumya Shah**  
+**Branch:** feature/hybrid-rag  
+**Status:** Implemented, offline-tested feature branch. Not a production release.
+
+## 1. Starting point and supporting observations
+
+The working app already had RSS ingestion, PostgreSQL/pgvector, local MiniLM embeddings, a Next.js client, direct GPT-6 Luna API calls, Tavily research, V1 and V2 chunk indexes and RRF-based hybrid retrieval. Its historical V1/V2 ten-question comparison reported a 57.48% reduction in retrieved MiniLM context tokens; this was not a comparison of actual billed OpenAI tokens.
+
+Robin ran the local reranker on his Mac on 24 December. Fourteen tests passed and the model weights loaded successfully. The Hugging Face unauthenticated-download warning is informational.
+
+| Test | Candidates | Selected logit scores | Observation |
+|---|---:|---|---|
+| Q01 CUDA | 0 | — | Missing local candidates; cannot infer whether the corpus contains the answer |
+| Q02 CXL | 1 | 5.0228 | Candidate for review |
+| Q03 Samsung PIM | 1 | 8.8831 | Candidate for review |
+| Q04 chocolate cake | 0 | — | No local candidates, as expected for this news corpus |
+| Q05 memory-safe programming | 3 | 7.6787, -4.1145, -8.5305 | Two comparatively weak matches; reason to test filtering |
+
+Q05 reranking and selection took 134.62 ms on Robin's Mac in that single warm smoke run, versus 21.75 ms for hybrid retrieval. The other nonempty cases took 12.03–17.00 ms for reranking/selection. These are single-run observations, not end-to-end LLM response times. No scores establish factual accuracy or calibrated confidence.
+
+## 2. Implemented architecture
+
+```
+Read-only local retrieval:
+query -> semantic + keyword -> RRF -> top candidates -> local cross-encoder
+      -> experimental evidence gate -> context budget -> grouped citations
+
+Optional experimental answer path:
+quick definition -----------------------------> one generation
+technical query -> local evidence ------------> generation
+                 -> insufficient -> planner -> external research if indicated
+current research / hypothetical -> planner + parallel local retrieval
+                                -> bounded web research -> generation
+
+Optional streamed client:
+POST /chat/stream -> NDJSON status -> visible deltas -> final answer + cited sources
+POST /chat        -> existing JSON-compatible answer response (default)
+
+News ingestion (operator-controlled):
+RSS -> duplicate/age validation -> bounded AI analysis -> articles
+    -> missing legacy embeddings + incremental V2 chunks
+    -> frontend polls /articles (no AI calls)
+```
+
+## 3. File-by-file changes
+
+| File | Work |
+|---|---|
+| backend/evidence_validator.py | Experimental local score gate, token selection, grouped article citations; no factual verification |
+| backend/benchmark_hybrid.py | V1, V2, hybrid, reranked and gated comparison; repeat timings, optional labeled article-ID judgments and ranking metrics |
+| backend/optimized_research.py, query_router.py | Route-specific completion limits, skip unnecessary planner calls, bound external sources, overlap local retrieval and planning; conservative freshness terms |
+| backend/research_engine.py | Feature-flagged alternative; baseline remains default; safely parse planner JSON, no raw-query fallback when malformed, web-source failure fallback, shared prompt, streamed visible text, bounded ephemeral conversation context |
+| backend/chat_stream.py, api.py | NDJSON stream with no automatic paid retry, sanitized errors and cleanup; read-only article detail endpoint, input/limit bounds |
+| backend/news_collector.py | RSS time/size bounds, URL checks, optional age/call limits and counters |
+| backend/generate_embeddings.py, update_chunk_index.py | Legacy embedding report and new incremental V2 indexing, 384-d validation and per-article transactions |
+| backend/refresh_news.py | Explicit dry-run default, bounded cycles and per-cycle analysis invocation budget, advisory lock, preflight V2 check |
+| lib/api.ts, app/page.tsx | Compatible chat client, optional streaming and stop button, article detail fetch, citation previews, reader selection, bounded ephemeral follow-up context, theme control, periodic indexed-feed refresh and freshness state |
+| components/ArticlePreview.tsx, ReadAloud.tsx, AnswerMarkdown.tsx, app/globals.css | Responsive article context panel; device-local read-aloud; safe Markdown subset; CSS theme variables and responsive styles |
+| backend/test_*.py, scripts/test_chat_client.mjs | Regression tests covering the above, including errors, invalid inputs, privacy and budgets; Node mock transport tests |
+| ROADMAP.md, README.md, this document | Updated progress and handover |
+
+Provisional score thresholds are 2.0 per chunk and 3.0 for the strongest candidate on the observed MS MARCO logit scale. A passing candidate is not guaranteed sufficient, relevant, true or current; thresholds must be calibrated using labels before enabling the route by default. Local retrieval failures send the experimental path to planning/general knowledge where appropriate, not a fabricated answer. The current question and quoted selected article context may be processed by external services; only the bounded previous conversation context is passed to the answer generator, not the web planner.
+
+## 4. Verification in this development session
+
+- 139 Python tests passed with installed FastAPI/TestClient and offline import shims for unavailable external SDK packages; database, OpenAI, Tavily, RSS and model calls were mocked or forbidden. Actual dependencies and database must be tested on Robin's Mac.
+- Three Node 24 client transport tests passed (fragmented UTF-8 NDJSON, incomplete stream, sanitized API error); Python syntax compilation passed for all backend and script files.
+- No live paid API calls, model downloads, database connections or database mutations were performed in this development workspace.
+- Full Next.js build and browser visual testing could not be performed because this workspace does not have the repository's installed Node dependencies. Its local Next.js documentation directory was also unavailable; only ordinary client-side React functionality was changed, using the official client-component guidance. Run the commands below locally before merging.
+
+## 5. Safe verification first — no paid calls
+
+From the repository root:
+
+```bash
+git switch feature/hybrid-rag
+git pull --ff-only origin feature/hybrid-rag
+cd backend
+../../venv/bin/python -m unittest discover -s . -v
+../../venv/bin/python benchmark_hybrid.py --repeats 3
+../../venv/bin/python refresh_news.py
+../../venv/bin/python update_chunk_index.py
+```
+
+The benchmark reads the existing V1/V2 PostgreSQL tables, runs pretrained local models, and prints aggregate counts, scores/IDs and timing; **no LLM calls or program-generated benchmark files**. The first run may download model weights. V2 indexing without the apply flag previews missing articles and can load/download a local tokenizer, but never inserts rows. The refresh worker without the apply flag does not even call RSS or connect to a DB.
+
+For accuracy evaluation, create a **local** JSON file outside Git, e.g. ../../benchmark_labels.local.json:
+
+```json
+{"Q01":[123,456],"Q04":[]}
+```
+
+The example IDs are placeholders, not actual relevant article IDs. Manually label relevant article IDs from the local database; omit unjudged questions, and use an empty array only for a judged no-evidence question. Run:
+
+```bash
+../../venv/bin/python benchmark_hybrid.py --repeats 3 --labels ../../benchmark_labels.local.json
+```
+
+Evaluate on held-out labels before changing thresholds. Article-level labels do not establish chunk sufficiency. Compare context-token counts and end-to-end latency separately from real model billing.
+
+From the repository root, verify the frontend with its actual installed Next.js version:
+
+```bash
+npm ci
+npm run lint
+npm run build
+node scripts/test_chat_client.mjs
+```
+
+The transport script uses Node 24+ built-in TypeScript stripping and mocked fetch; no paid calls.
+
+## 6. Run the existing app
+
+Two terminals:
+
+```bash
+# Backend, from repository root
+cd backend
+../../venv/bin/uvicorn api:app --host 127.0.0.1 --port 8000 --reload
+```
+
+```bash
+# Frontend, from repository root
+npm run dev
+```
+
+Open localhost:3000. Existing JSON chat remains available. Check news preview on Explore and chat, citation buttons, select-and-ask in reader, theme cycle (system/light/dark), desktop/iPhone layout, and local-device English voice. If a browser does not report a local English voice, speech is unavailable; the app does not fall back to a hosted speech API. Chat history stays in the current page's memory; up to four previous messages (bounded to 4,000 characters) accompany a generation request and are not submitted to the planner as history. Bookmarks and theme preference alone are stored locally.
+
+## 7. Live experimental tests — explicitly paid
+
+Run a **separate** backend command (stop the existing backend first):
+
+```bash
+cd backend
+SYNAPTIX_EXPERIMENTAL_RESEARCH=1 ../../venv/bin/uvicorn api:app --host 127.0.0.1 --port 8000 --reload
+```
+
+For streamed responses, restart the frontend (separate terminal):
+
+```bash
+NEXT_PUBLIC_SYNAPTIX_STREAM=1 npm run dev
+```
+
+The existing GPT-6 Luna model and provider stay configured. A quick definition should bypass the research planner; a current-news question should route through research; a hypothetical should allow a larger budget. Streaming model/provider compatibility, actual answer quality and wall-clock improvement still require a real test. Stopping a client request is best-effort; work already sent to the server or provider may incur cost. No automatic retry of a broken stream is attempted by the client.
+
+For actual token/latency comparison, use the existing manual research_engine.py CLI or programmatic benchmark (both generate paid responses). Benchmark CSV logging is opt-in/redacted and excluded from Git; use save_benchmark=False for no file. The experimental character budget is an approximation, not an OpenAI-token cap. Do not equate retrieval savings with API cost savings. To revert to baseline, unset the two experimental environment flags and restart both processes. No schema migration is required for this switch when V2 already exists.
+
+## 8. Fresh news — explicit, bounded operation
+
+Run the preview first. Only with operator approval, enter:
+
+```bash
+# One cycle, at most 5 article-analysis invocations (provider retries may differ).
+cd backend
+../../venv/bin/python refresh_news.py --apply --max-ai-calls 5 --max-age-hours 72
+# Optional finite, explicitly chosen session:
+# ../../venv/bin/python refresh_news.py --apply --cycles 4 --interval-minutes 30 --max-ai-calls 5
+```
+
+A worker session acquires a PostgreSQL advisory lock; it will not run if another worker has the lock or the V2 table is missing. It never deletes or truncates records. Existing indexed V2 articles are not re-embedded or repaired automatically. Non-tech articles skipped on one run may be considered again by a later run; source ordering and duplicate classification cost need monitoring before continuous deployment. The UI polls indexed stories each minute when visible; this does not ingest RSS or invoke a paid API. Only the worker fetches and analyzes new feed material. No worker was started during this development session.
+
+## 9. Privacy and deployment gates
+
+- No secret files, private user prompts, conversation text, raw generated web queries or real database records were added to Git.
+- The new modules contain synthetic fixtures only. No raw user conversations are persisted by the app implementation; server logs use counts or exception classes; bookmarked IDs and theme preference remain device-local.
+- Existing CLI answer output is an explicit interactive operation. External OpenAI/Tavily processing and provider data-retention controls are separate from Synaptix's own no-history-storage policy.
+- Streaming errors do not echo provider exceptions. Browser storage is not used for conversation. Article URLs and citations should still be independently verified.
+- Before a public launch: authenticated/rate-limited endpoints, production HTTPS/CORS, abuse protection, dependency lock/audit, secret rotation/scan, database backup/recovery drill, legal review of RSS/scraping/source rights and privacy disclosures, observability without user content, accessibility and mobile QA.
+- Current RSS classifications and technology labels remain model predictions; articles may be misclassified. Freshness is limited to feed coverage and operator-run ingestion.
+- Evidence gating, route thresholds and external-research heuristics remain experimental. A cross-encoder cannot recover missed candidates (see Q01). It cannot verify facts by itself. A no-evidence condition should trigger research only when appropriate, not claim certainty.
+
+## 10. Joint review for Saumya and Robin
+
+1. Saumya: review UI and selected-text/chat experience, test desktop and mobile, write down four top UX issues.
+2. Robin: run the complete local suite, retrieval benchmark and dry-run worker; document any errors without pasting secrets.
+3. Together: label relevance before tuning thresholds, agree on minimum quality and maximum latency, review provider usage and safe launch requirements.
+4. Review the Git diff and only then promote vetted features to main. Do not merge solely because offline mocks pass.
+
+## 11. References
+
+- [Sentence Transformers: retrieve and rerank](https://www.sbert.net/examples/sparse_encoder/applications/retrieve_rerank/README.html)
+- [Cross-encoder model card](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2)
+- [OpenAI streaming responses](https://developers.openai.com/api/docs/guides/streaming-responses)
+- [Next.js Client Components](https://nextjs.org/docs/app/getting-started/server-and-client-components)
+- [MDN localService voice property](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)

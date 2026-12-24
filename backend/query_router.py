@@ -59,6 +59,9 @@ DEEP_PATTERNS = [
 ]
 
 RESEARCH_PATTERNS = [
+    r"\bwhat(?:'s| is) new\b",
+    r"\b(?:release|released|version|price|pricing|available now)\b",
+    r"\b(?:as of|right now|breaking)\b",
     r"\blatest\b",
     r"\btoday\b",
     r"\byesterday\b",

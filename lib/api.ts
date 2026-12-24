@@ -27,11 +27,14 @@ export interface SourceArticle {
     source: string;
     url: string;
     category: string;
-    distance: number;
+    distance: number | null;
+    chunk_ids?: number[];
+    type?: string;
 }
 
 export interface ChatResponse {
     answer?: string | [string, SourceArticle[]];
+    error?: string;
 }
 
 export async function getArticles(
@@ -53,30 +56,93 @@ export async function getArticles(
 }
 
 
-export async function askTechAI(
-    question: string
-): Promise<ChatResponse> {
+export async function getArticle(id: number, signal?: AbortSignal): Promise<Article> {
+    const response = await fetch(`${API_URL}/articles/${id}`, { cache: "no-store", signal });
+    if (!response.ok) throw new Error("Article unavailable");
+    return response.json();
+}
 
+type ChatCallbacks = {
+    onDelta?: (text: string) => void;
+    onStatus?: (stage: string) => void;
+    signal?: AbortSignal;
+    conversationContext?: string;
+};
+
+export async function askTechAI(
+    question: string,
+    callbacks?: ChatCallbacks
+): Promise<ChatResponse> {
+    const streaming = process.env.NEXT_PUBLIC_SYNAPTIX_STREAM === "1" && !!callbacks?.onDelta;
     const response = await fetch(
-        `${API_URL}/chat`,
+        `${API_URL}/chat${streaming ? "/stream" : ""}`,
         {
             method: "POST",
-
-            headers: {
-                "Content-Type": "application/json",
-            },
-
-            body: JSON.stringify({
-                question,
-            }),
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question, conversation_context: callbacks?.conversationContext ?? "" }),
+            signal: callbacks?.signal,
+            cache: "no-store",
         }
     );
 
-    if (!response.ok) {
-        throw new Error(
-            `Chat request failed: ${response.status}`
-        );
+    if (!response.ok) throw new Error(`Chat request failed: ${response.status}`);
+    if (!streaming) {
+        const result: ChatResponse = await response.json();
+        if (result.error) throw new Error("Chat request failed");
+        return result;
     }
 
-    return response.json();
+    if (!response.body) throw new Error("No response stream");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let accumulated = "";
+
+    function handleLine(line: string): ChatResponse | undefined {
+        if (!line.trim()) return;
+        const event = JSON.parse(line);
+        switch (event.type) {
+            case "status":
+                if (typeof event.stage === "string") callbacks?.onStatus?.(event.stage);
+                return;
+            case "delta":
+                if (typeof event.text === "string") {
+                    accumulated += event.text;
+                    callbacks?.onDelta?.(accumulated);
+                }
+                return;
+            case "done":
+                if (typeof event.answer !== "string" || !Array.isArray(event.sources)) {
+                    throw new Error("Invalid final response");
+                }
+                return { answer: [event.answer, event.sources] };
+            case "error":
+                throw new Error("Chat stream failed");
+            default:
+                return;
+        }
+    }
+
+    try {
+        while (true) {
+            const { value, done } = await reader.read();
+            buffer += decoder.decode(value, { stream: !done });
+            let newline = buffer.indexOf("\n");
+            while (newline !== -1) {
+                const line = buffer.slice(0, newline);
+                buffer = buffer.slice(newline + 1);
+                const result = handleLine(line);
+                if (result) return result;
+                newline = buffer.indexOf("\n");
+            }
+            if (done) {
+                const result = handleLine(buffer);
+                if (result) return result;
+                throw new Error("Incomplete chat stream");
+            }
+        }
+    } finally {
+        await reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+    }
 }

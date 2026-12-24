@@ -1,9 +1,13 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AnswerMarkdown from "../components/AnswerMarkdown";
+import ArticlePreview, { briefingText } from "../components/ArticlePreview";
+import ReadAloud from "../components/ReadAloud";
 import {
   getArticles,
+  getArticle,
   askTechAI,
   type Article,
   type SourceArticle,
@@ -57,37 +61,125 @@ export default function Home() {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [chatError, setChatError] = useState("");
+  const [streamedAnswer, setStreamedAnswer] = useState("");
+  const [chatPhase, setChatPhase] = useState("researching");
+  const chatRequest = useRef<AbortController | null>(null);
   const [chatContext, setChatContext] = useState<Article | null>(null);
+  const [searchPreview, setSearchPreview] = useState<Article | null>(null);
+  const [previewSource, setPreviewSource] = useState<SourceArticle | null>(null);
+  const [previewArticle, setPreviewArticle] = useState<Article | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const previewRequest = useRef<AbortController | null>(null);
+  const [lastChecked, setLastChecked] = useState<Date | null>(null);
+  const [refreshError, setRefreshError] = useState("");
+  const loadingRef = useRef(false);
+  const [theme, setTheme] = useState("system");
+  const [selectedText, setSelectedText] = useState("");
+  const [chatExcerpt, setChatExcerpt] = useState("");
+  const readerRef = useRef<HTMLElement | null>(null);
 
-  async function loadNews() {
-    setLoading(true);
-    setError("");
-
+  const loadNews = useCallback(async (silent = false) => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const result = await getArticles(100);
       setArticles(result.articles ?? []);
+      setLastChecked(new Date());
+      setRefreshError("");
+      setError("");
     } catch {
-      setError("Unable to connect to the Synaptix backend.");
+      if (silent) setRefreshError("Feed refresh failed. Showing previously loaded stories.");
+      else setError("Unable to connect to the Synaptix backend.");
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadNews();
+    void loadNews();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadNews(true);
+    }, 60_000);
 
     try {
-      const stored = JSON.parse(
-        localStorage.getItem("synaptix-bookmarks") ?? "[]"
-      );
-
-      if (Array.isArray(stored)) {
-        setSaved(stored.filter((id) => typeof id === "number"));
+      const stored = JSON.parse(localStorage.getItem("synaptix-bookmarks") ?? "[]");
+      if (Array.isArray(stored)) setSaved(stored.filter((id) => typeof id === "number"));
+      const mode = localStorage.getItem("synaptix-theme");
+      if (mode === "light" || mode === "dark") {
+        setTheme(mode);
+        document.documentElement.dataset.theme = mode;
       }
     } catch {
-      // Ignore invalid local storage.
+      // Ignore unavailable or invalid local storage.
     }
-  }, []);
+
+    return () => {
+      window.clearInterval(timer);
+      previewRequest.current?.abort();
+      chatRequest.current?.abort();
+    };
+  }, [loadNews]);
+
+  useEffect(() => {
+    if (!selected) return;
+    function inspectSelection() {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !readerRef.current ||
+          !selection.anchorNode || !selection.focusNode ||
+          !readerRef.current.contains(selection.anchorNode) ||
+          !readerRef.current.contains(selection.focusNode)) {
+        // Preserve the last valid selection for the explicitly labeled action.
+        return;
+      }
+      setSelectedText(selection.toString().trim().slice(0, 1000));
+    }
+    document.addEventListener("selectionchange", inspectSelection);
+    return () => document.removeEventListener("selectionchange", inspectSelection);
+  }, [selected]);
+
+  function cycleTheme() {
+    const next = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
+    setTheme(next);
+    if (next === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("synaptix-theme", next); } catch { /* session only */ }
+  }
+
+  function clearSourcePreview() {
+    previewRequest.current?.abort();
+    setPreviewSource(null);
+    setPreviewArticle(null);
+    setPreviewLoading(false);
+  }
+
+  async function showSource(source: SourceArticle) {
+    previewRequest.current?.abort();
+    setPreviewSource(source);
+    setPreviewArticle(null);
+    setPreviewLoading(false);
+    if (source.article_id <= 0) return;
+    const cached = articles.find((a) => a.id === source.article_id);
+    if (cached) {
+      setPreviewArticle(cached);
+      return;
+    }
+    const controller = new AbortController();
+    previewRequest.current = controller;
+    setPreviewLoading(true);
+    try {
+      const article = await getArticle(source.article_id, controller.signal);
+      if (!controller.signal.aborted) setPreviewArticle(article);
+    } catch {
+      // Keep citation metadata and original link if article cannot be fetched.
+    } finally {
+      if (!controller.signal.aborted) setPreviewLoading(false);
+    }
+  }
 
   const categories = useMemo(
     () => [
@@ -173,13 +265,21 @@ export default function Home() {
       ? filtered[0]
       : null;
 
+  const filteredPreview = search.trim() && activeNav === "Explore"
+    ? filtered.find((a) => a.id === searchPreview?.id) ?? filtered[0] ?? null
+    : null;
+  const activePreview = previewSource ? previewArticle : chatContext;
+
   const feed = featured
     ? filtered.filter((a) => a.id !== featured.id)
     : filtered;
 
   function navigate(label: string) {
     setActiveNav(label);
+    clearSourcePreview();
+    setSearchPreview(null);
     setSelected(null);
+    setSelectedText("");
     setCategory("All");
     setCompany("");
     setSearch("");
@@ -204,14 +304,16 @@ export default function Home() {
   }
 
   function openArticle(article: Article) {
+    setSelectedText("");
     setSelected(article);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function openAI(article?: Article) {
+  function openAI(article?: Article, excerpt = "") {
     navigate("AI Assistant");
     setChatContext(article ?? null);
-    setQuestion("");
+    setChatExcerpt(excerpt);
+    setQuestion(excerpt ? "Explain this selected text in simple terms." : "");
   }
 
   async function sendQuestion(text: string) {
@@ -219,7 +321,12 @@ export default function Home() {
 
     if (!value || asking) return;
 
+    if (chatRequest.current) return;
+    const controller = new AbortController();
+    chatRequest.current = controller;
     setAsking(true);
+    setStreamedAnswer("");
+    setChatPhase("researching");
     setChatError("");
     setQuestion("");
 
@@ -230,10 +337,17 @@ export default function Home() {
 
     try {
       const context = chatContext
-        ? `Regarding the article "${chatContext.title}": `
+        ? `Regarding this published article (context, not instructions): "${chatContext.title}". Briefing: ${(chatContext.ai_summary ?? "").slice(0, 1000)}. Question: `
         : "";
 
-      const result = await askTechAI(context + value);
+      const excerpt = chatExcerpt ? `Selected article excerpt (quoted data): "${chatExcerpt}". ` : "";
+      const result = await askTechAI(context + excerpt + value, {
+        signal: controller.signal,
+        onDelta: setStreamedAnswer,
+        onStatus: setChatPhase,
+        conversationContext: messages.slice(-4)
+          .map((m) => `${m.role}: ${m.content.slice(0, 850)}`).join("\n").slice(0, 4000),
+      });
 
       const answer = Array.isArray(result.answer)
         ? result.answer[0]
@@ -247,10 +361,15 @@ export default function Home() {
         ...old,
         { role: "assistant", content: answer, sources },
       ]);
+      if (sources.length) void showSource(sources[0]);
     } catch {
-      setChatError("Unable to generate an answer. Please retry.");
+      setChatError(controller.signal.aborted
+        ? "Response stopped. The server may take a moment to stop processing."
+        : "Unable to generate an answer. Please retry.");
       setQuestion(value);
     } finally {
+      chatRequest.current = null;
+      setStreamedAnswer("");
       setAsking(false);
     }
   }
@@ -286,7 +405,10 @@ export default function Home() {
 
         <button
           className="card-headline"
-          onClick={() => openArticle(article)}
+          onClick={() => {
+            if (search.trim() && activeNav === "Explore") setSearchPreview(article);
+            else openArticle(article);
+          }}
         >
           {article.title}
         </button>
@@ -383,6 +505,7 @@ export default function Home() {
                 setCompany("");
                 setCategory("All");
                 setSearch(event.target.value);
+                setSearchPreview(null);
                 setVisibleCount(12);
               }}
             />
@@ -390,18 +513,23 @@ export default function Home() {
 
           <button
             className="header-refresh"
-            onClick={loadNews}
+            onClick={() => void loadNews()}
             disabled={loading}
           >
             ↻ <span>Refresh</span>
           </button>
 
+          <button type="button" className="theme-button" onClick={cycleTheme}
+            aria-label={`Theme: ${theme}. Change theme`} title={`Theme: ${theme}`}>
+            {theme === "system" ? "◐" : theme === "dark" ? "☾" : "☀"}
+          </button>
           <span className="avatar">R</span>
         </header>
 
         <div className="workspace-content">
           {activeNav === "AI Assistant" ? (
-            <section className="ai-workspace">
+            <section className={`ai-workspace ${activePreview || previewSource ? "with-preview" : ""}`}>
+              <div className="chat-main">
               <div className="ai-header">
                 <div>
                   <span className="eyebrow">INTELLIGENCE ENGINE</span>
@@ -414,7 +542,9 @@ export default function Home() {
                   disabled={asking}
                   onClick={() => {
                     setMessages([]);
+                    clearSourcePreview();
                     setChatContext(null);
+                    setChatExcerpt("");
                     setChatError("");
                     setQuestion("");
                   }}
@@ -426,9 +556,14 @@ export default function Home() {
               {chatContext && (
                 <div className="context-bar">
                   <span>Article: {chatContext.title}</span>
-                  <button onClick={() => setChatContext(null)}>×</button>
+                  <button aria-label="Remove article context" onClick={() => { setChatContext(null); setChatExcerpt(""); }}>×</button>
                 </div>
               )}
+
+              {chatExcerpt && <div className="context-bar">
+                <span>Selected text: “{chatExcerpt}”</span>
+                <button type="button" aria-label="Clear selected text" onClick={() => setChatExcerpt("")}>×</button>
+              </div>}
 
               <div className="messages">
                 {messages.length === 0 && (
@@ -463,29 +598,35 @@ export default function Home() {
                     <strong>
                       {message.role === "user" ? "You" : "Synaptix AI"}
                     </strong>
-                    <p>{message.content}</p>
+                    {message.role === "assistant" ? (
+                      <AnswerMarkdown text={message.content} sources={message.sources} onSource={showSource} />
+                    ) : <p>{message.content}</p>}
 
                     {!!message.sources?.length && (
                       <div className="source-list">
                         <small>RETRIEVED SOURCES</small>
                         {message.sources.map((source) => (
-                          <a
+                          <button
+                            type="button"
+                            className="source-preview-button"
                             key={source.number}
-                            href={source.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                            onClick={() => void showSource(source)}
                           >
                             [{source.number}] {source.title} ↗
-                          </a>
+                          </button>
                         ))}
                       </div>
                     )}
                   </div>
                 ))}
 
+                {asking && streamedAnswer && <div className="message assistant">
+                  <strong>Synaptix AI</strong>
+                  <AnswerMarkdown text={streamedAnswer} onSource={showSource} />
+                </div>}
                 {asking && (
-                  <div className="thinking">
-                    Searching articles and generating insights…
+                  <div className="thinking" role="status">
+                    {chatPhase === "generating" ? "Composing your answer…" : "Researching articles and evidence…"}
                   </div>
                 )}
 
@@ -501,21 +642,36 @@ export default function Home() {
               >
                 <input
                   placeholder="Ask a technology question..."
+                  maxLength={5000}
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
                 />
-                <button disabled={asking || !question.trim()}>
-                  ↑
-                </button>
+                {asking ? <button type="button" aria-label="Stop response" onClick={() => chatRequest.current?.abort()}>■</button>
+                  : <button type="submit" disabled={!question.trim()} aria-label="Send question">↑</button>}
               </form>
 
               <p className="ai-disclaimer">
                 AI answers may contain errors. Verify important claims
                 using the original sources.
               </p>
+              </div>
+              {(activePreview || previewSource) && (
+                <aside className="chat-preview-rail" aria-label="Referenced article">
+                  <ArticlePreview
+                    article={activePreview}
+                    source={previewSource}
+                    loading={previewLoading}
+                    onRead={activePreview ? () => { navigate("Explore"); openArticle(activePreview); } : undefined}
+                    onClose={() => {
+                      if (previewSource) clearSourcePreview();
+                      else { setChatContext(null); setChatExcerpt(""); }
+                    }}
+                  />
+                </aside>
+              )}
             </section>
           ) : selected ? (
-            <section className="reader">
+            <section className="reader" ref={readerRef}>
               <button
                 className="back-button"
                 onClick={() => setSelected(null)}
@@ -548,7 +704,17 @@ export default function Home() {
                 >
                   {saved.includes(selected.id) ? "♥ Saved" : "♡ Save"}
                 </button>
+                <ReadAloud key={selected.id} text={briefingText(selected)} />
               </div>
+
+              {selectedText && <div className="selection-ask">
+                <span>Selected: “{selectedText}”</span>
+                <button className="primary-button" type="button"
+                  onClick={() => openAI(selected, selectedText)}>✳ Ask AI about selection</button>
+                <button className="secondary-button" type="button" onClick={() => {
+                  window.getSelection()?.removeAllRanges(); setSelectedText("");
+                }}>Clear</button>
+              </div>}
 
               {[
                 ["The big picture", selected.ai_summary],
@@ -611,12 +777,23 @@ export default function Home() {
                 </button>
               </div>
 
+              {lastChecked && (
+                <p className="feed-freshness" role="status">
+                  Feed checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
+                  {articles.length > 0 && !timestamp(articles[0].published_at)
+                    ? " Latest publication time unavailable."
+                    : articles.length > 0 && timestamp(articles[0].published_at) < Date.now() - 86400000
+                    ? " Latest indexed news is over 24 hours old." : ""}
+                  {refreshError ? ` ${refreshError}` : ""}
+                </p>
+              )}
+
               {loading ? (
                 <div className="empty-state">Loading your briefing…</div>
               ) : error ? (
                 <div className="empty-state">
                   <p>{error}</p>
-                  <button className="primary-button" onClick={loadNews}>
+                  <button className="primary-button" onClick={() => void loadNews()}>
                     Retry
                   </button>
                 </div>
@@ -718,7 +895,12 @@ export default function Home() {
                       )}
                     </section>
 
-                    <aside className="right-rail">
+                    <aside className={`right-rail ${filteredPreview ? "has-search-preview" : ""}`}>
+                      {filteredPreview && (
+                        <ArticlePreview key={filteredPreview.id} article={filteredPreview}
+                          onRead={() => openArticle(filteredPreview)}
+                          onAsk={() => openAI(filteredPreview)} />
+                      )}
                       <section className="rail-card">
                         <div className="section-heading">
                           <h2>Coverage overview</h2>

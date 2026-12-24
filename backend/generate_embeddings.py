@@ -110,6 +110,7 @@ Why It Matters:
     print(f"Processed: {processed}")
     print(f"Errors: {errors}")
     print("============================================")
+    return {"processed": processed, "errors": errors}
 
 
 if __name__ == "__main__":

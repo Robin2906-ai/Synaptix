@@ -41,6 +41,8 @@ class TestQueryRouter(unittest.TestCase):
     def test_research(self):
         questions = [
             "Latest NVIDIA announcements",
+            "What is new in AI?",
+            "What is the current CUDA version?",
             "What happened in AI today?",
             "Compare GPT and Gemini.",
             "Current NVIDIA stock price",

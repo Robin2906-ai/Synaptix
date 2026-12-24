@@ -58,3 +58,6 @@ logs/
 *backup*.py
 *benchmark*.csv
 *.csv
+
+# Local relevance judgments
+benchmark_labels.local.json
