@@ -34,6 +34,7 @@ See [handover](docs/DEVELOPMENT_HANDOVER_2026-12-24.md).
 ## Private beta implementation candidate
 
 - [x] Additive schema bootstrap and read-only schema readiness
+- [x] Database-wide paginated news search, saved-article lookup and company context rail
 - [x] Shared invitation key, bounded chat request size and rolling single-process limits
 - [x] Same-origin loopback beta container configuration and secret-free CI configuration
 - [x] Operator instructions and explicit launch acceptance checklist

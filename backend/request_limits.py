@@ -1,4 +1,4 @@
-"""Bound chat JSON bodies before FastAPI parses them."""
+"""Bound private-input JSON bodies before FastAPI parses them."""
 from starlette.responses import JSONResponse
 
 
@@ -9,7 +9,7 @@ class ChatBodyLimitMiddleware:
 
     async def __call__(self, scope, receive, send):
         if (scope["type"] != "http" or scope.get("method") != "POST" or
-                scope.get("path") not in {"/chat", "/chat/stream"}):
+                scope.get("path") not in {"/chat", "/chat/stream", "/articles/search"}):
             return await self.app(scope, receive, send)
 
         for key, value in scope.get("headers", []):

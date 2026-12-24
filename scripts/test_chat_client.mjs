@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const code = stripTypeScriptTypes(readFileSync(new URL("../lib/api.ts", import.meta.url), "utf8"), { mode: "transform" });
-const { askTechAI } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+const { askTechAI, searchNews } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 process.env.NEXT_PUBLIC_SYNAPTIX_STREAM = "1";
 const payload = new TextEncoder().encode([
   { type: "status", stage: "generating" }, { type: "delta", text: "Hé" }, { type: "delta", text: "llo" },
@@ -48,3 +48,13 @@ globalThis.fetch = async (_, options) => {
 };
 assert.equal((await askTechAI("test")).answer, "ok");
 console.log("2 beta access transport tests passed (mock fetch).");
+
+globalThis.fetch = async (url, options) => {
+  assert.ok(url.endsWith("/articles/search"));
+  assert.ok(!url.includes("private-test-term"));
+  assert.equal(options.method, "POST");
+  assert.equal(JSON.parse(options.body).query, "private-test-term");
+  return new Response('{"count":0,"articles":[],"has_more":false}');
+};
+assert.equal((await searchNews({query:"private-test-term"})).has_more, false);
+console.log("News search privacy transport test passed (mock fetch).");

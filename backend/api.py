@@ -4,7 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import psycopg
 
 from openai_config import load_project_env
@@ -150,6 +150,61 @@ def get_articles(limit: int = Query(default=12, ge=1, le=200)):
         cursor.close()
         connection.close()
     return {"count": len(articles), "articles": articles}
+
+
+class ArticleSearchRequest(BaseModel):
+    # POST instead of GET keeps user-entered search terms out of URLs and access logs.
+    query: str = Field(default="", max_length=250)
+    category: str = Field(default="", max_length=100)
+    company: str = Field(default="", max_length=200)
+    ids: list[int] | None = Field(default=None, max_length=200)
+    sort: str = Field(default="latest", pattern="^(latest|impact)$")
+    offset: int = Field(default=0, ge=0, le=10000)
+    limit: int = Field(default=50, ge=1, le=100)
+
+
+@app.post("/articles/search")
+def search_articles(request: ArticleSearchRequest):
+    """Read-only database-wide news search. No LLM, embedding, or web calls."""
+    if request.ids is not None and not request.ids:
+        return {"count": 0, "articles": [], "has_more": False}
+    where = ["is_tech = TRUE"]
+    params = []
+    terms = request.query.lower().split()[:12]
+    for term in terms:
+        # Literal substring matching; wildcard characters are not SQL operators.
+        where.append("""strpos(lower(concat_ws(' ', title, source, category,
+                     ai_summary, beginner_explanation, why_it_matters,
+                     array_to_string(companies, ' '), array_to_string(technologies, ' '))), %s) > 0""")
+        params.append(term)
+    if request.company.strip():
+        where.append("EXISTS (SELECT 1 FROM unnest(companies) AS names(name) WHERE lower(name) = lower(%s))")
+        params.append(request.company.strip())
+    if request.category.strip() and request.category != "All":
+        where.append("category = %s")
+        params.append(request.category)
+    if request.ids is not None:
+        where.append("id = ANY(%s)")
+        params.append([value for value in request.ids if value > 0])
+    order = ("importance DESC NULLS LAST, published_at DESC NULLS LAST, id DESC"
+             if request.sort == "impact" else
+             "published_at DESC NULLS LAST, importance DESC NULLS LAST, id DESC")
+    try:
+        with get_connection() as connection:
+            connection.read_only = True
+            with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL statement_timeout = '5s'")
+                cursor.execute(
+                    f"SELECT {ARTICLE_COLUMNS} FROM articles WHERE {' AND '.join(where)} "
+                    f"ORDER BY {order} LIMIT %s OFFSET %s",
+                    (*params, request.limit + 1, request.offset),
+                )
+                rows = cursor.fetchall()
+    except Exception as error:
+        print(f"NEWS SEARCH ERROR: {type(error).__name__}")
+        raise HTTPException(status_code=503, detail="News search is unavailable.") from None
+    articles = [serialize_article(row) for row in rows[:request.limit]]
+    return {"count": len(articles), "articles": articles, "has_more": len(rows) > request.limit}
 
 
 @app.get("/articles/{article_id}")

@@ -62,6 +62,32 @@ export async function getArticle(id: number, signal?: AbortSignal): Promise<Arti
     return response.json();
 }
 
+export interface NewsSearchRequest {
+    query?: string;
+    category?: string;
+    company?: string;
+    ids?: number[];
+    sort?: "latest" | "impact";
+    offset?: number;
+    limit?: number;
+}
+
+export interface NewsSearchResponse extends ArticlesResponse {
+    has_more: boolean;
+}
+
+export async function searchNews(request: NewsSearchRequest, signal?: AbortSignal): Promise<NewsSearchResponse> {
+    const response = await fetch(`${API_URL}/articles/search`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(request),
+        cache: "no-store",
+        signal,
+    });
+    if (!response.ok) throw new Error("Unable to search the news database.");
+    return response.json();
+}
+
 type ChatCallbacks = {
     onDelta?: (text: string) => void;
     onStatus?: (stage: string) => void;

@@ -33,6 +33,14 @@ def main():
                 JOIN article_chunks_v2 c ON a.id=c.article_id WHERE a.id=%s
             """, (article_id,))
             assert cur.fetchone() == ("CI-only article", 384)
+    from fastapi.testclient import TestClient
+    from api import app
+    with TestClient(app) as client:
+        response = client.post("/articles/search", json={"query":"CI-only article"})
+        assert response.status_code == 200 and response.json()["articles"][0]["id"] == article_id
+        response = client.post("/articles/search", json={"ids":[article_id]})
+        assert response.status_code == 200 and response.json()["articles"][0]["id"] == article_id
+    print("Disposable database: read-only search and old bookmark lookup verified.")
     print("Disposable database: additive bootstrap, vector dimensions and row preservation verified.")
 
 

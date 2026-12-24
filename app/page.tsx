@@ -8,6 +8,8 @@ import ReadAloud from "../components/ReadAloud";
 import {
   getArticles,
   getArticle,
+  searchNews,
+  type NewsSearchRequest,
   askTechAI,
   ChatRequestError,
   type Article,
@@ -120,11 +122,15 @@ export default function Home() {
   const [activeNav, setActiveNav] = useState("Home");
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState("latest");
+  const [sort, setSort] = useState<"latest" | "impact">("latest");
   const [selected, setSelected] = useState<Article | null>(null);
   const [saved, setSaved] = useState<number[]>([]);
   const [company, setCompany] = useState("");
   const [visibleCount, setVisibleCount] = useState(12);
+  const [remoteResults, setRemoteResults] = useState<{ key: string; articles: Article[]; hasMore: boolean; nextOffset: number; error?: string } | null>(null);
+  const remoteRequest = useRef<AbortController | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [searchRevision, setSearchRevision] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -297,42 +303,73 @@ export default function Home() {
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [articles]);
 
+  const remoteKey = activeNav === "Explore" || activeNav === "Saved"
+    ? JSON.stringify({
+        query: search.trim(), company, category, sort,
+        ...(activeNav === "Saved" ? {ids: saved.slice(0, 200)} : {}),
+      } satisfies NewsSearchRequest)
+    : "";
+  const currentRemote = remoteKey && remoteResults?.key === remoteKey ? remoteResults : null;
+  const remotePending = !!remoteKey && !currentRemote;
+  const remoteError = currentRemote?.error;
+
+  useEffect(() => {
+    if (!remoteKey) return;
+    const controller = new AbortController();
+    remoteRequest.current?.abort();
+    remoteRequest.current = controller;
+    // Debounce typing; no paid AI calls are involved.
+    const timer = window.setTimeout(async () => {
+      setLoadingMore(false);
+      try {
+        const result = await searchNews({ ...JSON.parse(remoteKey), limit: 50, offset: 0 }, controller.signal);
+        if (!controller.signal.aborted) setRemoteResults({key: remoteKey, articles: result.articles, hasMore: result.has_more, nextOffset: result.articles.length});
+      } catch {
+        if (!controller.signal.aborted) setRemoteResults({key: remoteKey, articles: [], hasMore: false, nextOffset: 0, error: "News search unavailable. Please retry."});
+      }
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+      remoteRequest.current?.abort();
+    };
+  }, [remoteKey, searchRevision]);
+
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    if (remoteKey) return currentRemote?.articles ?? [];
+    return articles.filter((article) => category === "All" || article.category === category)
+      .sort((a, b) => sort === "impact"
+        ? b.importance - a.importance || timestamp(b.published_at) - timestamp(a.published_at)
+        : timestamp(b.published_at) - timestamp(a.published_at));
+  }, [articles, category, sort, remoteKey, currentRemote]);
 
-    return articles
-      .filter((article) => {
-        if (activeNav === "Saved" && !saved.includes(article.id))
-          return false;
-
-        if (category !== "All" && article.category !== category)
-          return false;
-
-        if (company && !article.companies.includes(company))
-          return false;
-
-        return (
-          !query ||
-          [
-            article.title,
-            article.source,
-            article.category,
-            article.ai_summary,
-            ...article.companies,
-            ...article.technologies,
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(query)
-        );
-      })
-      .sort((a, b) =>
-        sort === "impact"
-          ? b.importance - a.importance ||
-          timestamp(b.published_at) - timestamp(a.published_at)
-          : timestamp(b.published_at) - timestamp(a.published_at)
-      );
-  }, [articles, activeNav, saved, category, company, search, sort]);
+  async function loadMoreStories() {
+    if (feed.length > visibleCount) {
+      setVisibleCount((n) => n + 12);
+      return;
+    }
+    if (!currentRemote?.hasMore || loadingMore || !remoteKey) return;
+    const controller = new AbortController();
+    remoteRequest.current?.abort();
+    remoteRequest.current = controller;
+    setLoadingMore(true);
+    try {
+      const result = await searchNews({ ...JSON.parse(remoteKey), limit: 50, offset: currentRemote.nextOffset }, controller.signal);
+      if (controller.signal.aborted) return;
+      setRemoteResults((old) => old?.key === remoteKey ? {
+        key: remoteKey,
+        articles: Array.from(new Map([...old.articles, ...result.articles].map(a => [a.id, a])).values()),
+        hasMore: result.has_more && old.nextOffset + result.articles.length <= 10000,
+        nextOffset: old.nextOffset + result.articles.length,
+      } : old);
+      setVisibleCount((n) => n + 12);
+    } catch {
+      if (!controller.signal.aborted) setRemoteResults((old) => old?.key === remoteKey
+        ? {...old, error: "Unable to load additional stories. Please retry."} : old);
+    } finally {
+      if (!controller.signal.aborted) setLoadingMore(false);
+    }
+  }
 
   const featured =
     activeNav === "Home" &&
@@ -532,6 +569,8 @@ export default function Home() {
             <input
               placeholder="Search news, companies, technologies..."
               value={search}
+              maxLength={250}
+              aria-label="Search news"
               onChange={(event) => {
                 setActiveNav("Explore");
                 setSelected(null);
@@ -826,7 +865,7 @@ export default function Home() {
                   Feed checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
                   {articles.length > 0 && !timestamp(articles[0].published_at)
                     ? " Latest publication time unavailable."
-                    : articles.length > 0 && timestamp(articles[0].published_at) < Date.now() - 86400000
+                    : articles.length > 0 && timestamp(articles[0].published_at) < lastChecked.getTime() - 86400000
                     ? " Latest indexed news is over 24 hours old." : ""}
                   {refreshError ? ` ${refreshError}` : ""}
                 </p>
@@ -881,7 +920,10 @@ export default function Home() {
 
                     <select
                       value={sort}
-                      onChange={(event) => setSort(event.target.value)}
+                      onChange={(event) => {
+                        setSort(event.target.value === "impact" ? "impact" : "latest");
+                        setVisibleCount(12);
+                      }}
                       aria-label="Sort articles"
                     >
                       <option value="latest">Latest first</option>
@@ -914,7 +956,7 @@ export default function Home() {
                             ? "Saved stories"
                             : "Latest developments"}
                         </h2>
-                        <span>{filtered.length} STORIES</span>
+                        <span>{filtered.length}{currentRemote?.hasMore ? "+" : ""} STORIES</span>
                       </div>
 
                       <div className="news-grid">
@@ -923,23 +965,36 @@ export default function Home() {
                         ))}
                       </div>
 
-                      {filtered.length === 0 && (
-                        <div className="empty-state">
-                          No matching articles found.
-                        </div>
+                      {remotePending ? <div className="empty-state" role="status">Searching the news database…</div>
+                        : remoteError && <div className="empty-state" role="status">
+                          <p>{remoteError}</p>
+                          <button className="secondary-button" onClick={() => {
+                            setRemoteResults(null); setSearchRevision((n) => n + 1);
+                          }}>Retry search</button>
+                        </div>}
+                      {!remotePending && !remoteError && filtered.length === 0 && (
+                        <div className="empty-state">No matching articles found.</div>
                       )}
-
-                      {feed.length > visibleCount && (
-                        <button
-                          className="load-more"
-                          onClick={() => setVisibleCount((n) => n + 12)}
-                        >
-                          Load more stories ↓
+                      {activeNav === "Saved" && saved.length > 200 && <p className="muted">Showing the first 200 saved IDs.</p>}
+                      {(feed.length > visibleCount || currentRemote?.hasMore) && !remotePending && (
+                        <button className="load-more" disabled={loadingMore}
+                          onClick={() => void loadMoreStories()}>
+                          {loadingMore ? "Loading…" : "Load more stories ↓"}
                         </button>
                       )}
                     </section>
 
                     <aside className={`right-rail ${filteredPreview ? "has-search-preview" : ""}`}>
+                      {company && activeNav === "Explore" && <section className="rail-card">
+                        <div className="section-heading"><h2>{company}</h2></div>
+                        <p className="muted">Technology coverage in the indexed articles.</p>
+                        <div className="card-tags">{Array.from(new Set(filtered.flatMap(a => a.technologies))).slice(0, 10).map(tag => <span key={tag}>{tag}</span>)}</div>
+                        <button className="secondary-button" onClick={() => {
+                          const name = company;
+                          openAI();
+                          setQuestion(`Explain what ${name} does, its main technologies, and why its recent developments matter for a beginner. Cite your sources.`);
+                        }}>Ask for company background</button>
+                      </section>}
                       {filteredPreview && (
                         <ArticlePreview key={filteredPreview.id} article={filteredPreview}
                           onRead={() => openArticle(filteredPreview)}
