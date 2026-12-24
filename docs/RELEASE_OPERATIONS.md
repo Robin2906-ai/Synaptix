@@ -98,9 +98,9 @@ validity is not proof of factual support.
 
 For independent retrieval review, both founders inspect the same frozen corpus:
 ```bash
-python review_retrieval.py --ids T01 T02 T03 T04 O01 O02 O03 O04
+python review_retrieval.py --max-questions 8 --ids T01 T02 T03 T04 O01 O02 O03 O04
 # Explicitly read the database and local model; no OpenAI/Tavily calls:
-python review_retrieval.py --review --ids T01 T02 T03 T04 O01 O02 O03 O04
+python review_retrieval.py --review --max-questions 8 --ids T01 T02 T03 T04 O01 O02 O03 O04
 ```
 The second command prints public indexed snippets to the operator terminal and
 an unjudged JSON template to stdout. Copy only the JSON template to the ignored

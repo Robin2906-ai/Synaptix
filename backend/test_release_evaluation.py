@@ -22,6 +22,10 @@ class EvaluationTests(unittest.TestCase):
             select_cases("all", 11)
         with self.assertRaises(ValueError):
             select_cases("all", 2, ["bad"])
+        with self.assertRaises(ValueError):
+            select_cases("all", 1, ["T01", "T02"])
+        with self.assertRaises(ValueError):
+            select_cases("definition", 2, ["T01"])
 
     def test_alternates_strategy_order_and_web_off_by_default(self):
         cases = select_cases("definition", 2)

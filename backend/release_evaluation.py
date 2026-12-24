@@ -50,11 +50,18 @@ CASES = (
 def select_cases(group, limit, identifiers=None):
     if type(limit) is not int or not 1 <= limit <= 10:
         raise ValueError("Select 1–10 cases per run.")
+    if group not in {"all", *(case[1] for case in CASES)}:
+        raise ValueError("Unknown evaluation group.")
     ids = set(identifiers or ())
     if ids - {case[0] for case in CASES}:
         raise ValueError("Unknown evaluation IDs.")
-    return [case for case in CASES if (group == "all" or case[1] == group)
-            and (not ids or case[0] in ids)][:limit]
+    if len(ids) > limit:
+        raise ValueError("Increase --max-questions to include every explicitly selected ID.")
+    selected = [case for case in CASES if (group == "all" or case[1] == group)
+                and (not ids or case[0] in ids)]
+    if not selected or (ids and len(selected) != len(ids)):
+        raise ValueError("No matching cases, or IDs outside the selected group.")
+    return selected[:limit]
 
 
 def run_cases(cases, strategies, *, apply=False, allow_web=False, measure=None, emit=print):
