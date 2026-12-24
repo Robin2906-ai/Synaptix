@@ -7,6 +7,7 @@ import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePre
 import ReadAloud from "../components/ReadAloud";
 import ThemeControl from "../components/ThemeControl";
 import NewsReel from "../components/NewsReel";
+import SignalAtlas, { CoverageRow } from "../components/SignalAtlas";
 import { FeedSkeleton, GlideTabs, HoldConfirmButton, LiquidHeart, MagneticButton } from "../components/MotionControls";
 import {
   getArticles,
@@ -66,7 +67,14 @@ function NewsCard({
   }) {
     return (
       <article
-        className={`news-card ${featuredCard ? "featured-card" : ""}`}
+        className={`news-card spotlight-card ${featuredCard ? "featured-card" : ""}`}
+        onPointerMove={event => {
+          if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+          const card = event.currentTarget;
+          const bounds = card.getBoundingClientRect();
+          card.style.setProperty("--glow-x", `${event.clientX - bounds.left}px`);
+          card.style.setProperty("--glow-y", `${event.clientY - bounds.top}px`);
+        }}
       >
         <div className="card-meta">
           <span className="category-label">
@@ -129,6 +137,7 @@ export default function Home() {
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"latest" | "impact">("latest");
+  const [featuredId, setFeaturedId] = useState<number | null>(null);
   const [selected, setSelected] = useState<Article | null>(null);
   const [saved, setSaved] = useState<number[]>([]);
   const [company, setCompany] = useState("");
@@ -377,13 +386,16 @@ export default function Home() {
     }
   }
 
-  const featured =
-    activeNav === "Home" &&
-      category === "All" &&
-      !search &&
-      !company
-      ? filtered[0]
-      : null;
+  const featuredCandidates = activeNav === "Home" && category === "All" && !search && !company
+    ? filtered.slice(0, 5)
+    : [];
+  const featured = featuredCandidates.find(article => article.id === featuredId) ?? featuredCandidates[0] ?? null;
+  const featuredIndex = featured ? featuredCandidates.findIndex(article => article.id === featured.id) : 0;
+  function stepFeatured(direction: number) {
+    if (featuredCandidates.length < 2) return;
+    const next = (featuredIndex + direction + featuredCandidates.length) % featuredCandidates.length;
+    setFeaturedId(featuredCandidates[next].id);
+  }
 
   const filteredPreview = search.trim() && activeNav === "Explore"
     ? filtered.find((a) => a.id === searchPreview?.id) ?? filtered[0] ?? null
@@ -396,6 +408,7 @@ export default function Home() {
 
   function navigate(label: string) {
     setActiveNav(label);
+    setFeaturedId(null);
     clearSourcePreview();
     setSearchPreview(null);
     setSelected(null);
@@ -829,14 +842,14 @@ export default function Home() {
             </section>
           ) : (
             <>
-              <div className={`page-heading ${activeNav === "Home" ? "home-hero" : ""}`}>
-                <div>
+              <div className={`page-heading ${activeNav === "Home" ? "home-hero" : ""} ${activeNav === "Home" && articles.length > 0 ? "with-signal-atlas" : ""}`}>
+                <div className="heading-copy">
                   <span className="eyebrow">
                     TECHNOLOGY INTELLIGENCE
                   </span>
                   <h1>
                     {activeNav === "Home"
-                      ? "Your daily intelligence."
+                      ? <>Your daily <span className="hero-accent">intelligence.</span></>
                       : activeNav}
                   </h1>
                   <p>
@@ -848,11 +861,22 @@ export default function Home() {
                           ? "Discover companies featured in our coverage."
                           : "Explore the world of technology."}
                   </p>
+                  {activeNav === "Home" && <div className="hero-actions">
+                    <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>
+                      ✳ Ask Synaptix
+                    </MagneticButton>
+                  </div>}
                 </div>
 
-                <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>
-                  ✳ Ask Synaptix
-                </MagneticButton>
+                {activeNav === "Home" && articles.length > 0 ? (
+                  <SignalAtlas topics={topics} total={articles.length} onTopic={name => {
+                    navigate("Explore"); setCategory(name);
+                  }} />
+                ) : activeNav !== "Home" ? (
+                  <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>
+                    ✳ Ask Synaptix
+                  </MagneticButton>
+                ) : null}
               </div>
 
               {lastChecked && (
@@ -914,6 +938,7 @@ export default function Home() {
                       value={sort}
                       onChange={(event) => {
                         setSort(event.target.value === "impact" ? "impact" : "latest");
+                        setFeaturedId(null);
                         setVisibleCount(12);
                       }}
                       aria-label="Sort articles"
@@ -936,9 +961,13 @@ export default function Home() {
                         <div className="featured-section">
                           <div className="section-heading">
                             <h2>Featured story</h2>
-                            <span>EDITORIAL BRIEFING</span>
+                            {featuredCandidates.length > 1 && <div className="featured-controls" role="group" aria-label="Featured story navigation">
+                              <span className="featured-position" aria-live="polite">{featuredIndex + 1} / {featuredCandidates.length}</span>
+                              <button type="button" aria-label="Previous featured story" onClick={() => stepFeatured(-1)}>‹</button>
+                              <button type="button" aria-label="Next featured story" onClick={() => stepFeatured(1)}>›</button>
+                            </div>}
                           </div>
-                          <NewsCard article={featured} featuredCard bookmarked={saved.includes(featured.id)}
+                          <NewsCard key={featured.id} article={featured} featuredCard bookmarked={saved.includes(featured.id)}
                             onBookmark={() => toggleSaved(featured.id)}
                             onHeadline={() => openArticle(featured)}
                             onOpen={() => openArticle(featured)}
@@ -1028,17 +1057,8 @@ export default function Home() {
                         </div>
 
                         {topics.slice(0, 5).map(([name, count]) => (
-                          <button
-                            className="rail-row"
-                            key={name}
-                            onClick={() => {
-                              navigate("Explore");
-                              setCategory(name);
-                            }}
-                          >
-                            <span>{name}</span>
-                            <small>{count}</small>
-                          </button>
+                          <CoverageRow key={name} name={name} count={count} maximum={topics[0]?.[1] ?? 1}
+                            onSelect={() => { navigate("Explore"); setCategory(name); }} />
                         ))}
                       </section>
 
@@ -1048,17 +1068,8 @@ export default function Home() {
                         </div>
 
                         {companies.slice(0, 5).map(([name, count]) => (
-                          <button
-                            className="rail-row"
-                            key={name}
-                            onClick={() => {
-                              navigate("Explore");
-                              setCompany(name);
-                            }}
-                          >
-                            <span>{name}</span>
-                            <small>{count}</small>
-                          </button>
+                          <CoverageRow key={name} name={name} count={count} maximum={companies[0]?.[1] ?? 1}
+                            onSelect={() => { navigate("Explore"); setCompany(name); }} />
                         ))}
                       </section>
 

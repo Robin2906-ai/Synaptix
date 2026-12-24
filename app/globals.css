@@ -1613,3 +1613,115 @@ input, select, button { accent-color: var(--accent); }
 .home-hero::before, .home-hero::after { animation-play-state: paused; }
 .has-news-ticker:has(.news-reel[data-moving="true"]) .home-hero::before,
 .has-news-ticker:has(.news-reel[data-moving="true"]) .home-hero::after { animation-play-state: running; }
+
+/* Interactive editorial signal system, driven by existing news coverage. */
+.home-ambient { --signal-bright: #3a73db; --signal-tint: #e8f0ff; }
+:root[data-theme="dark"] .home-ambient { --signal-bright: #8ab4ff; --signal-tint: #233950; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .home-ambient { --signal-bright: #8ab4ff; --signal-tint: #233950; }
+}
+.home-hero {
+  min-height: 224px; padding: 27px 30px;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  background: linear-gradient(118deg, var(--surface) 10%, color-mix(in srgb, var(--signal-tint) 48%, var(--surface)) 100%);
+}
+.home-hero.with-signal-atlas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(305px, 42%); gap: 20px; align-items: center; }
+.home-hero .heading-copy { min-width: 0; }
+.home-hero h1 { font-size: clamp(32px, 3.8vw, 51px); line-height: 1.07; letter-spacing: -2.4px; max-width: 610px; margin: 11px 0; }
+.hero-accent { color: var(--signal-bright); }
+.home-hero p { font-size: 13px; max-width: 440px; line-height: 1.55; }
+.hero-actions { margin-top: 21px; display: flex; align-items: center; }
+.hero-actions .primary-button { background: var(--action); color: var(--action-text); box-shadow: 0 5px 16px color-mix(in srgb, var(--action) 12%, transparent); }
+.home-hero::before { opacity: .8; }
+.home-hero::after { opacity: .48; }
+.signal-atlas { min-width: 0; align-self: stretch; position: relative; display: flex; flex-direction: column; justify-content: center; }
+.signal-atlas-caption { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 3px 4px; }
+.signal-atlas-caption h2 { font-size: 12px; font-weight: 650; color: var(--text); }
+.signal-atlas-caption > span { font-size: 10px; color: var(--muted); }
+.signal-constellation {
+  min-height: 174px; display: grid; grid-template-columns: minmax(0,1fr) 96px minmax(0,1fr);
+  grid-template-rows: 1fr 1fr; gap: 10px; align-items: center; position: relative; isolation: isolate;
+}
+.signal-connections { position: absolute; z-index: -1; inset: 9% 12%;
+  background: linear-gradient(24deg, transparent 49.5%, color-mix(in srgb, var(--signal-bright) 38%, transparent) 50%, transparent 50.5%),
+    linear-gradient(-24deg, transparent 49.5%, color-mix(in srgb, var(--signal-bright) 38%, transparent) 50%, transparent 50.5%);
+  pointer-events: none;
+}
+.signal-core {
+  grid-column: 2; grid-row: 1 / 3; position: relative; isolation: isolate; display: grid; align-content: center;
+  justify-items: center; width: 96px; height: 96px; background: var(--surface); border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--signal-bright) 45%, var(--border));
+  box-shadow: 0 0 30px color-mix(in srgb, var(--signal-bright) 16%, transparent);
+}
+.signal-core strong { font-size: 29px; font-weight: 700; letter-spacing: -1.5px; line-height: 1.1; color: var(--signal-bright); }
+.signal-core small { font-size: 9px; color: var(--muted); white-space: nowrap; }
+.signal-orbit { position: absolute; inset: -12px; border-radius: 50%; pointer-events: none; border: 1px dashed color-mix(in srgb, var(--signal-bright) 40%, transparent); }
+.signal-orbit::after {
+  content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  background: conic-gradient(transparent 0deg 235deg, color-mix(in srgb, var(--signal-bright) 30%, transparent) 300deg, var(--signal-bright) 345deg, transparent 360deg);
+  mask-image: radial-gradient(transparent 64%, #000 65%, #000 68%, transparent 69%);
+  animation: signal-orbit-spin 9s linear infinite; animation-play-state: paused;
+}
+.has-news-ticker:has(.news-reel[data-moving="true"]) .signal-orbit::after { animation-play-state: running; }
+@keyframes signal-orbit-spin { to { transform: rotate(360deg); } }
+.signal-node {
+  min-width: 0; display: grid; grid-template-columns: 6px minmax(0,1fr) auto; align-items: center; gap: 6px;
+  padding: 10px 8px; min-height: 56px; text-align: left;
+  border-radius: 10px; border: 1px solid color-mix(in srgb, var(--signal-bright) 20%, var(--border));
+  background: color-mix(in srgb, var(--surface) 93%, var(--signal-tint)); color: var(--text);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--text) 6%, transparent);
+  transition: transform 230ms var(--motion-spring), border-color 180ms, box-shadow 230ms;
+}
+.signal-node:hover, .signal-node:focus-visible { transform: translateY(-3px); border-color: var(--signal-bright); box-shadow: 0 6px 21px color-mix(in srgb, var(--signal-bright) 18%, transparent); }
+.signal-node-0 { grid-column: 1; grid-row: 1; }
+.signal-node-1 { grid-column: 3; grid-row: 1; }
+.signal-node-2 { grid-column: 1; grid-row: 2; }
+.signal-node-3 { grid-column: 3; grid-row: 2; }
+.signal-node-light { width: 6px; height: 6px; border-radius: 50%; background: var(--signal-bright); box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal-bright) 13%, transparent); }
+.signal-node-name { font-size: 10px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.signal-node strong { color: var(--signal-bright); font-size: 13px; letter-spacing: -.3px; }
+.featured-controls { display: flex; align-items: center; gap: 6px; }
+.featured-position { font-size: 11px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.featured-controls button { display: grid; place-items: center; width: 36px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--secondary); font-size: 23px; line-height: 1; transition: background 160ms, transform 180ms var(--motion-spring), border-color 160ms; }
+.featured-controls button:hover { transform: translateY(-2px); background: var(--soft); border-color: var(--accent); color: var(--text); }
+.featured-controls button:active { transform: scale(.93); }
+.spotlight-card { position: relative; isolation: isolate; }
+.spotlight-card::before { content: ""; position: absolute; pointer-events: none; inset: 0; border-radius: inherit; z-index: -1; opacity: 0;
+  background: radial-gradient(310px circle at var(--glow-x, 50%) var(--glow-y, 0), color-mix(in srgb, var(--accent) 17%, transparent), transparent 80%);
+  transition: opacity 220ms; }
+@media (hover: hover) and (pointer: fine) {
+  .spotlight-card:hover { transform: translateY(-4px); }
+  .spotlight-card:hover::before { opacity: 1; }
+  .spotlight-card .card-footer button { transition: color 180ms, transform 180ms; }
+  .spotlight-card:hover .card-footer button { transform: translateX(3px); }
+}
+.featured-card { border-radius: 14px; border-top: 1px solid var(--border); border-left: 3px solid var(--accent); background-image: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 58%); }
+.coverage-row { display: grid; gap: 7px; padding: 10px 0 11px; }
+.coverage-row-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; }
+.coverage-row-label small { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.coverage-meter { width: 100%; height: 5px; overflow: hidden; border-radius: 999px; background: var(--soft); }
+.coverage-meter i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 48%, var(--surface)), var(--accent)); transform-origin: left center; animation: coverage-grow 650ms var(--motion-ease); transition: width 350ms var(--motion-ease), filter 180ms; }
+.coverage-row:hover .coverage-meter i { filter: saturate(1.7); }
+@keyframes coverage-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (max-width: 1050px) {
+  .home-hero { padding: 22px; }
+  .home-hero.with-signal-atlas { grid-template-columns: minmax(0,1fr) minmax(290px,44%); gap: 16px; }
+  .signal-constellation { grid-template-columns: minmax(0,1fr) 80px minmax(0,1fr); gap: 7px; }
+  .signal-core { width: 80px; height: 80px; }
+  .signal-core strong { font-size: 25px; }
+  .signal-node { padding: 7px 5px; gap: 4px; }
+}
+@media (max-width: 760px) {
+  .home-hero, .home-hero.with-signal-atlas { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; padding: 17px 14px; min-height: auto; margin-bottom: 24px; }
+  .home-hero h1 { font-size: 33px; letter-spacing: -1.5px; }
+  .hero-actions { margin-top: 15px; }
+  .signal-atlas { border-top: 1px solid var(--border); padding-top: 11px; }
+  .signal-constellation { min-height: 138px; }
+  .signal-node { min-height: 47px; font-size: 10px; }
+  .featured-controls button { width: 44px; height: 44px; }
+  .featured-card { border-left-width: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signal-node:hover, .spotlight-card:hover, .featured-controls button:hover, .featured-controls button:active, .spotlight-card:hover .card-footer button { transform: none !important; }
+  .spotlight-card::before { display: none; }
+}

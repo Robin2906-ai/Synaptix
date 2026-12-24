@@ -97,6 +97,34 @@ def exercise(browser, options, name):
             page.wait_for_function("(el) => parseFloat(el.style.getPropertyValue('--mag-x')) > 0", arg=magnetic.element_handle(), timeout=5000)
             page.mouse.move(2, 2)
             page.wait_for_function("(el) => el.style.getPropertyValue('--mag-x')==='0px'", arg=magnetic.element_handle(), timeout=5000)
+        # The signal map and coverage meters use actual indexed fixture data.
+        atlas = page.get_by_role("region", name="Technology signal map")
+        expect(atlas).to_be_visible()
+        expect(atlas.locator(".signal-core strong")).to_have_text("2")
+        expect(page.locator(".coverage-meter i").first).to_be_visible()
+        expect(page.locator(".coverage-meter i").first).to_have_attribute("style", "width: 100%;")
+        # Featured carousel selects actual stories and restores the original,
+        # without auto-changing the article under the reader.
+        featured = page.locator(".featured-card .card-headline")
+        original_title = featured.inner_text()
+        page.get_by_role("button", name="Next featured story").click()
+        expect(featured).not_to_have_text(original_title)
+        expect(page.locator(".featured-position")).to_have_text("2 / 2")
+        page.get_by_role("button", name="Previous featured story").click()
+        expect(featured).to_have_text(original_title)
+        if name == "desktop":
+            card = page.locator(".featured-card")
+            card.hover(position={"x": 60, "y": 45})
+            page.wait_for_function("(el) => !!el.style.getPropertyValue('--glow-x')", arg=card.element_handle())
+            page.mouse.move(2, 2)
+
+        # A map node is a real filtered search, not an inert decoration.
+        atlas.get_by_role("button", name="Explore Semiconductors", exact=False).click()
+        expect(page.locator(".category-tabs").get_by_role("button", name="Semiconductors", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
+        page.locator(".mobile-nav" if name == "mobile" else ".sidebar").get_by_role("button", name="Home", exact=False).click()
+        expect(page.get_by_role("region", name="Technology signal map")).to_be_visible()
         # Category pill settles onto the actual active category.
         category = page.locator(".category-tabs").get_by_role("button", name="Semiconductors", exact=True)
         category.click()

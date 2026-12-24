@@ -272,3 +272,24 @@ desktop and mobile, native scroll movement, seamless wrap, explicit pause
 and resume, hover pause, reduced-motion behavior, decorative background
 and opening an article. Physical iPhone Safari review remains necessary
 before public launch.
+
+### Interactive editorial dashboard
+
+Robin requested a more visibly alive application rather than a static dashboard.
+The Home introduction now includes a theme-aware, original signal constellation:
+the actual loaded-story count sits at the center, with up to four clickable top
+topics and their real counts. Selecting a node opens Explore with that topic
+selected. The decorative scanning ring follows the ticker's motion state and
+OS reduced-motion preference. The introduction retains the AI CTA.
+
+The featured briefing has manual previous/next navigation across up to five
+real stories (selected according to the current sort order). Manual navigation
+does not interrupt reading with unexpected auto-advances; changing the sort or
+navigation resets the selection. News cards have pointer-following highlight
+and gentle lift, disabled for reduced motion. The existing top-topic and company
+panels now have animated bars scaled relative to the most-covered item in that
+panel. All count labels remain actual values from the loaded feed. No new
+dependencies, provider calls, telemetry, database writes or extra feed requests
+were added. Browser tests cover the map's real navigation, featured cycling,
+pointer highlight and coverage bars, as well as previous accessibility and theme
+checks. Physical device review remains pending.
