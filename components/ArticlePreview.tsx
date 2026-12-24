@@ -1,10 +1,10 @@
 import type { Article, SourceArticle } from "../lib/api";
 import ReadAloud from "./ReadAloud";
 
-function safeLink(url: string) {
+export function safeLink(url: string) {
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && !parsed.username && !parsed.password ? parsed.href : null;
   } catch {
     return null;
   }

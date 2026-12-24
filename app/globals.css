@@ -1270,3 +1270,20 @@ p {
 .selection-ask span { flex-basis: 100%; max-height: 65px; overflow-y: auto;
   font-size: 12px; color: var(--secondary); overflow-wrap: anywhere; }
 @media (max-width: 760px) { .selection-ask { top: 128px; } }
+
+.beta-access {
+  display: grid;
+  gap: 7px;
+  padding: 12px 0;
+  max-width: 420px;
+}
+.beta-access label { font-size: 13px; font-weight: 600; }
+.beta-access input {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.beta-access small { font-size: 12px; opacity: .8; }

@@ -67,7 +67,15 @@ type ChatCallbacks = {
     onStatus?: (stage: string) => void;
     signal?: AbortSignal;
     conversationContext?: string;
+    accessKey?: string;
 };
+
+export class ChatRequestError extends Error {
+    constructor(public readonly status: number) {
+        super(`Chat request failed: ${status}`);
+        this.name = "ChatRequestError";
+    }
+}
 
 export async function askTechAI(
     question: string,
@@ -78,14 +86,14 @@ export async function askTechAI(
         `${API_URL}/chat${streaming ? "/stream" : ""}`,
         {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...(callbacks?.accessKey ? { Authorization: `Bearer ${callbacks.accessKey}` } : {}) },
             body: JSON.stringify({ question, conversation_context: callbacks?.conversationContext ?? "" }),
             signal: callbacks?.signal,
             cache: "no-store",
         }
     );
 
-    if (!response.ok) throw new Error(`Chat request failed: ${response.status}`);
+    if (!response.ok) throw new ChatRequestError(response.status);
     if (!streaming) {
         const result: ChatResponse = await response.json();
         if (result.error) throw new Error("Chat request failed");

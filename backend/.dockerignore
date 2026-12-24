@@ -1,0 +1,13 @@
+.env*
+*.csv
+*.log
+*.dump
+*.sql.gz
+*.db
+*.sqlite
+*.bak
+*backup*.py
+__pycache__
+.venv
+venv
+logs

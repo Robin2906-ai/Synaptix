@@ -1,58 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Synaptix
 
-## Getting Started
+Technology intelligence for curious readers, students and professionals. Robin Bavarva and Saumya Shah are building a news briefing and AI research workspace combining curated technology sources, beginner explanations, source previews, local semantic search and scenario analysis.
 
-First, run the development server:
+## Architecture
+
+Next.js and TypeScript frontend · Python/FastAPI · PostgreSQL + pgvector · local MiniLM 384-dimensional embeddings · experimental hybrid retrieval and local cross-encoder reranking · direct OpenAI API (`OPENAI_MODEL=gpt-6-luna`) · optional Tavily web research.
+
+See [Architecture](ARCHITECTURE.md), [Benchmark](BENCHMARK.md) and [Roadmap](ROADMAP.md).
+
+## Start the existing Mac development setup
+
+The canonical backend is `technews-frontend/backend`; keep the existing virtual environment, keys and database in place.
+
+Terminal 1:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd ~/technews-project/technews-frontend/backend
+../../venv/bin/uvicorn api:app --host 127.0.0.1 --port 8000 --reload --no-access-log
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Terminal 2:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+cd ~/technews-project/technews-frontend
+npm ci
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open http://localhost:3000. The backend defaults to the existing `technews` PostgreSQL database unless `DATABASE_URL` is configured. Direct OpenAI and Tavily secrets belong in the private project-root `.env`, never the frontend.
 
-## Learn More
+## Private beta and fresh installation
 
-To learn more about Next.js, take a look at the following resources:
+Read the [private-beta setup and release checklist](docs/BETA_LAUNCH.md) before starting a new database or using Docker. The beta configuration binds only to localhost; it is not a public production deployment.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Tests
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+cd backend
+../../venv/bin/python -m unittest discover -s . -v
+../../venv/bin/python -m compileall -q .
+cd ..
+node scripts/test_chat_client.mjs
+npm run build
+npm run lint
+```
 
-## Deploy on Vercel
+Mocked automated tests do not require paid API calls. See [December 24 development handover](docs/DEVELOPMENT_HANDOVER_2026-12-24.md) for experiments, limitations and previous progress.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Privacy and research
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-
-## V5 Retrieval Improvements
-
-Synaptix is an AI-powered technology intelligence platform.
-
-- Intelligent local query routing
-- Adaptive semantic retrieval
-- Content cleaning and optimized chunking
-- Local 384-dimensional MiniLM embeddings
-- Context budgeting and deduplication
-- GPT-6 Luna generation
-- 79 passing automated tests in the V5 development run
-
-The experimental V2 index reduced retrieved context
-tokens by 57.48% in a ten-question benchmark.
-
-See BENCHMARK.md for results and limitations.
-
-## 24 December 2026 — feature branch
-
-See [development handover](docs/DEVELOPMENT_HANDOVER_2026-12-24.md) for Synaptix-specific startup commands, evidence filtering, experimental routed/streamed chat, local-device read-aloud, news refresh controls, tests and release gates. The baseline chat stays the default. The optional refresh worker performs paid article analysis only when explicitly run with the apply flag.
-
+The application does not persist chat messages or search queries by design. The browser remembers bookmark IDs and the theme only. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.

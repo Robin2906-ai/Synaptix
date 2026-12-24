@@ -30,3 +30,14 @@
 - [ ] Pilot users, feedback, launch readiness and production hosting
 
 See [handover](docs/DEVELOPMENT_HANDOVER_2026-12-24.md).
+
+## Private beta implementation candidate
+
+- [x] Additive schema bootstrap and read-only schema readiness
+- [x] Shared invitation key, bounded chat request size and rolling single-process limits
+- [x] Same-origin loopback beta container configuration and secret-free CI configuration
+- [x] Operator instructions and explicit launch acceptance checklist
+- [ ] Verify real CI, container startup, local database compatibility and live provider behavior
+- [ ] Deploy only after jointly reviewing security, provider handling, pilot results and hosting choices
+
+See [beta launch handover](docs/BETA_LAUNCH.md).

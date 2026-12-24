@@ -1,12 +1,16 @@
 import os
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel
 import psycopg
 
 from openai_config import load_project_env
 from research_engine import answer_question, stream_answer_events
+from chat_guard import GuardError, get_chat_gate
+from request_limits import ChatBodyLimitMiddleware
 
 load_project_env()
 
@@ -16,9 +20,9 @@ load_project_env()
 # ============================================================
 
 app = FastAPI(
-    title="Tech Intelligence API",
+    title="Synaptix Technology Intelligence API",
     description="AI-powered technology intelligence backend",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 
@@ -26,16 +30,37 @@ app = FastAPI(
 # CORS
 # ============================================================
 
+app.add_middleware(ChatBodyLimitMiddleware)
+origins = [
+    value.strip() for value in os.getenv(
+        "SYNAPTIX_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",") if value.strip() and value.strip() != "*"
+]
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    CORSMiddleware, allow_origins=origins, allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request, _error):
+    # FastAPI's default validation response may echo invalid submitted values.
+    return JSONResponse({"detail": "Invalid request."}, status_code=422)
+
+
+def acquire_chat(authorization):
+    try:
+        return get_chat_gate().acquire(authorization)
+    except GuardError as error:
+        headers = {}
+        if error.retry_after is not None:
+            headers["Retry-After"] = str(error.retry_after)
+        if error.status == 401:
+            headers["WWW-Authenticate"] = "Bearer"
+        raise HTTPException(status_code=error.status, detail=str(error), headers=headers) from None
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Chat access is not configured.") from None
 
 
 # ============================================================
@@ -43,7 +68,7 @@ app.add_middleware(
 # ============================================================
 
 def get_connection():
-    return psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"))
+    return psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"), connect_timeout=5)
 
 
 # ============================================================
@@ -65,6 +90,27 @@ def root():
         "status": "online",
         "message": "Tech Intelligence API is running"
     }
+
+
+@app.get("/health/live")
+def health_live():
+    return {"status": "online"}
+
+
+@app.get("/health/ready")
+def health_ready():
+    from db_setup import schema_status
+    try:
+        get_chat_gate()
+        with get_connection() as connection:
+            connection.read_only = True
+            status = schema_status(connection)
+        if not status["ready"]:
+            return JSONResponse({"status": "not_ready"}, status_code=503)
+        return {"status": "ready"}
+    except Exception as error:
+        print(f"READINESS ERROR: {type(error).__name__}")
+        return JSONResponse({"status": "not_ready"}, status_code=503)
 
 
 # ============================================================
@@ -132,7 +178,7 @@ def get_article(article_id: int):
 # ============================================================
 
 @app.post("/chat")
-def chat(request: ChatRequest):
+def chat(request: ChatRequest, authorization: str | None = Header(default=None)):
 
     question = request.question.strip()
 
@@ -147,6 +193,7 @@ def chat(request: ChatRequest):
             "answer": "Please enter a technology question."
         }
 
+    lease = acquire_chat(authorization)
     try:
 
         answer = answer_question(question, **({"conversation_context": request.conversation_context} if request.conversation_context else {}))
@@ -163,16 +210,30 @@ def chat(request: ChatRequest):
             "answer": "Sorry, I was unable to generate an answer.",
             "error": "Unable to generate an answer.",
         }
+    finally:
+        lease.release()
 
 @app.post("/chat/stream")
-def chat_stream(request: ChatRequest):
+def chat_stream(request: ChatRequest, authorization: str | None = Header(default=None)):
     if os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") != "1":
         raise HTTPException(status_code=409, detail="Experimental streaming is disabled.")
     question = request.question.strip()
     if not question or len(question) > 8000 or len(request.conversation_context) > 4000:
         raise HTTPException(status_code=400, detail="Enter a question of 1–8000 characters.")
+    lease = acquire_chat(authorization)
+
+    def guarded_events():
+        try:
+            yield from stream_answer_events(question, **(
+                {"conversation_context": request.conversation_context}
+                if request.conversation_context else {}
+            ))
+        finally:
+            lease.release()
+
     return StreamingResponse(
-        stream_answer_events(question, **({"conversation_context": request.conversation_context} if request.conversation_context else {})),
+        guarded_events(),
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        background=BackgroundTask(lease.release),
     )

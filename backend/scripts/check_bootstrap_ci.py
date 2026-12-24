@@ -1,0 +1,40 @@
+"""Integration check for an explicitly disposable CI database only."""
+import os
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from db_setup import setup_database
+import psycopg
+
+
+def main():
+    if os.getenv("SYNAPTIX_TEST_DATABASE") != "1":
+        raise RuntimeError("Requires an explicitly disposable test database.")
+    assert setup_database(apply=True)["ready"]
+    url = os.environ["DATABASE_URL"]
+    # Preserve a synthetic row through a second bootstrap.
+    with psycopg.connect(url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO articles (title,url,is_tech) VALUES (%s,%s,TRUE) RETURNING id",
+                        ("CI-only article", "https://example.invalid/synaptix-ci"))
+            article_id = cur.fetchone()[0]
+            cur.execute("""
+                INSERT INTO article_chunks_v2 (article_id,chunk_index,content,token_count,embedding)
+                VALUES (%s,0,'synthetic test',2,%s::vector)
+            """, (article_id, "[" + ",".join(["1"] + ["0"] * 383) + "]"))
+    assert setup_database(apply=True)["ready"]
+    assert setup_database(check=True)["ready"]
+    with psycopg.connect(url) as conn:
+        conn.read_only = True
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT a.title, vector_dims(c.embedding) FROM articles a
+                JOIN article_chunks_v2 c ON a.id=c.article_id WHERE a.id=%s
+            """, (article_id,))
+            assert cur.fetchone() == ("CI-only article", 384)
+    print("Disposable database: additive bootstrap, vector dimensions and row preservation verified.")
+
+
+if __name__ == "__main__":
+    main()

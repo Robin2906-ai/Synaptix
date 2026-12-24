@@ -36,3 +36,15 @@ process.env.NEXT_PUBLIC_SYNAPTIX_STREAM = "0";
 globalThis.fetch = async () => new Response('{"error":"private test"}', { headers: { "content-type": "application/json" } });
 await assert.rejects(askTechAI("test"), /Chat request failed/);
 console.log("3 chat-client transport tests passed (mock fetch).");
+globalThis.fetch = async (_, options) => {
+  assert.equal(options.headers.Authorization, "Bearer beta-test");
+  assert.ok(!options.body.includes("beta-test"));
+  return new Response('{"detail":"private error"}', {status: 401});
+};
+await assert.rejects(askTechAI("test", {accessKey:"beta-test"}), e => e.status === 401 && !e.message.includes("private error"));
+globalThis.fetch = async (_, options) => {
+  assert.equal(options.headers.Authorization, undefined);
+  return new Response('{"answer":"ok"}');
+};
+assert.equal((await askTechAI("test")).answer, "ok");
+console.log("2 beta access transport tests passed (mock fetch).");

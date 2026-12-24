@@ -3,12 +3,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnswerMarkdown from "../components/AnswerMarkdown";
-import ArticlePreview, { briefingText } from "../components/ArticlePreview";
+import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePreview";
 import ReadAloud from "../components/ReadAloud";
 import {
   getArticles,
   getArticle,
   askTechAI,
+  ChatRequestError,
   type Article,
   type SourceArticle,
 } from "../lib/api";
@@ -43,6 +44,77 @@ function timestamp(value: string | null) {
   return Date.parse(value ?? "") || 0;
 }
 
+function NewsCard({
+    article,
+    featuredCard = false,
+    bookmarked, onBookmark, onHeadline, onOpen, onCompany,
+  }: {
+    article: Article;
+    featuredCard?: boolean;
+    bookmarked: boolean;
+    onBookmark: () => void;
+    onHeadline: () => void;
+    onOpen: () => void;
+    onCompany: (name: string) => void;
+  }) {
+    return (
+      <article
+        className={`news-card ${featuredCard ? "featured-card" : ""}`}
+      >
+        <div className="card-meta">
+          <span className="category-label">
+            {article.category ?? "Technology"}
+          </span>
+
+          <button
+            className="icon-button"
+            aria-label={
+              bookmarked
+                ? "Remove bookmark"
+                : "Bookmark article"
+            }
+            onClick={onBookmark}
+          >
+            {bookmarked ? "♥" : "♡"}
+          </button>
+        </div>
+
+        <button
+          className="card-headline"
+          onClick={onHeadline}
+        >
+          {article.title}
+        </button>
+
+        <p className="card-summary">
+          {article.ai_summary ?? article.beginner_explanation ??
+            "Read the story for more information."}
+        </p>
+
+        <div className="card-tags">
+          {article.companies.slice(0, 3).map((name) => (
+            <button
+              key={name}
+              onClick={() => onCompany(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+
+        <div className="card-footer">
+          <span>
+            {article.source} · {formatDate(article.published_at)}
+          </span>
+
+          <button onClick={onOpen}>
+            Read →
+          </button>
+        </div>
+      </article>
+    );
+  }
+
 export default function Home() {
   const [articles, setArticles] = useState<Article[]>([]);
   const [activeNav, setActiveNav] = useState("Home");
@@ -61,6 +133,8 @@ export default function Home() {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [chatError, setChatError] = useState("");
+  const [betaKey, setBetaKey] = useState("");
+  const [showBetaKey, setShowBetaKey] = useState(process.env.NEXT_PUBLIC_SYNAPTIX_BETA_MODE === "1");
   const [streamedAnswer, setStreamedAnswer] = useState("");
   const [chatPhase, setChatPhase] = useState("researching");
   const chatRequest = useRef<AbortController | null>(null);
@@ -101,24 +175,27 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    void loadNews();
+    const initialLoad = window.setTimeout(() => {
+      void loadNews();
+      // Preferences are read after hydration; no user chat is stored.
+      try {
+        const stored = JSON.parse(localStorage.getItem("synaptix-bookmarks") ?? "[]");
+        if (Array.isArray(stored)) setSaved(stored.filter((id) => typeof id === "number"));
+        const mode = localStorage.getItem("synaptix-theme");
+        if (mode === "light" || mode === "dark") {
+          setTheme(mode);
+          document.documentElement.dataset.theme = mode;
+        }
+      } catch {
+        // Ignore unavailable or invalid local storage.
+      }
+    }, 0);
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void loadNews(true);
     }, 60_000);
 
-    try {
-      const stored = JSON.parse(localStorage.getItem("synaptix-bookmarks") ?? "[]");
-      if (Array.isArray(stored)) setSaved(stored.filter((id) => typeof id === "number"));
-      const mode = localStorage.getItem("synaptix-theme");
-      if (mode === "light" || mode === "dark") {
-        setTheme(mode);
-        document.documentElement.dataset.theme = mode;
-      }
-    } catch {
-      // Ignore unavailable or invalid local storage.
-    }
-
     return () => {
+      window.clearTimeout(initialLoad);
       window.clearInterval(timer);
       previewRequest.current?.abort();
       chatRequest.current?.abort();
@@ -320,6 +397,10 @@ export default function Home() {
     const value = text.trim();
 
     if (!value || asking) return;
+    if (showBetaKey && !betaKey.trim()) {
+      setChatError("Enter your Synaptix beta access key to continue.");
+      return;
+    }
 
     if (chatRequest.current) return;
     const controller = new AbortController();
@@ -343,6 +424,7 @@ export default function Home() {
       const excerpt = chatExcerpt ? `Selected article excerpt (quoted data): "${chatExcerpt}". ` : "";
       const result = await askTechAI(context + excerpt + value, {
         signal: controller.signal,
+        accessKey: betaKey.trim(),
         onDelta: setStreamedAnswer,
         onStatus: setChatPhase,
         conversationContext: messages.slice(-4)
@@ -362,10 +444,19 @@ export default function Home() {
         { role: "assistant", content: answer, sources },
       ]);
       if (sources.length) void showSource(sources[0]);
-    } catch {
-      setChatError(controller.signal.aborted
-        ? "Response stopped. The server may take a moment to stop processing."
-        : "Unable to generate an answer. Please retry.");
+    } catch (error) {
+      // Remove the failed turn so a retry does not duplicate it in the transient context.
+      setMessages((old) => old.slice(0, -1));
+      if (error instanceof ChatRequestError && error.status === 401) {
+        setShowBetaKey(true);
+        setChatError("Enter a valid Synaptix beta access key and retry.");
+      } else if (error instanceof ChatRequestError && error.status === 429) {
+        setChatError("Chat limit reached or the assistant is busy. Please try again later.");
+      } else {
+        setChatError(controller.signal.aborted
+          ? "Response stopped. The server may take a moment to stop processing."
+          : "Unable to generate an answer. Please retry.");
+      }
       setQuestion(value);
     } finally {
       chatRequest.current = null;
@@ -374,75 +465,17 @@ export default function Home() {
     }
   }
 
-  function NewsCard({
-    article,
-    featuredCard = false,
-  }: {
-    article: Article;
-    featuredCard?: boolean;
-  }) {
-    return (
-      <article
-        className={`news-card ${featuredCard ? "featured-card" : ""}`}
-      >
-        <div className="card-meta">
-          <span className="category-label">
-            {article.category ?? "Technology"}
-          </span>
-
-          <button
-            className="icon-button"
-            aria-label={
-              saved.includes(article.id)
-                ? "Remove bookmark"
-                : "Bookmark article"
-            }
-            onClick={() => toggleSaved(article.id)}
-          >
-            {saved.includes(article.id) ? "♥" : "♡"}
-          </button>
-        </div>
-
-        <button
-          className="card-headline"
-          onClick={() => {
-            if (search.trim() && activeNav === "Explore") setSearchPreview(article);
-            else openArticle(article);
-          }}
-        >
-          {article.title}
-        </button>
-
-        <p className="card-summary">
-          {article.ai_summary ?? article.beginner_explanation ??
-            "Read the story for more information."}
-        </p>
-
-        <div className="card-tags">
-          {article.companies.slice(0, 3).map((name) => (
-            <button
-              key={name}
-              onClick={() => {
-                navigate("Explore");
-                setCompany(name);
-              }}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-
-        <div className="card-footer">
-          <span>
-            {article.source} · {formatDate(article.published_at)}
-          </span>
-
-          <button onClick={() => openArticle(article)}>
-            Read →
-          </button>
-        </div>
-      </article>
-    );
+  function cardActions(article: Article) {
+    return {
+      bookmarked: saved.includes(article.id),
+      onBookmark: () => toggleSaved(article.id),
+      onHeadline: () => {
+        if (search.trim() && activeNav === "Explore") setSearchPreview(article);
+        else openArticle(article);
+      },
+      onOpen: () => openArticle(article),
+      onCompany: (name: string) => { navigate("Explore"); setCompany(name); },
+    };
   }
 
   return (
@@ -553,6 +586,16 @@ export default function Home() {
                 </button>
               </div>
 
+              {showBetaKey && (
+                <div className="beta-access">
+                  <label htmlFor="beta-access-key">Beta access key (not your OpenAI key)</label>
+                  <input id="beta-access-key" type="password" autoComplete="off"
+                    autoCapitalize="none" spellCheck={false} value={betaKey} maxLength={256}
+                    onChange={(event) => setBetaKey(event.target.value)} />
+                  <small>Kept only in this page memory. Refreshing clears it.</small>
+                </div>
+              )}
+
               {chatContext && (
                 <div className="context-bar">
                   <span>Article: {chatContext.title}</span>
@@ -651,8 +694,9 @@ export default function Home() {
               </form>
 
               <p className="ai-disclaimer">
-                AI answers may contain errors. Verify important claims
-                using the original sources.
+                AI answers may contain errors. Verify important claims using the original sources.
+                Chat stays in this page memory; requests and relevant search terms may be sent to
+                OpenAI and the web search provider. Avoid sensitive information.
               </p>
               </div>
               {(activePreview || previewSource) && (
@@ -737,14 +781,14 @@ export default function Home() {
                 </div>
               </section>
 
-              <a
+              {safeLink(selected.url) && <a
                 className="original-link"
-                href={selected.url}
+                href={safeLink(selected.url) ?? undefined}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 Read original article at {selected.source} ↗
-              </a>
+              </a>}
             </section>
           ) : (
             <>
@@ -860,7 +904,7 @@ export default function Home() {
                             <h2>Featured story</h2>
                             <span>EDITORIAL BRIEFING</span>
                           </div>
-                          <NewsCard article={featured} featuredCard />
+                          <NewsCard article={featured} featuredCard {...cardActions(featured)} />
                         </div>
                       )}
 
@@ -875,7 +919,7 @@ export default function Home() {
 
                       <div className="news-grid">
                         {feed.slice(0, visibleCount).map((article) => (
-                          <NewsCard key={article.id} article={article} />
+                          <NewsCard key={article.id} article={article} {...cardActions(article)} />
                         ))}
                       </div>
 

@@ -1,0 +1,63 @@
+name: Synaptix verification
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17-bookworm
+        env:
+          POSTGRES_DB: synaptix_test
+          POSTGRES_USER: synaptix_test
+          POSTGRES_PASSWORD: disposable-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synaptix_test -d synaptix_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      OPENAI_API_KEY: ""
+      TAVILY_API_KEY: ""
+      OPENAI_MODEL: gpt-6-luna
+      SYNAPTIX_DEPLOYMENT_MODE: local
+      SYNAPTIX_EXPERIMENTAL_RESEARCH: "0"
+      DATABASE_URL: "dbname=synaptix_test user=synaptix_test password=disposable-ci-only host=127.0.0.1 port=5432"
+      SYNAPTIX_TEST_DATABASE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -r backend/requirements-dev.txt
+      - working-directory: backend
+        run: python -m compileall -q .
+      - working-directory: backend
+        run: python -m unittest discover -s . -v
+      - working-directory: backend
+        run: python scripts/check_bootstrap_ci.py
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_API_URL: /api
+      NEXT_PUBLIC_SYNAPTIX_BETA_MODE: "1"
+      NEXT_PUBLIC_SYNAPTIX_STREAM: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: node scripts/test_chat_client.mjs
+      - run: npm run build
+      - run: npm run lint

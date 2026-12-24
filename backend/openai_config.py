@@ -46,9 +46,8 @@ def get_openai_client(timeout=None):
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         raise ValueError("OPENAI_API_KEY not found")
-    kwargs = {"api_key": api_key}
-    if timeout is not None:
-        kwargs["timeout"] = timeout
+    # Avoid silent paid request retries; callers decide whether to retry.
+    kwargs = {"api_key": api_key, "timeout": timeout if timeout is not None else 60, "max_retries": 0}
     return OpenAI(**kwargs)
 
 
