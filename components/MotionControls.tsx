@@ -13,7 +13,7 @@ export function MagneticButton({ className = "", children, ...props }: ButtonHTM
     button.current?.style.setProperty("--mag-x", clamp((event.clientX - rect.x - rect.width / 2) * .16) + "px");
     button.current?.style.setProperty("--mag-y", clamp((event.clientY - rect.y - rect.height / 2) * .18) + "px");
   }
-  return <span className="magnetic-target" onPointerMove={move} onPointerLeave={reset} onPointerCancel={reset}>
+  return <span className="magnetic-target" onPointerEnter={move} onPointerMove={move} onPointerLeave={reset} onPointerCancel={reset}>
     <button {...props} ref={button} className={`magnetic-button ${className}`} onBlur={reset}>{children}</button>
   </span>;
 }
@@ -58,6 +58,7 @@ export function HoldConfirmButton({ requiresConfirmation, disabled, onConfirm }:
       if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) cancel();
     }}
     onPointerUp={cancel} onPointerCancel={cancel} onLostPointerCapture={cancel} onBlur={cancel}
+    onContextMenu={event => event.preventDefault()}
     onClick={() => {
       if (completed.current) { completed.current = false; return; }
       if (!requiresConfirmation || window.confirm("Start a new chat? The current conversation will be cleared.")) onConfirm();

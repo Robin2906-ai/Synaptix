@@ -87,11 +87,16 @@ def exercise(browser, options, name):
         expect(menu).to_have_count(0)
         if name == "desktop":
             magnetic = page.get_by_role("button", name="Ask Synaptix", exact=False)
-            rect = magnetic.bounding_box()
+            target = magnetic.locator("..")
+            target.scroll_into_view_if_needed()
+            rect = target.bounding_box()
             assert rect
-            page.mouse.move(rect["x"]+rect["width"]*.8, rect["y"]+rect["height"]/2)
-            assert magnetic.evaluate("(el) => parseFloat(el.style.getPropertyValue('--mag-x'))") > 0
+            # Hover waits for layout stability and the pointer event is checked
+            # after React has had a chance to deliver it.
+            target.hover(position={"x": int(rect["width"]*.8), "y": int(rect["height"]/2)})
+            page.wait_for_function("(el) => parseFloat(el.style.getPropertyValue('--mag-x')) > 0", arg=magnetic.element_handle(), timeout=5000)
             page.mouse.move(2, 2)
+            page.wait_for_function("(el) => el.style.getPropertyValue('--mag-x')==='0px'", arg=magnetic.element_handle(), timeout=5000)
         # Category pill settles onto the actual active category.
         category = page.locator(".category-tabs").get_by_role("button", name="Semiconductors", exact=True)
         category.click()

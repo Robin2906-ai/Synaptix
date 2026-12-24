@@ -1384,7 +1384,7 @@ input, select, button { accent-color: var(--accent); }
 .system-choice[aria-pressed="true"] { color: var(--accent); font-weight: 650; }
 
 /* 2. Hold, fill, confirm; releasing or leaving drains the fill. */
-.hold-confirm { position: relative; isolation: isolate; overflow: hidden; white-space: nowrap; min-width: 116px; }
+.hold-confirm { position: relative; isolation: isolate; overflow: hidden; white-space: nowrap; min-width: 116px; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
 .hold-fill { position: absolute; z-index: -1; inset: 0; transform: scaleX(0); transform-origin: left center;
   background: var(--soft); transition: transform 200ms var(--motion-ease); pointer-events: none; }
 .hold-confirm[data-holding="true"] .hold-fill { transform: scaleX(1); transition: transform 800ms linear; }
