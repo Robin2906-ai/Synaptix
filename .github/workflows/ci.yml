@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: synaptix-verification-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -39,12 +42,17 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -r backend/requirements-dev.txt
+      - run: python -m pip check
       - working-directory: backend
         run: python -m compileall -q .
       - working-directory: backend
         run: python -m unittest discover -s . -v
       - working-directory: backend
         run: python scripts/check_bootstrap_ci.py
+      - name: Audit installed Python dependencies
+        run: |
+          python -m pip install pip-audit
+          python -m pip_audit --skip-editable --progress-spinner off
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -75,12 +83,12 @@ jobs:
 
 
   container-smoke:
-    needs: [backend, frontend]
+    needs: [frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
       SYNAPTIX_DB_PASSWORD: disposable-ci-only
-      SYNAPTIX_BETA_TOKEN: disposable-ci-only-token-not-provider-123456
+      SYNAPTIX_INVITE_TOKEN_HASHES: "f2a9f824ef3a622e1808314153bf541014ac2588412ac294d37fd67ebf4b2a2d"
       OPENAI_API_KEY: ""
       TAVILY_API_KEY: ""
       OPENAI_MODEL: gpt-6-luna
@@ -101,6 +109,26 @@ jobs:
           curl --fail -sS -H 'Content-Type: application/json' --data '{"query":"test"}' http://127.0.0.1:3000/api/articles/search | python -c "import json,sys; assert json.load(sys.stdin)['count']==0"
           test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"question":"test"}' http://127.0.0.1:3000/api/chat)" = 401
           echo "Disposable container smoke passed: gateway, frontend, readiness, feed, search, unauthorized chat."
+      - name: Seed synthetic CI articles
+        run: |
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U synaptix -d synaptix <<'SQL'
+          INSERT INTO articles (title, description, url, source, published_at, is_tech, category, companies, technologies, importance, ai_summary, beginner_explanation, why_it_matters)
+          VALUES
+            ('Synaptix fixture: Aurora processor', 'Synthetic processor', 'https://example.invalid/aurora', 'CI fixture', NOW(), TRUE, 'Semiconductors', ARRAY['Aurora'], ARRAY['Processor'], 8, 'A synthetic processor used to test the news reader.', 'An example computing component.', 'This fixture verifies the application.'),
+            ('Synaptix fixture: Cedar network', 'Synthetic network', 'https://example.invalid/cedar', 'CI fixture', NOW() - INTERVAL '1 day', TRUE, 'Networking', ARRAY['Cedar'], ARRAY['Network'], 5, 'A synthetic networking story.', 'An example network.', 'This fixture verifies search.');
+          SQL
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install browser test tools
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Browser release smoke (desktop and mobile emulation)
+        run: python scripts/browser_smoke.py
+      - name: Diagnostic output from disposable stack
+        if: failure()
+        run: docker compose logs --tail=80
       - name: Stop disposable CI stack
         if: always()
         run: docker compose down --volumes

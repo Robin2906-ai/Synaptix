@@ -42,3 +42,15 @@ See [handover](docs/DEVELOPMENT_HANDOVER_2026-12-24.md).
 - [ ] Deploy only after jointly reviewing security, provider handling, pilot results and hosting choices
 
 See [beta launch handover](docs/BETA_LAUNCH.md).
+
+## Public launch preparation
+
+- [x] Digest-only individual pilot invitations, per-invite and global request limits
+- [x] Added desktop/mobile viewport browser smoke checks using synthetic articles and mocked chat
+- [x] Fixed top-five ranking metric cutoff and added regression tests
+- [x] Added Python dependency checks and known-vulnerability auditing to CI
+- [ ] Verify the new CI results, resolve advisories and run actual device checks
+- [ ] Complete representative labeled retrieval, live token/latency/quality and refresh evaluations
+- [ ] Approval of staging infrastructure, durable authentication/limits, privacy/source review and production release
+
+See [public launch gates](docs/PUBLIC_LAUNCH_CHECKLIST.md).

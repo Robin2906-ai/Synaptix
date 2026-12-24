@@ -1,15 +1,19 @@
-"""Small single-process beta access and spend guard.
+"""Single-process invitation access and request limits.
 
-No user IDs, addresses, questions or tokens are written to disk. The rolling
-counters are global to this process, not a financial budget or multi-user auth.
+Only configured token digests and ephemeral counters live in memory. This is
+not account authentication, a shared multi-worker limiter, or a billing cap.
 """
 from collections import deque
 from dataclasses import dataclass, field
 from functools import lru_cache
+import hashlib
 import hmac
 import os
+import re
 from threading import Lock
 import time
+
+MAX_INVITATIONS = 100
 
 
 class GuardError(Exception):
@@ -29,42 +33,97 @@ def _integer(name, default, low, high):
     return value
 
 
+def invitation_digest(token):
+    return hashlib.sha256(token.encode("ascii")).hexdigest()
+
+
+def valid_token(token):
+    return 32 <= len(token) <= 256 and token.isascii() and all(33 <= ord(c) <= 126 for c in token)
+
+
 @dataclass(frozen=True)
 class ChatPolicy:
     token: str = field(default="", repr=False)
     per_minute: int = 12
     per_day: int = 100
     concurrent: int = 2
+    invitation_hashes: tuple[str, ...] = field(default=(), repr=False)
+    invite_per_minute: int = 4
+    invite_per_day: int = 20
+    invite_concurrent: int = 1
+
+    def __post_init__(self):
+        if self.token and not valid_token(self.token):
+            raise ValueError("Invalid beta token configuration.")
+        hashes = self.invitation_hashes
+        if (len(hashes) > MAX_INVITATIONS or len(set(hashes)) != len(hashes)
+                or any(not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in hashes)):
+            raise ValueError("Invalid invitation digest configuration.")
+        if self.token and hashes:
+            raise ValueError("Configure either a shared key or individual invitations, not both.")
+        if any(value <= 0 for value in (self.per_minute, self.per_day, self.concurrent,
+                                       self.invite_per_minute, self.invite_per_day, self.invite_concurrent)):
+            raise ValueError("Request limits must be positive.")
 
     @classmethod
     def from_env(cls):
         mode = os.getenv("SYNAPTIX_DEPLOYMENT_MODE", "local").strip().lower()
-        if mode not in {"local", "beta"}:
+        if mode not in {"local", "beta", "pilot"}:
             raise ValueError("Invalid deployment mode.")
         token = os.getenv("SYNAPTIX_BETA_TOKEN", "").strip()
-        if mode == "beta" and len(token) < 32:
+        raw = os.getenv("SYNAPTIX_INVITE_TOKEN_HASHES", "").strip()
+        hashes = tuple(part.strip() for part in raw.split(",")) if raw else ()
+        if mode == "beta" and not (token or hashes):
             raise ValueError("Beta access is not configured.")
-        if token and (len(token) < 32 or not token.isascii() or any(c.isspace() for c in token)):
-            raise ValueError("Invalid beta token configuration.")
+        if mode == "pilot" and (token or not hashes):
+            raise ValueError("Pilot mode requires individual invitation digests.")
         return cls(
             token=token,
+            invitation_hashes=hashes,
             per_minute=_integer("SYNAPTIX_CHAT_PER_MINUTE", 12, 1, 120),
             per_day=_integer("SYNAPTIX_CHAT_PER_DAY", 100, 1, 10000),
             concurrent=_integer("SYNAPTIX_CHAT_CONCURRENT", 2, 1, 16),
+            invite_per_minute=_integer("SYNAPTIX_INVITE_PER_MINUTE", 4, 1, 120),
+            invite_per_day=_integer("SYNAPTIX_INVITE_PER_DAY", 20, 1, 10000),
+            invite_concurrent=_integer("SYNAPTIX_INVITE_CONCURRENT", 1, 1, 16),
         )
 
 
+@dataclass
+class _Counter:
+    times: deque = field(default_factory=deque)
+    active: int = 0
+
+    def check(self, now, per_minute, per_day, concurrent):
+        while self.times and now - self.times[0] >= 86400:
+            self.times.popleft()
+        if len(self.times) >= per_day:
+            remaining = max(1, int(86400 - (now - self.times[0])) + 1)
+            raise GuardError(429, "Daily chat limit reached. Try again later.", remaining)
+        recent = [t for t in self.times if now - t < 60]
+        if len(recent) >= per_minute:
+            remaining = max(1, int(60 - (now - recent[0])) + 1)
+            raise GuardError(429, "Chat rate limit reached. Try again shortly.", remaining)
+        if self.active >= concurrent:
+            raise GuardError(429, "Synaptix is busy. Try again shortly.", 3)
+
+    def charge(self, now):
+        self.times.append(now)
+        self.active += 1
+
+
 class Lease:
-    def __init__(self, gate):
+    def __init__(self, gate, counters):
         self._gate = gate
+        self._counters = counters
         self._released = False
 
     def release(self):
-        # Idempotent even if both the stream generator and background task close.
         with self._gate._lock:
             if not self._released:
                 self._released = True
-                self._gate._active -= 1
+                for counter in self._counters:
+                    counter.active -= 1
 
 
 class ChatGate:
@@ -72,37 +131,54 @@ class ChatGate:
         self.policy = policy
         self._clock = clock
         self._lock = Lock()
-        self._times = deque()
-        self._active = 0
+        self._global = _Counter()
+        self._invitations = {digest: _Counter() for digest in policy.invitation_hashes}
 
     def _authorize(self, authorization):
-        if not self.policy.token:
-            return
+        if not (self.policy.token or self._invitations):
+            return None
         scheme, separator, supplied = (authorization or "").partition(" ")
-        if (scheme.lower() != "bearer" or not separator or
-                not hmac.compare_digest(supplied.encode("utf-8"), self.policy.token.encode("utf-8"))):
-            raise GuardError(401, "A valid Synaptix beta access key is required.")
+        if scheme.lower() == "bearer" and separator and valid_token(supplied):
+            if self.policy.token and hmac.compare_digest(supplied, self.policy.token):
+                return None
+            if self._invitations:
+                supplied_digest = invitation_digest(supplied)
+                matched = None
+                # Check every configured digest, even after a match.
+                for digest in self._invitations:
+                    if hmac.compare_digest(supplied_digest, digest):
+                        matched = digest
+                if matched is not None:
+                    return matched
+        raise GuardError(401, "A valid Synaptix beta access key is required.")
 
     def acquire(self, authorization=None):
-        self._authorize(authorization)
+        invite = self._authorize(authorization)
         with self._lock:
             now = self._clock()
-            while self._times and now - self._times[0] >= 86400:
-                self._times.popleft()
-            if len(self._times) >= self.policy.per_day:
-                remaining = max(1, int(86400 - (now - self._times[0])) + 1)
-                raise GuardError(429, "Daily chat limit reached. Try again later.", remaining)
-            recent = [t for t in self._times if now - t < 60]
-            if len(recent) >= self.policy.per_minute:
-                remaining = max(1, int(60 - (now - recent[0])) + 1)
-                raise GuardError(429, "Chat rate limit reached. Try again shortly.", remaining)
-            if self._active >= self.policy.concurrent:
-                raise GuardError(429, "Synaptix is busy. Try again shortly.", 3)
-            self._times.append(now)
-            self._active += 1
-            return Lease(self)
+            p = self.policy
+            self._global.check(now, p.per_minute, p.per_day, p.concurrent)
+            counters = [self._global]
+            if invite is not None:
+                counter = self._invitations[invite]
+                counter.check(now, p.invite_per_minute, p.invite_per_day, p.invite_concurrent)
+                counters.append(counter)
+            # Charge only after every limit passed, atomically.
+            for counter in counters:
+                counter.charge(now)
+            return Lease(self, counters)
+
+
+_initialization_lock = Lock()
 
 
 @lru_cache(maxsize=1)
-def get_chat_gate():
+def _load_chat_gate():
     return ChatGate(ChatPolicy.from_env())
+
+
+def get_chat_gate():
+    # lru_cache alone may run the factory more than once for simultaneous
+    # first requests. Never issue concurrent leases against different gates.
+    with _initialization_lock:
+        return _load_chat_gate()

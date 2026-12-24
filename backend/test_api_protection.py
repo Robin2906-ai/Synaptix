@@ -4,7 +4,7 @@ from unittest.mock import patch, MagicMock
 
 from fastapi.testclient import TestClient
 import api
-from chat_guard import ChatGate, ChatPolicy
+from chat_guard import ChatGate, ChatPolicy, invitation_digest
 
 TOKEN = "mock-beta-key-" + "0" * 24
 
@@ -29,6 +29,17 @@ class ProtectionTests(unittest.TestCase):
             self.assertEqual(result.status_code, 429)
             self.assertIn("retry-after", result.headers)
             answer.assert_called_once()
+
+    def test_invite_access_and_quota_through_api(self):
+        second = "mock-second-invitation-" + "0" * 24
+        gate = ChatGate(ChatPolicy(invitation_hashes=(invitation_digest(TOKEN), invitation_digest(second)),
+                                   invite_per_minute=1, per_minute=10))
+        with patch.object(api, "get_chat_gate", return_value=gate), patch.object(api, "answer_question", return_value=("OK", [])) as answer:
+            self.assertEqual(self.client.post("/chat", json={"question": "test"}).status_code, 401)
+            self.assertEqual(self.client.post("/chat", headers=self.headers, json={"question": "test"}).status_code, 200)
+            self.assertEqual(self.client.post("/chat", headers=self.headers, json={"question": "test"}).status_code, 429)
+            self.assertEqual(self.client.post("/chat", headers={"Authorization": "Bearer " + second}, json={"question": "test"}).status_code, 200)
+            self.assertEqual(answer.call_count, 2)
 
     def test_large_body_rejected(self):
         with patch.object(api, "answer_question") as answer:

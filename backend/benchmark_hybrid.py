@@ -27,7 +27,7 @@ TESTS = {
 
 
 def ranking_metrics(rows, relevant):
-    ids = list(dict.fromkeys(row["article_id"] for row in rows))
+    ids = list(dict.fromkeys(row["article_id"] for row in rows))[:5]
     relevant = set(relevant)
     hits = [int(i in relevant) for i in ids]
     if not relevant:
@@ -51,7 +51,7 @@ def main():
     labels = json.loads(args.labels.read_text()) if args.labels else {}
     if not isinstance(labels, dict) or any(
         key not in TESTS or not isinstance(value, list)
-        or any(type(i) is not int for i in value)
+        or any(type(i) is not int or i <= 0 for i in value)
         for key, value in labels.items()
     ):
         raise ValueError("Invalid judgment file.")
@@ -131,6 +131,7 @@ def main():
             values = [item[key] for item in bucket["metrics"] if key in item]
             if values:
                 print(f"  mean {key}={statistics.mean(values):.4f} (n={len(values)})")
+    print(f"Judged questions: {len(labels)}/{len(TESTS)}; omitted IDs are unjudged.")
     print("Paid LLM calls: 0; database writes: 0; files written: 0.")
     if not labels:
         print("No relevance judgments supplied; ranking quality is NOT measured.")
