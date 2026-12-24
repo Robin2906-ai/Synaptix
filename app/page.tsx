@@ -9,6 +9,7 @@ import ThemeControl from "../components/ThemeControl";
 import NewsReel from "../components/NewsReel";
 import SignalAtlas, { CoverageRow } from "../components/SignalAtlas";
 import SignalArtwork from "../components/SignalArtwork";
+import StoryBackdrop from "../components/StoryBackdrop";
 import { FeedSkeleton, GlideTabs, HoldConfirmButton, LiquidHeart, MagneticButton } from "../components/MotionControls";
 import {
   getArticles,
@@ -121,7 +122,10 @@ function NewsCard({
           ))}
         </div>
 
-        <div className="story-art-panel"><SignalArtwork seed={article.id} category={article.category} animate={animateArt} /></div>
+        <div className="story-art-panel">
+          <StoryBackdrop category={article.category} />
+          <SignalArtwork seed={article.id} category={article.category} animate={animateArt} />
+        </div>
 
         <div className="card-footer">
           <span>
@@ -887,7 +891,8 @@ export default function Home() {
               </div>
 
               {lastChecked && (
-                <p className="feed-freshness" role="status">
+                <p className="feed-freshness" role="status" data-worker={newsHealth?.worker_status ?? "unknown"}>
+                  <span className="feed-freshness-dot" aria-hidden="true" />
                   Indexed feed checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
                   {newsHealth?.worker_status === "running" ? " Source refresh in progress." : ""}
                   {newsHealth?.worker_status === "not_started" || newsHealth?.worker_status === "not_configured"

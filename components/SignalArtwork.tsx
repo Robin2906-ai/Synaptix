@@ -90,8 +90,8 @@ function paint(ctx: CanvasRenderingContext2D, w: number, h: number, time: number
       const wave = Math.sin(u * 7.5 + phase + z * 2) * h * .22;
       const y = h * .5 + (v - .5) * h * .66 + wave;
       const glow = .5 + .5 * Math.sin(phase * 2 + i * .6);
-      ctx.globalAlpha = .15 + .53 * z * glow;
-      ctx.beginPath(); ctx.arc(x, y, .65 + z * 1.15, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = .21 + .63 * z * glow;
+      ctx.beginPath(); ctx.arc(x, y, .8 + z * 1.25, 0, Math.PI * 2); ctx.fill();
     }
   }
   ctx.globalAlpha = 1;
@@ -118,7 +118,9 @@ export default function SignalArtwork({ seed, category, animate, hero = false }:
     let dark = false;
 
     function readTheme() {
-      dark = document.documentElement.dataset.theme === "dark" ||
+      // Story artwork sits over dark photographic illustrations in both
+      // themes; the home particle field still follows the actual theme.
+      dark = !hero || document.documentElement.dataset.theme === "dark" ||
         (!document.documentElement.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
     }
     function draw() { if (w && h) paint(drawing, w, h, elapsed.current, seed, pattern, dark); }

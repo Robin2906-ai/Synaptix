@@ -315,3 +315,22 @@ coverage bar on mobile; corrected that assertion while retaining the
 phone's real topic-map checks. Added fixture tests for changing canvas
 frames, shared pause, off-screen idling and reduced motion. Build/browser
 verification of this new design and physical iPhone testing remain pending.
+
+### Targeted visual polish (layout retained)
+
+Robin stopped the proposed complete redesign and asked to keep the current
+GUI. No redesign was applied. The existing sidebar, header, Home layout,
+reader, company and research views, navigation, typography, and features
+remain unchanged. The existing small signal-art previews now layer their
+animated artwork over one locally bundled original six-topic illustrative
+photo atlas (WebP, approximately 227 KiB). Each image is labeled
+"Illustration"; it is AI-generated representative artwork, never asserted
+to be an actual photograph of the reported event. Unmatched topics use a
+generic computer illustration. The atlas is served locally, with no external
+image requests, tracking, paid application calls, or database changes.
+The existing canvas presence/visibility state controls slow photographic
+motion; the shared pause and reduced-motion preferences still work.
+The original hero particle field is slightly more visible. The feed
+refresh dot shows the actual worker state, only pulsing during real refresh.
+Browser tests now check the local artwork loads, is labeled, and its
+off-screen/pause behavior; prior visual and functional tests are retained.

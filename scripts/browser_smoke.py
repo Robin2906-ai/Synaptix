@@ -273,11 +273,17 @@ def exercise_reel(browser, options, name):
         assert hero_art.evaluate("(el) => el.toDataURL()") != first_frame
         # Feed visuals are actually present, with offscreen cards idle.
         expect(page.locator(".story-motion-art")).to_have_count(len(fixture))
+        expect(page.locator(".story-photo")).to_have_count(len(fixture))
+        expect(page.locator(".story-photo-credit").first).to_have_text("Illustration")
+        assert page.request.get(BASE + "/editorial/technology-atlas.webp").ok
+        assert page.locator(".story-photo").first.evaluate("(el) => getComputedStyle(el).backgroundImage.includes('technology-atlas.webp')")
         expect(page.locator(".story-motion-art").last).to_have_attribute("data-animating", "false")
+        assert page.locator(".story-photo").last.evaluate("(el) => getComputedStyle(el).animationPlayState") == "paused"
         page.wait_for_function("(el) => el.scrollLeft > 7", arg=rail.element_handle())
         reel.get_by_role("button", name="Pause news reel").click()
         expect(reel).to_have_attribute("data-moving", "false")
         expect(hero_art).to_have_attribute("data-animating", "false")
+        assert page.locator(".story-photo").first.evaluate("(el) => getComputedStyle(el).animationPlayState") == "paused"
         still_frame = hero_art.evaluate("(el) => el.toDataURL()")
         initial = rail.evaluate("(el) => el.scrollLeft")
         page.wait_for_timeout(350)
