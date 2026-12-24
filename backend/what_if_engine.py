@@ -1,7 +1,8 @@
+import os
 import psycopg
 
 from local_embeddings import get_embedding_model
-from openai_config import OPENAI_MODEL, get_openai_client
+from openai_config import OPENAI_MODEL, get_openai_client, load_project_env
 
 
 # ============================================
@@ -32,7 +33,8 @@ def retrieve_articles(query, limit=5):
         for value in query_embedding
     ) + "]"
 
-    connection = psycopg.connect("dbname=technews")
+    load_project_env()
+    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"), connect_timeout=5)
     cursor = connection.cursor()
 
     cursor.execute(
@@ -52,6 +54,7 @@ def retrieve_articles(query, limit=5):
         JOIN articles a
             ON e.article_id = a.id
         WHERE a.is_tech = TRUE
+        WHERE a.is_tech = TRUE AND e.embedding IS NOT NULL
         ORDER BY e.embedding <=> %s::vector
         LIMIT %s
         """,

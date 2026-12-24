@@ -20,6 +20,10 @@ def main():
                         ("CI-only article", "https://example.invalid/synaptix-ci"))
             article_id = cur.fetchone()[0]
             cur.execute("""
+                INSERT INTO article_embeddings (article_id,content,embedding)
+                VALUES (%s,'synthetic test',%s::vector)
+            """, (article_id, "[" + ",".join(["1"] + ["0"] * 383) + "]"))
+            cur.execute("""
                 INSERT INTO article_chunks_v2 (article_id,chunk_index,content,token_count,embedding)
                 VALUES (%s,0,'synthetic test',2,%s::vector)
             """, (article_id, "[" + ",".join(["1"] + ["0"] * 383) + "]"))
@@ -33,6 +37,15 @@ def main():
                 JOIN article_chunks_v2 c ON a.id=c.article_id WHERE a.id=%s
             """, (article_id,))
             assert cur.fetchone() == ("CI-only article", 384)
+    # Exercise the actual legacy retrieval SQL against the configured database
+    # while mocking only local model encoding (no model download).
+    from unittest.mock import patch, MagicMock
+    import rag_engine
+    model = MagicMock()
+    model.encode.return_value = [1.0] + [0.0] * 383
+    with patch.object(rag_engine, "get_embedding_model", return_value=model):
+        assert rag_engine.retrieve_articles("synthetic", limit=1)[0][0] == article_id
+    print("Disposable database: legacy RAG respects DATABASE_URL and retrieves a stored vector.")
     from fastapi.testclient import TestClient
     from api import app
     with TestClient(app) as client:

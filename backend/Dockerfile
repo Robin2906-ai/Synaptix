@@ -5,7 +5,7 @@ COPY requirements.txt .
 # Use CPU wheels on x86_64; avoid installing unnecessary CUDA libraries.
 RUN if [ "$(uname -m)" = x86_64 ]; then pip install torch --index-url https://download.pytorch.org/whl/cpu; fi \
     && pip install --no-cache-dir -r requirements.txt
-RUN useradd --create-home --uid 10001 app && mkdir -p /home/app/.cache && chown -R app:app /home/app/.cache
+RUN useradd --create-home --uid 10001 app && mkdir -p /home/app/.cache && chown -R app:app /home/app/.cache /app
 COPY --chown=app:app *.py schema_bootstrap.sql ./
 USER app
 EXPOSE 8000

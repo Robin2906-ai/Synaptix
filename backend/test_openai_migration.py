@@ -104,6 +104,10 @@ class ImportSafetyTests(unittest.TestCase):
 
 
 class OpenAIConfigTests(unittest.TestCase):
+    def test_flat_container_root_is_supported(self):
+        self.assertEqual(openai_config.resolve_project_root("/app/openai_config.py"), Path("/app"))
+        self.assertEqual(openai_config.resolve_project_root("/project/technews-frontend/backend/openai_config.py"), Path("/project"))
+
     def test_root_env_path_resolution_independent_of_cwd(self):
         self.assertEqual(openai_config.ROOT_ENV_PATH, ROOT_DIR / ".env")
         orig_cwd = os.getcwd()

@@ -4,7 +4,16 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
+def resolve_project_root(module_file):
+    # Preserve the Mac project-root .env convention, but a flat container
+    # installation such as /app/openai_config.py has no third parent.
+    module_dir = Path(module_file).resolve().parent
+    if module_dir.name == "backend" and len(module_dir.parents) >= 2:
+        return module_dir.parent.parent
+    return module_dir
+
+
+ROOT_DIR = resolve_project_root(__file__)
 ROOT_ENV_PATH = ROOT_DIR / ".env"
 
 DEFAULT_OPENAI_MODEL = "gpt-6-luna"
