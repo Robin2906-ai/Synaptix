@@ -30,6 +30,8 @@ jobs:
       SYNAPTIX_TEST_DATABASE: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -53,6 +55,8 @@ jobs:
       NEXT_PUBLIC_SYNAPTIX_STREAM: "0"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -69,45 +73,34 @@ jobs:
         if: always()
         run: npm audit --audit-level=high
 
-  # Temporary read-only candidate job for the audited framework upgrade.
-  # It outputs a manifest diff and tests it, without pushing anything or using secrets.
-  dependency-candidate:
-    if: github.event_name == 'pull_request' && github.head_ref == 'feature/hybrid-rag'
+
+  container-smoke:
+    needs: [backend, frontend]
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     env:
-      NEXT_TELEMETRY_DISABLED: "1"
-      NEXT_PUBLIC_API_URL: /api
+      SYNAPTIX_DB_PASSWORD: disposable-ci-only
+      SYNAPTIX_BETA_TOKEN: disposable-ci-only-token-not-provider-123456
+      OPENAI_API_KEY: ""
+      TAVILY_API_KEY: ""
+      OPENAI_MODEL: gpt-6-luna
+      SYNAPTIX_EXPERIMENTAL_RESEARCH: "0"
+      SYNAPTIX_PORT: "3000"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: "24"
-          cache: npm
-      - name: Prepare explicit audited upgrade
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up --build -d
+      - name: Verify isolated stack without paid API calls
         run: |
-          npm install --package-lock-only --ignore-scripts --save-exact next@16.5.3
-          npm install --package-lock-only --ignore-scripts --save-dev --save-exact eslint-config-next@16.5.3
-          npm audit fix --package-lock-only --ignore-scripts
-        continue-on-error: true
-      - name: Review candidate dependency diff
-        run: |
-          echo BEGIN_MANIFEST_DIFF
-          git -c color.ui=false diff --no-ext-diff -- package.json package-lock.json
-          echo END_MANIFEST_DIFF
-      - name: Preserve candidate manifests for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: dependency-candidate
-          path: |
-            package.json
-            package-lock.json
-          retention-days: 7
-      - run: npm ci
-      - run: node scripts/test_chat_client.mjs
-      - run: npm run build
-      - run: npm run lint
-      - run: npm audit --omit=dev --audit-level=high
+          curl --retry 20 --retry-all-errors --retry-delay 3 --max-time 10 --fail -sS http://127.0.0.1:3000/api/health/ready | python -c "import json,sys; assert json.load(sys.stdin)['status']=='ready'"
+          curl --fail -sS http://127.0.0.1:3000/ -o /tmp/synaptix-ci.html
+          grep -q 'Synaptix' /tmp/synaptix-ci.html
+          curl --fail -sS http://127.0.0.1:3000/api/articles | python -c "import json,sys; assert json.load(sys.stdin)['count']==0"
+          curl --fail -sS -H 'Content-Type: application/json' --data '{"query":"test"}' http://127.0.0.1:3000/api/articles/search | python -c "import json,sys; assert json.load(sys.stdin)['count']==0"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"question":"test"}' http://127.0.0.1:3000/api/chat)" = 401
+          echo "Disposable container smoke passed: gateway, frontend, readiness, feed, search, unauthorized chat."
+      - name: Stop disposable CI stack
         if: always()
-      - run: npm audit --audit-level=high
-        if: always()
+        run: docker compose down --volumes
