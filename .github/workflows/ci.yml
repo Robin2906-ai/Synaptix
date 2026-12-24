@@ -68,3 +68,46 @@ jobs:
       - name: Audit all dependencies
         if: always()
         run: npm audit --audit-level=high
+
+  # Temporary read-only candidate job for the audited framework upgrade.
+  # It outputs a manifest diff and tests it, without pushing anything or using secrets.
+  dependency-candidate:
+    if: github.event_name == 'pull_request' && github.head_ref == 'feature/hybrid-rag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_API_URL: /api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Prepare explicit audited upgrade
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-exact next@16.5.3
+          npm install --package-lock-only --ignore-scripts --save-dev --save-exact eslint-config-next@16.5.3
+          npm audit fix --package-lock-only --ignore-scripts
+        continue-on-error: true
+      - name: Review candidate dependency diff
+        run: |
+          echo BEGIN_MANIFEST_DIFF
+          git -c color.ui=false diff --no-ext-diff -- package.json package-lock.json
+          echo END_MANIFEST_DIFF
+      - name: Preserve candidate manifests for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-candidate
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 7
+      - run: npm ci
+      - run: node scripts/test_chat_client.mjs
+      - run: npm run build
+      - run: npm run lint
+      - run: npm audit --omit=dev --audit-level=high
+        if: always()
+      - run: npm audit --audit-level=high
+        if: always()

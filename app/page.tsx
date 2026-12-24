@@ -502,18 +502,6 @@ export default function Home() {
     }
   }
 
-  function cardActions(article: Article) {
-    return {
-      bookmarked: saved.includes(article.id),
-      onBookmark: () => toggleSaved(article.id),
-      onHeadline: () => {
-        if (search.trim() && activeNav === "Explore") setSearchPreview(article);
-        else openArticle(article);
-      },
-      onOpen: () => openArticle(article),
-      onCompany: (name: string) => { navigate("Explore"); setCompany(name); },
-    };
-  }
 
   return (
     <main className="synaptix-app">
@@ -946,7 +934,11 @@ export default function Home() {
                             <h2>Featured story</h2>
                             <span>EDITORIAL BRIEFING</span>
                           </div>
-                          <NewsCard article={featured} featuredCard {...cardActions(featured)} />
+                          <NewsCard article={featured} featuredCard bookmarked={saved.includes(featured.id)}
+                            onBookmark={() => toggleSaved(featured.id)}
+                            onHeadline={() => openArticle(featured)}
+                            onOpen={() => openArticle(featured)}
+                            onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
                         </div>
                       )}
 
@@ -961,7 +953,14 @@ export default function Home() {
 
                       <div className="news-grid">
                         {feed.slice(0, visibleCount).map((article) => (
-                          <NewsCard key={article.id} article={article} {...cardActions(article)} />
+                          <NewsCard key={article.id} article={article} bookmarked={saved.includes(article.id)}
+                            onBookmark={() => toggleSaved(article.id)}
+                            onHeadline={() => {
+                              if (search.trim() && activeNav === "Explore") setSearchPreview(article);
+                              else openArticle(article);
+                            }}
+                            onOpen={() => openArticle(article)}
+                            onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
                         ))}
                       </div>
 

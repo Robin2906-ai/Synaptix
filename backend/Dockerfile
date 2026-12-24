@@ -2,7 +2,9 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Use CPU wheels on x86_64; avoid installing unnecessary CUDA libraries.
+RUN if [ "$(uname -m)" = x86_64 ]; then pip install torch --index-url https://download.pytorch.org/whl/cpu; fi \
+    && pip install --no-cache-dir -r requirements.txt
 RUN useradd --create-home --uid 10001 app && mkdir -p /home/app/.cache && chown -R app:app /home/app/.cache
 COPY --chown=app:app *.py schema_bootstrap.sql ./
 USER app

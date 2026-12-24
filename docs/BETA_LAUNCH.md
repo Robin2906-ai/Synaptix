@@ -55,6 +55,8 @@ Local authoring-environment checks: 156 Python tests passed with simulated unava
 
 First CI run (1086449, #51484990395): backend passed all 156 tests with actual installed SDKs and a successful disposable PostgreSQL bootstrap/idempotence/384-dimensional-vector preservation check. Frontend installed dependencies and passed five transport tests, but compilation failed during TypeScript checking because the legacy Dashboard passed an unsupported NewsCard index prop. The follow-up fixes this mismatch and introduces database-wide search. The initial npm install also reported 14 advisories (8 moderate, 4 high, 2 critical across all dependencies). The audit workflow now reports production and development findings separately; remediation and a clean release audit are mandatory before public deployment.
 
+Second CI run (89154ae, #51485607659): the real Next.js production build passed, and the backend passed its expanded tests and disposable database integration check. ESLint flagged a ref-access pattern in the frontend's card-action factory; this follow-up replaces it with event-handler props. npm audit confirmed a critical dependency advisory in the pinned Next.js release and two high-severity production findings. A separate read-only CI candidate job prepares the npm-recommended patched Next.js 16.5.3 and matching ESLint config, resolves compatible transitive fixes, and verifies the candidate before applying its lockfile. Public deployment remains blocked pending audit and regression results.
+
 Required before public launch:
 
 | Gate | Acceptance evidence |
