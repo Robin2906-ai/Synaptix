@@ -246,3 +246,7 @@ local offline tests; CI must verify the combined release candidate separately.
 ### Follow-up release hardening
 
 Search and extraction now filter malformed or unsafe URL records, bound web passage lengths, normalize invalid scores, and ignore extraction results for unrequested URLs. This is input validation, not DNS/redirect validation or proof that a source is accurate. The CI disposable PostgreSQL integration test now exercises an entire refresh cycle (synthetic RSS, classification and embedding fixtures, real SQL), repeated collection, daily quota exhaustion, both vector indexes and the newest-first articles API. It uses no live providers and does not touch the production or Mac database.
+
+### Local API load smoke
+
+From the repository root, `python3 scripts/load_probe.py` previews the read-only request plan. With the local app running, `python3 scripts/load_probe.py --apply --requests 60 --workers 4` reports aggregate per-route p50 and p95 latency, failures and throughput. For the disposable Docker gateway add `--base http://127.0.0.1:3000/api`. The script rejects non-loopback hosts, redirects, unexpected response shapes and excessive request/concurrency parameters. It never uses chat endpoints or paid providers. The CI smoke tests it separately; this is not a substitute for larger representative concurrency, live LLM load, or independent security review.

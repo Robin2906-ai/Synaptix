@@ -71,6 +71,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/test_chat_client.mjs
+      - working-directory: scripts
+        run: python -m unittest test_load_probe -v
       - name: Validate local launcher plans without services or credentials
         run: |
           bash -n scripts/run_local.sh
@@ -115,6 +117,9 @@ jobs:
           curl --fail -sS -H 'Content-Type: application/json' --data '{"query":"test"}' http://127.0.0.1:3000/api/articles/search | python -c "import json,sys; assert json.load(sys.stdin)['count']==0"
           test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"question":"test"}' http://127.0.0.1:3000/api/chat)" = 401
           echo "Disposable container smoke passed: gateway, frontend, readiness, feed, search, unauthorized chat."
+      - name: Measure bounded local API traffic without chatbot requests
+        run: python scripts/load_probe.py --base http://127.0.0.1:3000/api --requests 24 --workers 4 --apply
+
       - name: Seed synthetic CI articles
         run: |
           docker compose exec -T db psql -v ON_ERROR_STOP=1 -U synaptix -d synaptix <<'SQL'
