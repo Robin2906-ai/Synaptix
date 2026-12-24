@@ -70,9 +70,9 @@ class EvaluationTests(unittest.TestCase):
         self.assertNotIn(cases[0][2], str(display.call_args_list))
 
     def test_extract_only_short_top_candidates(self):
-        snippets = [{"url":"https://example.invalid/a","score":1,"content":"x"*1500},
-                    {"url":"https://example.invalid/b","score":0.9,"content":"short"},
-                    {"url":"https://example.invalid/c","score":0.8,"content":"short"}]
+        snippets = [{"url":"https://example.invalid/a","title":"A","score":1,"content":"x"*1500},
+                    {"url":"https://example.invalid/b","title":"B","score":0.9,"content":"short"},
+                    {"url":"https://example.invalid/c","title":"C","score":0.8,"content":"short"}]
         with patch("research_engine.search_web", return_value=snippets), patch("research_engine.scrape_websites", return_value=[{**snippets[1], "content":"enriched"}]) as scrape:
             result = collect_web_sources(["synthetic"], extract_limit=1)
         scrape.assert_called_once_with([snippets[1]])

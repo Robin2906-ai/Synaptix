@@ -242,3 +242,7 @@ validation. PyPI-based audit reported no known vulnerabilities in covered packag
 CPU-specific PyTorch was skipped and requires separate review. The subsequent
 model warmup, news health visibility and UI status changes have 194 passing
 local offline tests; CI must verify the combined release candidate separately.
+
+### Follow-up release hardening
+
+Search and extraction now filter malformed or unsafe URL records, bound web passage lengths, normalize invalid scores, and ignore extraction results for unrequested URLs. This is input validation, not DNS/redirect validation or proof that a source is accurate. The CI disposable PostgreSQL integration test now exercises an entire refresh cycle (synthetic RSS, classification and embedding fixtures, real SQL), repeated collection, daily quota exhaustion, both vector indexes and the newest-first articles API. It uses no live providers and does not touch the production or Mac database.

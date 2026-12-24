@@ -3,6 +3,7 @@ import os
 from tavily import TavilyClient
 
 from openai_config import load_project_env
+from source_validation import clean_web_result
 
 load_project_env()
 
@@ -32,14 +33,10 @@ def search_web(query, max_results=10):
 
     results = []
 
-    for item in response.get("results", []):
-
-        results.append({
-            "title": item.get("title", ""),
-            "url": item.get("url", ""),
-            "content": item.get("content", ""),
-            "score": item.get("score", 0)
-        })
+    for item in response.get("results", []) or []:
+        cleaned = clean_web_result(item)
+        if cleaned is not None:
+            results.append(cleaned)
 
     return results
 

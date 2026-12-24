@@ -101,6 +101,56 @@ def main():
         assert response.status_code == 200 and response.json()["worker_status"] == "not_started"
         assert response.json()["last_cycle_status"] == "ok"
     print("Disposable database: aggregate news-worker status verified.")
+    # Full ingestion path against real pgvector with deterministic external fixtures.
+    # The first synthetic article is already indexed; only the new one should be added.
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from refresh_news import run_cycle
+    now = datetime.now(timezone.utc)
+    def fixture(name, age_hours):
+        return {"title":name, "link":"https://example.invalid/ci-"+name.split()[-1],
+                "summary":"Synthetic circuit engineering test data.",
+                "published_parsed":(now-timedelta(hours=age_hours)).utctimetuple()}
+    feed = SimpleNamespace(entries=[fixture("CI refresh fresh",1),fixture("CI refresh nontech",1),
+                                   fixture("CI refresh invalid",1),fixture("CI refresh old",200)])
+    valid = {"is_tech":True,"category":"Semiconductors","companies":[],"technologies":["GPU"],
+            "importance":7,"summary":"Synthetic fixture","beginner_explanation":"Synthetic explanation",
+            "why_it_matters":"Synthetic impact"}
+    model = MagicMock()
+    model.encode.side_effect = lambda value, **kw: [[1.0]+[0.0]*383 for _ in value] if isinstance(value,list) else [1.0]+[0.0]*383
+    with (patch.dict("news_collector.sources", {"Fixture":"https://example.invalid/rss"}, clear=True),
+          patch("news_collector.fetch_feed",return_value=feed),
+          patch("news_collector.analyze_article",side_effect=[valid,{"is_tech":False},{"is_tech":"bad"}]) as analyze,
+          patch("generate_embeddings.get_embedding_model",return_value=model),
+          patch("local_embeddings.get_embedding_model",return_value=model),
+          patch("chunking_engine.chunk_text",return_value=[{"content":"Synthetic passage","chunk_index":0,"token_count":2}])):
+        with worker_lock():
+            options = {"feed_limit":10,"max_ai_calls":3,"max_age_hours":72,"cache_rejections":True,
+                       "reserve_analysis":lambda:reserve_calls(1,8,connect=connect)==1}
+            first_report=run_cycle(**options)
+            second_report=run_cycle(**options)
+        assert analyze.call_count == 3
+    assert first_report["collection"]["new_articles"] == 1
+    assert first_report["collection"]["ai_errors"] == 1
+    assert first_report["collection"]["old_articles"] == 1
+    assert first_report["legacy_index"]["processed"] == 1
+    assert first_report["v2_index"]["chunks"] == 1
+    assert second_report["collection"]["ai_calls"] == 0
+    assert second_report["collection"]["cached_rejections"] == 1
+    assert second_report["collection"]["budget_skipped"] == 1
+    assert second_report["legacy_index"]["processed"] == 0
+    assert second_report["v2_index"]["chunks"] == 0
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT a.title,vector_dims(e.embedding),vector_dims(c.embedding) FROM articles a
+            JOIN article_embeddings e ON e.article_id=a.id JOIN article_chunks_v2 c ON c.article_id=a.id
+            WHERE a.url='https://example.invalid/ci-fresh'""")
+        assert cur.fetchall() == [("CI refresh fresh",384,384)]
+    with TestClient(app) as client:
+        response=client.get("/articles?limit=1")
+        assert response.status_code==200 and response.json()["articles"][0]["title"]=="CI refresh fresh"
+        assert client.get("/health/news").json()["indexed_last_24h"] >= 1
+    print("Disposable database: real ingestion, durable budgets, deduplication, both indexes and newest-first API verified using synthetic providers.")
+
 
 
 
