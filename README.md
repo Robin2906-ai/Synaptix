@@ -31,6 +31,8 @@ Open http://localhost:3000. The backend defaults to the existing `technews` Post
 
 ## Automatic news refresh on the existing Mac setup
 
+For a single supervised terminal, run `bash scripts/run_local.sh` from the repository root. Add `--news` only after preparing the operational database tables, or `--news --plan` to preview without starting anything. The worker's daily allowance is bounded; Ctrl+C stops all launched services. The launcher binds to localhost and never migrates databases or installs dependencies.
+
 The indexed feed polls every 60 seconds; RSS collection is a separate, explicitly enabled worker. First run `../../venv/bin/python refresh_news.py --check` from `backend/` (read-only; no paid calls). Add `--probe-feeds` for a no-LLM RSS diagnostic. Follow the [local refresh troubleshooting and safe activation instructions](docs/RELEASE_OPERATIONS.md#troubleshoot-the-existing-mac-installation) to back up the actual target database, prepare the required tables, and enable a bounded news schedule.
 
 ## Private beta and fresh installation

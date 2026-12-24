@@ -71,6 +71,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/test_chat_client.mjs
+      - name: Validate local launcher plans without services or credentials
+        run: |
+          bash -n scripts/run_local.sh
+          SYNAPTIX_PYTHON=/missing bash scripts/run_local.sh --plan | grep -q 'News collection disabled'
+          SYNAPTIX_PYTHON=/missing bash scripts/run_local.sh --news --plan | grep -q '48/day'
       - run: npm run build
       - run: npm run lint
       # Report known advisories independently of the build result.

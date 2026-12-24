@@ -68,7 +68,7 @@ AI calls and newly inserted articles. Zero new stories can be normal; no repeat
 call is needed for URLs already stored. Bad classifier JSON is rejected, valid
 articles are committed individually, and later failures cannot undo earlier
 inserts. Inputs are bounded and non-HTTP, credential-bearing and substantially
-future-dated entries are rejected. Keep the existing API/frontend running.
+future-dated entries are rejected. Keep the existing API/frontend running. Alternatively, after stopping previous services, use `bash scripts/run_local.sh --news` from the repository root to supervise all three processes in one terminal. The launcher checks both local ports and the operational schema before starting the worker. Use `--news --plan` for a no-network dry run.
 
 Once verified, stop that command if it is still running and start the continuous
 worker in a dedicated terminal:
