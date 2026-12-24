@@ -97,3 +97,22 @@ Suggested sequence:
 
 These references describe techniques and tools; they are not independent validation
 of Synaptix or compliance certification.
+
+### Dependency audit finding (run 51543662961)
+
+All 170 backend tests passed with installed SDKs and the disposable database
+check passed. The Python advisory scan identified five findings in setuptools
+78.1.0; the highest patched version listed by the scan was 84.1.0. The backend
+requirements now explicitly require at least that version. A fresh CI run must
+verify compatibility and the audit result. The PyPI-based scan could not audit
+the CPU-specific PyTorch 2.16.0+cpu wheel; review the PyTorch security advisories
+and the exact deployed wheel separately. No zero-vulnerability claim for the
+backend is warranted simply because a subsequent PyPI audit succeeds.
+
+Run 51543662961 also passed the full Next.js build/lint/npm checks, the isolated
+Docker stack with invitation-digest configuration, and both Chromium desktop and
+iPhone-sized browser smoke scenarios. Real database-backed feed/search/preview
+and bookmark behavior were exercised with synthetic articles. Chat was mocked
+in the browser; the isolated API rejected unauthorized requests with no provider
+keys configured. Actual iPhone Safari, live provider behavior, and corpus-specific
+answer quality remain separate gates.
