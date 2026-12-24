@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnswerMarkdown from "../components/AnswerMarkdown";
 import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePreview";
 import ReadAloud from "../components/ReadAloud";
+import ThemeControl from "../components/ThemeControl";
+import { FeedSkeleton, GlideTabs, HoldConfirmButton, LiquidHeart, MagneticButton } from "../components/MotionControls";
 import {
   getArticles,
   getNewsHealth,
@@ -71,7 +73,8 @@ function NewsCard({
           </span>
 
           <button
-            className="icon-button"
+            className="icon-button heart-button"
+            type="button" aria-pressed={bookmarked}
             aria-label={
               bookmarked
                 ? "Remove bookmark"
@@ -79,7 +82,7 @@ function NewsCard({
             }
             onClick={onBookmark}
           >
-            {bookmarked ? "♥" : "♡"}
+            <LiquidHeart active={bookmarked} />
           </button>
         </div>
 
@@ -158,7 +161,6 @@ export default function Home() {
   const healthRequest = useRef<AbortController | null>(null);
   const [refreshError, setRefreshError] = useState("");
   const loadingRef = useRef(false);
-  const [theme, setTheme] = useState("system");
   const [selectedText, setSelectedText] = useState("");
   const [chatExcerpt, setChatExcerpt] = useState("");
   const readerRef = useRef<HTMLElement | null>(null);
@@ -202,11 +204,6 @@ export default function Home() {
       try {
         const stored = JSON.parse(localStorage.getItem("synaptix-bookmarks") ?? "[]");
         if (Array.isArray(stored)) setSaved(stored.filter((id) => typeof id === "number"));
-        const mode = localStorage.getItem("synaptix-theme");
-        if (mode === "light" || mode === "dark") {
-          setTheme(mode);
-          document.documentElement.dataset.theme = mode;
-        }
       } catch {
         // Ignore unavailable or invalid local storage.
       }
@@ -240,14 +237,6 @@ export default function Home() {
     document.addEventListener("selectionchange", inspectSelection);
     return () => document.removeEventListener("selectionchange", inspectSelection);
   }, [selected]);
-
-  function cycleTheme() {
-    const next = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
-    setTheme(next);
-    if (next === "system") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = next;
-    try { localStorage.setItem("synaptix-theme", next); } catch { /* session only */ }
-  }
 
   function clearSourcePreview() {
     previewRequest.current?.abort();
@@ -568,7 +557,7 @@ export default function Home() {
             Synaptix
           </button>
 
-          <div className="global-search">
+          <div className="global-search" data-filled={!!search.trim()}>
             <span>⌕</span>
             <input
               placeholder="Search news, companies, technologies..."
@@ -588,17 +577,16 @@ export default function Home() {
           </div>
 
           <button
-            className="header-refresh"
+            className="header-refresh motion-refresh"
+            type="button" data-busy={loading} aria-busy={loading}
+            aria-label={loading ? "Refreshing news" : "Refresh news"}
             onClick={() => void loadNews()}
             disabled={loading}
           >
-            ↻ <span>Refresh</span>
+            {loading ? <span className="progress-track" aria-hidden="true"><i /></span> : <>↻ <span>Refresh</span></>}
           </button>
 
-          <button type="button" className="theme-button" onClick={cycleTheme}
-            aria-label={`Theme: ${theme}. Change theme`} title={`Theme: ${theme}`}>
-            {theme === "system" ? "◐" : theme === "dark" ? "☾" : "☀"}
-          </button>
+          <ThemeControl />
           <span className="avatar">R</span>
         </header>
 
@@ -613,20 +601,15 @@ export default function Home() {
                   <p>Research technology with grounded answers.</p>
                 </div>
 
-                <button
-                  className="secondary-button"
-                  disabled={asking}
-                  onClick={() => {
+                <HoldConfirmButton disabled={asking} requiresConfirmation={messages.length > 0 || !!question.trim()}
+                  onConfirm={() => {
                     setMessages([]);
                     clearSourcePreview();
                     setChatContext(null);
                     setChatExcerpt("");
                     setChatError("");
                     setQuestion("");
-                  }}
-                >
-                  + New chat
-                </button>
+                  }} />
               </div>
 
               {publicMode && (
@@ -737,8 +720,12 @@ export default function Home() {
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
                 />
-                {asking ? <button type="button" aria-label="Stop response" onClick={() => chatRequest.current?.abort()}>■</button>
-                  : <button type="submit" disabled={!question.trim()} aria-label="Send question">↑</button>}
+                <div className="composer-action" data-busy={asking}>
+                  {asking ? <>
+                    <div className="progress-track" role="progressbar" aria-label="Generating response"><i /></div>
+                    <button className="stop-response" type="button" aria-label="Stop response" onClick={() => chatRequest.current?.abort()}>■</button>
+                  </> : <button type="submit" disabled={!question.trim()} aria-label="Send question">↑</button>}
+                </div>
               </form>
 
               <p className="ai-disclaimer">
@@ -783,18 +770,17 @@ export default function Home() {
               <h1>{selected.title}</h1>
 
               <div className="reader-actions">
-                <button
-                  className="primary-button"
-                  onClick={() => openAI(selected)}
-                >
+                <MagneticButton className="primary-button" type="button" onClick={() => openAI(selected)}>
                   ✳ Ask AI about this story
-                </button>
+                </MagneticButton>
 
                 <button
-                  className="secondary-button"
+                  className="secondary-button reader-save" type="button"
+                  aria-pressed={saved.includes(selected.id)}
+                  aria-label={saved.includes(selected.id) ? "♥ Saved" : "♡ Save"}
                   onClick={() => toggleSaved(selected.id)}
                 >
-                  {saved.includes(selected.id) ? "♥ Saved" : "♡ Save"}
+                  <LiquidHeart active={saved.includes(selected.id)} /> {saved.includes(selected.id) ? "Saved" : "Save"}
                 </button>
                 <ReadAloud key={selected.id} text={briefingText(selected)} />
               </div>
@@ -861,12 +847,9 @@ export default function Home() {
                   </p>
                 </div>
 
-                <button
-                  className="primary-button"
-                  onClick={() => openAI()}
-                >
+                <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>
                   ✳ Ask Synaptix
-                </button>
+                </MagneticButton>
               </div>
 
               {lastChecked && (
@@ -888,7 +871,7 @@ export default function Home() {
               )}
 
               {loading ? (
-                <div className="empty-state">Loading your briefing…</div>
+                <FeedSkeleton featured={activeNav === "Home"} />
               ) : error ? (
                 <div className="empty-state">
                   <p>{error}</p>
@@ -919,20 +902,10 @@ export default function Home() {
               ) : (
                 <>
                   <div className="filter-bar">
-                    <div className="category-tabs">
-                      {categories.map((name) => (
-                        <button
-                          key={name}
-                          className={category === name ? "active" : ""}
-                          onClick={() => {
-                            setCategory(name);
-                            setVisibleCount(12);
-                          }}
-                        >
-                          {name}
-                        </button>
-                      ))}
-                    </div>
+                    <GlideTabs categories={categories} active={category} onChange={(name) => {
+                      setCategory(name);
+                      setVisibleCount(12);
+                    }} />
 
                     <select
                       value={sort}
@@ -979,7 +952,7 @@ export default function Home() {
                         <span>{filtered.length}{currentRemote?.hasMore ? "+" : ""} STORIES</span>
                       </div>
 
-                      <div className="news-grid">
+                      <div className="news-grid" aria-busy={remotePending}>
                         {feed.slice(0, visibleCount).map((article) => (
                           <NewsCard key={article.id} article={article} bookmarked={saved.includes(article.id)}
                             onBookmark={() => toggleSaved(article.id)}
@@ -992,7 +965,7 @@ export default function Home() {
                         ))}
                       </div>
 
-                      {remotePending ? <div className="empty-state" role="status">Searching the news database…</div>
+                      {remotePending ? <FeedSkeleton searching />
                         : remoteError && <div className="empty-state" role="status">
                           <p>{remoteError}</p>
                           <button className="secondary-button" onClick={() => {

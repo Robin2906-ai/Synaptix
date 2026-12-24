@@ -18,6 +18,11 @@ def exercise(browser, options, name):
     page = context.new_page()
     page.set_default_timeout(12000)
     mock_calls = []
+    progress_seen = []
+    skeleton_seen = []
+    page_errors = []
+    page.on("pageerror", lambda error: page_errors.append(str(error)))
+    page.on("dialog", lambda dialog: dialog.dismiss())
 
     def intercept(route):
         request = route.request
@@ -29,22 +34,84 @@ def exercise(browser, options, name):
             assert request.headers.get("authorization") == "Bearer " + KEY
             assert TITLE in request.post_data_json["question"]
             mock_calls.append(1)
+            # Generation is really in flight: progress is indeterminate.
+            expect(page.get_by_role("progressbar", name="Generating response")).to_be_visible(timeout=5000)
+            progress_seen.append(1)
             route.fulfill(status=200, json={"answer": [
                 "**" + MARKER + "** [Article 1]",
                 [{"number": 1, "article_id": 1, "title": TITLE, "source": "CI fixture",
                   "url": "https://example.invalid/aurora", "category": "Semiconductors", "distance": 0.1}],
             ]})
+        elif url.path == "/api/articles" and not skeleton_seen:
+            # At the first news request the shimmer must be visible, not a
+            # fabricated progress delay after the data arrives.
+            expect(page.locator(".skeleton-handoff")).to_be_visible(timeout=5000)
+            skeleton_seen.append(1)
+            route.continue_()
         else:
             route.continue_()
 
     try:
         page.route("**/*", intercept)
+        page.add_init_script("""if (!sessionStorage.getItem('fixture-boot')) {
+          sessionStorage.setItem('fixture-boot','1');
+          localStorage.setItem('synaptix-bookmarks','malformed fixture');
+          localStorage.setItem('synaptix-theme','dark');
+        }""")
         page.goto(BASE, wait_until="domcontentloaded")
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible(timeout=30000)
         expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
         expect(page.locator(".feed-freshness")).to_contain_text("Automatic source refresh is not running.")
 
-        # Search uses the real database and a real frontend preview.
+        # Initial theme must restore despite malformed bookmark storage.
+        expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        expect(page.locator(".skeleton-handoff")).to_have_count(0)
+        assert skeleton_seen
+        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(19, 24, 32)"
+        # Accessible direct appearance choices, OS following, reload persistence.
+        page.get_by_role("button", name="Appearance: dark").click()
+        menu = page.locator("#appearance-panel")
+        expect(menu).to_be_visible()
+        assert menu.evaluate("(el) => {const r=el.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1;}")
+        page.emulate_media(color_scheme="dark")
+        menu.get_by_role("button", name="☀ Light").click()
+        expect(page.locator("html")).to_have_attribute("data-theme", "light")
+        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(246, 247, 249)"
+        menu.get_by_role("button", name="Follow system").click()
+        expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        page.emulate_media(color_scheme="light")
+        expect(page.locator("html")).to_have_attribute("data-theme", "light")
+        menu.get_by_role("button", name="☾ Dark").click()
+        expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        page.keyboard.press("Escape")
+        expect(menu).to_have_count(0)
+        if name == "desktop":
+            magnetic = page.get_by_role("button", name="Ask Synaptix", exact=False)
+            rect = magnetic.bounding_box()
+            assert rect
+            page.mouse.move(rect["x"]+rect["width"]*.8, rect["y"]+rect["height"]/2)
+            assert magnetic.evaluate("(el) => parseFloat(el.style.getPropertyValue('--mag-x'))") > 0
+            page.mouse.move(2, 2)
+        # Category pill settles onto the actual active category.
+        category = page.locator(".category-tabs").get_by_role("button", name="Semiconductors", exact=True)
+        category.click()
+        expect(category).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
+        page.wait_for_timeout(450)
+        assert category.evaluate("(b) => Math.abs(b.getBoundingClientRect().left-b.parentElement.querySelector('.tab-pill').getBoundingClientRect().left)<2")
+        page.locator(".category-tabs").get_by_role("button", name="All", exact=True).click()
+        expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
+        heart = page.locator(".featured-card").get_by_role("button", name="Bookmark article")
+        heart.click()
+        expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "true")
+        page.locator(".featured-card").get_by_role("button", name="Remove bookmark").click()
+        expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "false")
+        # Search really expands and still uses the database.
+        search_field = page.locator(".global-search")
+        old_width = search_field.bounding_box()["width"]
+        page.get_by_role("textbox", name="Search news").focus()
+        page.wait_for_timeout(420)
+        assert search_field.bounding_box()["width"] > old_width + 5
         page.get_by_role("textbox", name="Search news").fill("Aurora processor")
         expect(page.locator(".article-preview").get_by_role("heading", name=TITLE)).to_be_visible()
         expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
@@ -52,6 +119,12 @@ def exercise(browser, options, name):
         expect(page.locator(".reader").get_by_role("heading", name=TITLE)).to_be_visible()
         page.locator(".reader").get_by_role("button", name="♡ Save", exact=True).click()
         expect(page.locator(".reader").get_by_role("button", name="♥ Saved", exact=True)).to_be_visible()
+        page.locator(".reader .reading-speed summary").click()
+        speed = page.locator(".reader").get_by_role("slider", name="Reading speed")
+        speed.focus()
+        page.keyboard.press("End")
+        expect(speed).to_have_value("1.5")
+        expect(page.locator(".reader .velocity-bubble")).to_have_text("1.5×")
 
         # Exercise contextual chat and a rendered citation, using a local mock.
         page.get_by_role("button", name="Ask AI about this story", exact=False).click()
@@ -61,21 +134,30 @@ def exercise(browser, options, name):
         page.get_by_role("button", name="Send question").click()
         expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
         expect(page.locator(".source-list").get_by_role("button", name=TITLE, exact=False)).to_be_visible()
-        assert len(mock_calls) == 1
+        assert len(mock_calls) == 1 and progress_seen
+        expect(page.get_by_role("progressbar", name="Generating response")).to_have_count(0)
 
         # No conversation or invitation key written into browser storage.
         assert page.evaluate("""([key, question, answer]) => {
             const values = JSON.stringify({...localStorage, ...sessionStorage});
             return ![key, question, answer].some(value => values.includes(value));
         }""", [KEY, QUESTION, MARKER])
-        page.get_by_role("button", name="New chat", exact=False).click()
+        # Short release does not clear chat (confirmation is dismissed).
+        reset = page.locator(".hold-confirm")
+        reset.scroll_into_view_if_needed()
+        box = reset.bounding_box()
+        assert box
+        page.mouse.move(box["x"] + box["width"]/2, box["y"] + box["height"]/2)
+        page.mouse.down()
+        expect(reset).to_have_attribute("data-holding", "true")
+        page.mouse.up()
+        expect(reset).to_have_attribute("data-holding", "false")
+        expect(page.locator(".message")).to_have_count(2)
+        # Long press confirms exactly once.
+        page.mouse.down()
+        page.wait_for_timeout(950)
+        page.mouse.up()
         expect(page.locator(".message")).to_have_count(0)
-
-        button = page.get_by_role("button", name="Theme: system. Change theme")
-        button.click()
-        expect(page.locator("html")).to_have_attribute("data-theme", "light")
-        page.get_by_role("button", name="Theme: light. Change theme").click()
-        expect(page.locator("html")).to_have_attribute("data-theme", "dark")
 
         page.reload(wait_until="domcontentloaded")
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
@@ -86,9 +168,18 @@ def exercise(browser, options, name):
         expect(page.locator("#beta-access-key")).to_have_value("")
         expect(page.locator(".message")).to_have_count(0)
 
+        # Reduced motion leaves all controls functional, without animation.
+        page.emulate_media(reduced_motion="reduce")
+        page.get_by_role("button", name="Appearance: dark").click()
+        expect(page.locator("#appearance-panel")).to_be_visible()
+        assert page.locator("#appearance-panel").evaluate("(el) => getComputedStyle(el).animationName") == "none"
+        page.get_by_role("button", name="☀ Light").click()
+        expect(page.locator("html")).to_have_attribute("data-theme", "light")
+        page.keyboard.press("Escape")
         # The mobile layout must not overflow horizontally.
+        assert not page_errors, "Unexpected browser runtime error"
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
-        print(f"{name}: feed, real search, preview, reader, bookmark, mocked chat/citation, theme, transient privacy passed")
+        print(f"{name}: feed, real search, preview, reader, bookmark, mocked chat/citation, theme/system/reload, ten motion interactions, reduced motion and transient privacy passed")
     finally:
         context.close()
 

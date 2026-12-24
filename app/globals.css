@@ -1287,3 +1287,228 @@ p {
   padding: 10px 12px;
 }
 .beta-access small { font-size: 12px; opacity: .8; }
+
+/* ── Motion system: no remote assets or animation framework ── */
+:root {
+  --motion-ease: cubic-bezier(.22, .85, .3, 1);
+  --motion-spring: cubic-bezier(.22, 1.24, .38, 1);
+  --motion-fast: 180ms;
+  --motion-medium: 320ms;
+  --muted: #657181;
+  --shadow: 0 10px 32px rgb(26 37 53 / 10%);
+  --hover-border: #b6c3d5;
+  --error-color: #b42318;
+  --heart-color: #c1345c;
+  --skeleton: #e6ebf1;
+  --shimmer: rgb(255 255 255 / 75%);
+  --promo: #202b3d;
+  --promo-text: #f5f7fb;
+  --promo-muted: #c3d0e3;
+}
+:root[data-theme="dark"] {
+  --muted: #a0adbf;
+  --shadow: 0 12px 36px rgb(0 0 0 / 36%);
+  --hover-border: #7084a2;
+  --error-color: #ff9a94;
+  --heart-color: #ff87a6;
+  --skeleton: #293545;
+  --shimmer: rgb(180 204 237 / 11%);
+  --promo: #25364e;
+  --promo-text: #eef4ff;
+  --promo-muted: #c5d6ef;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --muted: #a0adbf;
+    --shadow: 0 12px 36px rgb(0 0 0 / 36%);
+    --hover-border: #7084a2;
+    --error-color: #ff9a94;
+    --heart-color: #ff87a6;
+    --skeleton: #293545;
+    --shimmer: rgb(180 204 237 / 11%);
+    --promo: #25364e;
+    --promo-text: #eef4ff;
+    --promo-muted: #c5d6ef;
+  }
+}
+html, body { min-height: 100%; background: var(--bg); }
+input::placeholder { color: var(--muted); opacity: 1; }
+input, select, button { accent-color: var(--accent); }
+.error { color: var(--error-color); }
+.news-card:hover { border-color: var(--hover-border); box-shadow: var(--shadow); }
+.ai-promo { background: var(--promo); color: var(--promo-text); }
+.ai-promo .eyebrow, .ai-promo p { color: var(--promo-muted); }
+.ai-promo button { color: var(--promo-text); }
+.chat-composer, .selection-ask { box-shadow: var(--shadow); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+
+/* 1 + 7. A real, persistent theme switch inside a trigger-origin menu. */
+.theme-control { position: relative; flex: 0 0 auto; z-index: 31; }
+.theme-button {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 12px; color: var(--text); background: var(--surface);
+  transition: background var(--motion-fast), border-color var(--motion-fast), scale var(--motion-fast);
+}
+.theme-button:hover, .theme-button[aria-expanded="true"] { background: var(--soft); border-color: var(--hover-border); }
+.theme-button:active { scale: .94; }
+.origin-menu {
+  position: absolute; z-index: 35; right: 0; top: calc(100% + 9px);
+  width: min(226px, calc(100vw - 28px)); padding: 13px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+  transform-origin: calc(100% - 20px) -6px;
+  animation: origin-menu-open 230ms var(--motion-spring) both;
+}
+@keyframes origin-menu-open {
+  from { opacity: 0; transform: scale(.82) translateY(-7px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.origin-menu h3 { font-size: 13px; font-weight: 650; margin: 0 0 9px; }
+.squash-switch { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); position: relative; isolation: isolate;
+  padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.squash-switch button { position: relative; z-index: 1; border: 0; border-radius: 8px; background: transparent;
+  min-height: 34px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.squash-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px);
+  background: var(--surface); border-radius: 8px; box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
+  border: 1px solid var(--border); transition: left 290ms var(--motion-ease); pointer-events: none; }
+.squash-switch[data-resolved="dark"] .squash-thumb { left: 50%; animation: squash-right 310ms var(--motion-spring); }
+.squash-switch[data-resolved="light"] .squash-thumb { animation: squash-left 310ms var(--motion-spring); }
+@keyframes squash-right { 0%,100% { transform: scaleX(1) scaleY(1); } 43% { transform: scaleX(1.13) scaleY(.88); } 76% { transform: scaleX(.97) scaleY(1.04); } }
+@keyframes squash-left { 0%,100% { transform: scaleX(1) scaleY(1); } 43% { transform: scaleX(1.13) scaleY(.88); } 76% { transform: scaleX(.97) scaleY(1.04); } }
+.squash-switch button[aria-pressed="true"] { color: var(--accent); }
+.system-choice { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  width: 100%; background: transparent; padding: 9px 5px 2px; border: 0; color: var(--secondary); font-size: 12px; }
+.system-choice[aria-pressed="true"] { color: var(--accent); font-weight: 650; }
+
+/* 2. Hold, fill, confirm; releasing or leaving drains the fill. */
+.hold-confirm { position: relative; isolation: isolate; overflow: hidden; white-space: nowrap; min-width: 116px; }
+.hold-fill { position: absolute; z-index: -1; inset: 0; transform: scaleX(0); transform-origin: left center;
+  background: var(--soft); transition: transform 200ms var(--motion-ease); pointer-events: none; }
+.hold-confirm[data-holding="true"] .hold-fill { transform: scaleX(1); transition: transform 800ms linear; }
+.hold-confirm[data-holding="true"] { user-select: none; touch-action: manipulation; }
+.hold-label { position: relative; }
+
+/* 3. Magnetic attraction limited to a few pixels. */
+.magnetic-target { display: inline-flex; flex: 0 0 auto; max-width: 100%; }
+.magnetic-button { translate: var(--mag-x, 0px) var(--mag-y, 0px);
+  transition: translate 220ms var(--motion-spring), box-shadow var(--motion-fast), filter var(--motion-fast); }
+.magnetic-target:hover .magnetic-button:not(:disabled) { box-shadow: 0 4px 12px rgb(30 45 70 / 17%); }
+.magnetic-button:active { scale: .98; }
+
+/* 4. Category pill with independent leading/trailing edge transitions. */
+.category-tabs { min-width: 0; padding: 2px 0 5px; }
+.tab-track { display: flex; position: relative; isolation: isolate; min-width: max-content;
+  align-items: center; gap: 3px; padding: 3px; background: var(--soft);
+  border: 1px solid var(--border); border-radius: 12px; }
+.category-tabs .tab-track button { position: relative; z-index: 1; min-height: 35px; border: 0; border-radius: 9px;
+  background: transparent; padding: 7px 13px; color: var(--secondary); font-weight: 550; }
+.category-tabs .tab-track button:hover { color: var(--text); }
+.category-tabs .tab-track button.active { color: var(--action-text); background: transparent; font-weight: 650; }
+.tab-pill { position: absolute; top: 3px; bottom: 3px; left: 3px; right: calc(100% - 42px);
+  opacity: 0; border-radius: 9px; background: var(--action); pointer-events: none; }
+.tab-pill[data-direction="right"] { transition: right 245ms var(--motion-ease), left 315ms var(--motion-ease) 55ms; }
+.tab-pill[data-direction="left"] { transition: left 245ms var(--motion-ease), right 315ms var(--motion-ease) 55ms; }
+.tab-pill[data-direction="initial"] { transition: none; }
+.tab-track:not(:has(.tab-pill[data-direction])) button.active { background: var(--action); }
+
+/* 5. Real loading placeholders followed by the actual content, never a fake delay. */
+.skeleton-handoff { width: 100%; }
+.skeleton-card { min-height: 198px; gap: 13px; padding: 21px; }
+.skeleton-featured { margin-bottom: 20px; min-height: 231px; }
+.skeleton-featured .headline { height: 30px; }
+.skeleton-card:hover { transform: none; box-shadow: none; border-color: var(--border); }
+.skeleton-line { height: 10px; border-radius: 5px; background: var(--skeleton); position: relative; overflow: hidden; }
+.skeleton-line::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 10%, var(--shimmer) 48%, transparent 85%);
+  transform: translateX(-100%); animation: skeleton-shimmer 1.5s ease-in-out infinite; }
+.skeleton-line.short { width: 29%; }
+.skeleton-line.medium { width: 66%; }
+.skeleton-line.wide { width: 93%; }
+.skeleton-line.headline { width: 87%; height: 23px; margin: 3px 0 7px; }
+@keyframes skeleton-shimmer { to { transform: translateX(100%); } }
+.news-card:not(.skeleton-card), .reader, .article-preview { animation: content-handoff 260ms var(--motion-ease); }
+@keyframes content-handoff { from { opacity: .35; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+/* 6. Only a genuine in-flight request displays progress. No invented percentages. */
+.progress-track { position: relative; display: block; min-width: 0; flex: 1; height: 5px;
+  border-radius: 99px; overflow: hidden; background: var(--soft); border: 0; }
+.progress-track i { position: absolute; top: 0; bottom: 0; left: 0; width: 38%; border-radius: inherit;
+  background: var(--accent); animation: indeterminate-progress 1.15s var(--motion-ease) infinite; }
+@keyframes indeterminate-progress { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
+.motion-refresh { min-width: 85px; min-height: 39px; display: flex; align-items: center; justify-content: center;
+  gap: 5px; padding: 0 8px; border-radius: 9px; transition: background var(--motion-fast); }
+.motion-refresh:hover { background: var(--soft); }
+.motion-refresh[data-busy="true"] { opacity: 1; background: var(--surface); border: 1px solid var(--border); }
+.motion-refresh[data-busy="true"] .progress-track { display: block; }
+.composer-action { display: flex; align-items: center; justify-content: end; gap: 9px; width: 44px;
+  flex: 0 0 auto; transition: width 290ms var(--motion-ease); }
+.composer-action[data-busy="true"] { width: 114px; }
+.chat-composer .composer-action button { height: 44px; }
+.chat-composer .composer-action .stop-response { width: 35px; flex-basis: 35px; height: 35px; font-size: 14px; }
+.composer-action .progress-track { height: 7px; }
+
+/* 8. Search unrolls from its left edge on focus / an active query. */
+.global-search { width: min(100%, 308px); min-width: 0; flex-shrink: 1; border-radius: 11px;
+  transition: width 330ms var(--motion-ease), border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast); }
+.global-search:focus-within, .global-search[data-filled="true"] { width: min(100%, 505px); }
+.global-search:focus-within { border-color: var(--accent); background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+.global-search input:focus-visible { outline: none; }
+
+/* 9. Native range control drives local speech speed; bubble tilt follows velocity. */
+.reading-speed { width: min(100%, 178px); color: var(--secondary); font-size: 11px; }
+.reading-speed summary { cursor: pointer; font-size: 11px; font-weight: 550; }
+.velocity-slider { display: block; padding: 5px 0 3px; width: 100%; }
+.velocity-slider > span { display: block; font-size: 10px; color: var(--muted); }
+.velocity-track { position: relative; padding-top: 30px; }
+.velocity-bubble { position: absolute; top: 1px; left: clamp(17px, var(--range-percent), calc(100% - 17px));
+  padding: 3px 7px; border-radius: 7px; background: var(--action); color: var(--action-text);
+  font-weight: 650; line-height: 1.25; white-space: nowrap;
+  transform: translateX(-50%) rotate(var(--bubble-angle)); transform-origin: 50% 120%;
+  transition: transform 250ms var(--motion-spring); pointer-events: none; }
+.velocity-slider input { display: block; width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; height: 19px; }
+
+/* 10. Filled heart travels upward with a small liquid ripple. */
+.heart-button { width: 38px; height: 38px; border-radius: 10px; }
+.heart-button:hover, .reader-save:hover { border-color: var(--hover-border); background: var(--soft); }
+.liquid-heart { position: relative; display: inline-grid; place-items: center; flex: 0 0 auto;
+  width: 23px; height: 23px; vertical-align: middle; font-size: 22px; line-height: 1; color: var(--secondary); }
+.heart-outline, .heart-fluid { grid-row: 1; grid-column: 1; pointer-events: none; }
+.heart-fluid { color: var(--heart-color); clip-path: inset(100% 0 0 0); transition: clip-path 190ms var(--motion-ease); }
+.liquid-heart[data-active="true"] .heart-fluid { clip-path: inset(0); animation: liquid-fill 410ms var(--motion-spring); }
+.liquid-heart[data-active="true"] .heart-outline { color: var(--heart-color); }
+.heart-wave { position: absolute; inset: 2px; border: 1px solid var(--heart-color); border-radius: 50%; opacity: 0; pointer-events: none; }
+.liquid-heart[data-active="true"] .heart-wave { animation: heart-ripple 460ms ease-out; }
+@keyframes liquid-fill {
+  0% { clip-path: polygon(0 100%, 30% 100%, 65% 100%, 100% 100%, 100% 100%, 0 100%); transform: scale(.9); }
+  48% { clip-path: polygon(0 46%, 30% 36%, 65% 52%, 100% 35%, 100% 100%, 0 100%); transform: scale(1.15,.94); }
+  100% { clip-path: polygon(0 0, 30% 0, 65% 0, 100% 0, 100% 100%, 0 100%); transform: scale(1); }
+}
+@keyframes heart-ripple { 0% { opacity: .45; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.55); } }
+.reader-save { display: inline-flex; align-items: center; gap: 5px; }
+
+@media (max-width: 760px) {
+  .theme-button { min-width: 40px; min-height: 40px; }
+  .origin-menu { width: min(226px, calc(100vw - 28px)); }
+  .motion-refresh { min-width: 36px; width: 38px; padding: 0 6px; }
+  .motion-refresh > span:not(.progress-track) { display: none; }
+  .motion-refresh[data-busy="true"] .progress-track { display: block; }
+  .global-search { width: min(82%, 280px); }
+  .global-search:focus-within, .global-search[data-filled="true"] { width: 100%; }
+  .global-search input { font-size: 16px; }
+  .heart-button { width: 44px; height: 44px; }
+  .composer-action[data-busy="true"] { width: 91px; }
+  .read-aloud { max-width: 100%; }
+  .magnetic-target { max-width: 100%; }
+}
+@media (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .magnetic-button { translate: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .velocity-bubble { transform: translateX(-50%); }
+  .progress-track i { transform: translateX(40%); }
+}

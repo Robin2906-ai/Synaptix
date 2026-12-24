@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { VelocitySlider } from "./MotionControls";
 
 /** Device-native read-aloud, never sends article text to a speech API. */
 export default function ReadAloud({ text }: { text: string }) {
@@ -8,6 +9,8 @@ export default function ReadAloud({ text }: { text: string }) {
   const running = useRef(false);
   const [active, setActive] = useState(false);
   const [note, setNote] = useState("");
+  const [rate, setRate] = useState(1);
+  const rateRef = useRef(1);
 
   useEffect(() => () => {
     running.current = false;
@@ -64,7 +67,7 @@ export default function ReadAloud({ text }: { text: string }) {
       speech.current = utterance;
       utterance.voice = voice;
       utterance.lang = voice.lang;
-      utterance.rate = 1;
+      utterance.rate = rateRef.current;
       utterance.onend = next;
       utterance.onerror = () => {
         if (!running.current) return;
@@ -84,6 +87,11 @@ export default function ReadAloud({ text }: { text: string }) {
       <button type="button" className="secondary-button" onClick={toggle} disabled={!text.trim()}>
         {active ? "■ Stop listening" : "▷ Listen to briefing"}
       </button>
+      <details className="reading-speed">
+        <summary>Speed {Number(rate.toFixed(2))}×</summary>
+        <VelocitySlider value={rate} onChange={next => { rateRef.current = next; setRate(next); }} />
+        {active && <small>Speed applies from the next phrase.</small>}
+      </details>
       {note && <small role="status">{note}</small>}
     </div>
   );

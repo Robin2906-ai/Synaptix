@@ -216,3 +216,36 @@ a separate HTTPS Compose overlay and [public operator runbook](PUBLIC_FREE_LAUNC
 The previous private invitation setup remains available. No server, personal
 database, paid provider request, merge to main, or public deployment has been
 performed for this work. Both founders must review the release checklist.
+
+
+## GUI polish — motion and appearance
+
+All ten requested effects use CSS and React without adding an animation library,
+paid provider calls, remote animation assets, or new server-side user data.
+
+| Effect | Functional placement |
+|---|---|
+| Squash toggle | Light/Dark appearance selector; the thumb stretches and settles |
+| Hold to confirm | New chat clears a conversation after an 800 ms hold; early release drains, and click/keyboard offers explicit confirmation |
+| Magnetic button | Ask Synaptix and article Ask AI CTAs, pointer-only bounded translation |
+| Tab pill glide | Category filter, leading and trailing edges have staggered motion |
+| Skeleton handoff | First feed load and database search, actual content appears as soon as received |
+| Button to progress | Real news refresh and chat request; indeterminate until actual completion, stop remains accessible |
+| Origin-aware menu | Appearance popover grows from its trigger, closes on Escape or outside pointer |
+| Search expand | Compact field unrolls on focus and remains open for queries |
+| Velocity value bubble | Local read-aloud speed (0.75–1.5×), next speech phrase uses chosen rate |
+| Liquid heart | Saved story controls; fill and ripple reflect real bookmark state |
+
+Theme preference is independent of malformed bookmarks, applied from the initial
+document head, and reacts to system changes and cross-tab preference updates.
+Explicit light/dark choices override the OS; the existing local storage key is
+preserved. If storage is unavailable, the current page can still change its
+appearance. Reduced-motion mode disables motion but retains functional controls.
+The actual iPhone Safari/device read-aloud behavior remains a separate QA task.
+CI uses synthetic news and mocked chatbot replies; no real user content or paid
+AI calls are needed for these GUI tests.
+
+For the next joint review, Robin and Saumya should test all ten interactions
+in system, light and dark modes on both Mac and iPhone, including keyboard
+navigation, long press, and reading speed. Confirm that animations enhance
+clarity rather than slowing the workflow.
