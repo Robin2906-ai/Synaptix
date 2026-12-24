@@ -1725,3 +1725,53 @@ input, select, button { accent-color: var(--accent); }
   .signal-node:hover, .spotlight-card:hover, .featured-controls button:hover, .featured-controls button:active, .spotlight-card:hover .card-footer button { transform: none !important; }
   .spotlight-card::before { display: none; }
 }
+
+/* Original motion artwork, designed as a quiet editorial visual signature.
+   No stock photos, remote animation, or misleading chart values. */
+.home-hero .hero-motion-art {
+  position: absolute; z-index: -1; pointer-events: none;
+  width: 76%; height: 100%; inset: 0 0 0 auto; opacity: .46;
+  mask-image: linear-gradient(90deg, transparent, #000 40%, #000 88%, transparent);
+}
+.story-art-panel {
+  min-width: 0; height: 114px; position: relative; overflow: hidden;
+  border-radius: 9px; border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  background: linear-gradient(125deg, var(--soft), color-mix(in srgb, var(--accent) 8%, var(--surface)));
+  margin-bottom: 15px;
+}
+.story-art-panel::after {
+  content: ""; pointer-events: none; position: absolute; inset: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--surface) 30%, transparent), transparent 35%, transparent 85%, color-mix(in srgb, var(--surface) 24%, transparent));
+}
+.story-motion-art { display: block; width: 100%; height: 100%; }
+.editorial-feed { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.editorial-feed .spotlight-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(116px, 26%, 205px);
+  grid-template-areas: "meta art" "title art" "summary art" "tags art" "footer footer";
+  gap: 0 18px; border-radius: 0; border: 0; border-bottom: 1px solid var(--border);
+  padding: 21px 14px; background: transparent; align-items: start;
+}
+.editorial-feed .spotlight-card:first-child { border-top: 1px solid var(--border); }
+.editorial-feed .spotlight-card .card-meta { grid-area: meta; margin-bottom: 8px; }
+.editorial-feed .spotlight-card .card-headline { grid-area: title; font-size: clamp(17px, 1.55vw, 21px); }
+.editorial-feed .spotlight-card .card-summary { grid-area: summary; margin: 8px 0 11px; }
+.editorial-feed .spotlight-card .card-tags { grid-area: tags; margin-bottom: 10px; }
+.editorial-feed .spotlight-card .story-art-panel { grid-area: art; height: 132px; align-self: center; margin: 0; }
+.editorial-feed .spotlight-card .card-footer { grid-area: footer; padding-top: 9px; }
+.featured-card .story-art-panel { height: 96px; }
+@media (hover: hover) and (pointer: fine) {
+  .editorial-feed .spotlight-card:hover { transform: none; box-shadow: none; }
+  .editorial-feed .spotlight-card:hover::before { opacity: .75; }
+}
+@media (max-width: 760px) {
+  .home-hero .hero-motion-art { width: 100%; opacity: .35; }
+  .editorial-feed .spotlight-card {
+    grid-template-columns: minmax(0,1fr) 92px;
+    grid-template-areas: "meta meta" "title art" "summary art" "tags tags" "footer footer";
+    gap: 0 11px; padding: 15px 3px;
+  }
+  .editorial-feed .spotlight-card .story-art-panel { height: 98px; }
+  .editorial-feed .spotlight-card .card-headline { font-size: 17px; }
+  .editorial-feed .spotlight-card .card-summary { font-size: 12px; }
+  .featured-card .story-art-panel { height: 78px; }
+}

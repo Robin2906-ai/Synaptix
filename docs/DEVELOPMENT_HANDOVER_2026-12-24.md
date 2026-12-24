@@ -293,3 +293,25 @@ dependencies, provider calls, telemetry, database writes or extra feed requests
 were added. Browser tests cover the map's real navigation, featured cycling,
 pointer highlight and coverage bars, as well as previous accessibility and theme
 checks. Physical device review remains pending.
+
+### Motion artwork and editorial feed
+
+After viewing Robin's screen recording, added original generative visual
+artwork for the headline previews and a drifting particle field behind the
+hero. The artwork is a decorative canvas pattern, not a photograph, chart,
+or factual depiction of the story. It varies by article ID and topic
+(circuit paths, wave streams, orbits, or particle fields). Home now uses a
+single-column editorial list with small motion previews and retains the
+featured carousel, signal atlas and right-hand coverage rail. Other views
+keep their existing card layout with still artwork. The shared ticker
+pause/play control also stops or resumes the canvas animations. Only
+visible canvases redraw, at 20fps, with limited rendering resolution.
+Hidden tabs and OS reduced-motion preferences stop redraws; all graphics
+stay usable as stills. No browser tracking, external assets, additional
+feed requests, paid AI calls or dependencies are introduced.
+
+The previous verification caught a test attempting to see the desktop-only
+coverage bar on mobile; corrected that assertion while retaining the
+phone's real topic-map checks. Added fixture tests for changing canvas
+frames, shared pause, off-screen idling and reduced motion. Build/browser
+verification of this new design and physical iPhone testing remain pending.

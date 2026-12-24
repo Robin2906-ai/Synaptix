@@ -8,6 +8,7 @@ import ReadAloud from "../components/ReadAloud";
 import ThemeControl from "../components/ThemeControl";
 import NewsReel from "../components/NewsReel";
 import SignalAtlas, { CoverageRow } from "../components/SignalAtlas";
+import SignalArtwork from "../components/SignalArtwork";
 import { FeedSkeleton, GlideTabs, HoldConfirmButton, LiquidHeart, MagneticButton } from "../components/MotionControls";
 import {
   getArticles,
@@ -55,10 +56,12 @@ function timestamp(value: string | null) {
 function NewsCard({
     article,
     featuredCard = false,
+    animateArt = false,
     bookmarked, onBookmark, onHeadline, onOpen, onCompany,
   }: {
     article: Article;
     featuredCard?: boolean;
+    animateArt?: boolean;
     bookmarked: boolean;
     onBookmark: () => void;
     onHeadline: () => void;
@@ -118,6 +121,8 @@ function NewsCard({
           ))}
         </div>
 
+        <div className="story-art-panel"><SignalArtwork seed={article.id} category={article.category} animate={animateArt} /></div>
+
         <div className="card-footer">
           <span>
             {article.source} · {formatDate(article.published_at)}
@@ -138,6 +143,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"latest" | "impact">("latest");
   const [featuredId, setFeaturedId] = useState<number | null>(null);
+  const [motionPlaying, setMotionPlaying] = useState(true);
   const [selected, setSelected] = useState<Article | null>(null);
   const [saved, setSaved] = useState<number[]>([]);
   const [company, setCompany] = useState("");
@@ -843,6 +849,7 @@ export default function Home() {
           ) : (
             <>
               <div className={`page-heading ${activeNav === "Home" ? "home-hero" : ""} ${activeNav === "Home" && articles.length > 0 ? "with-signal-atlas" : ""}`}>
+                {activeNav === "Home" && <SignalArtwork seed={17} category={null} animate={showTicker && motionPlaying} hero />}
                 <div className="heading-copy">
                   <span className="eyebrow">
                     TECHNOLOGY INTELLIGENCE
@@ -967,7 +974,7 @@ export default function Home() {
                               <button type="button" aria-label="Next featured story" onClick={() => stepFeatured(1)}>›</button>
                             </div>}
                           </div>
-                          <NewsCard key={featured.id} article={featured} featuredCard bookmarked={saved.includes(featured.id)}
+                          <NewsCard key={featured.id} article={featured} featuredCard animateArt={showTicker && motionPlaying} bookmarked={saved.includes(featured.id)}
                             onBookmark={() => toggleSaved(featured.id)}
                             onHeadline={() => openArticle(featured)}
                             onOpen={() => openArticle(featured)}
@@ -984,9 +991,9 @@ export default function Home() {
                         <span>{filtered.length}{currentRemote?.hasMore ? "+" : ""} STORIES</span>
                       </div>
 
-                      <div className="news-grid" aria-busy={remotePending}>
+                      <div className={`news-grid ${activeNav === "Home" ? "editorial-feed" : ""}`} aria-busy={remotePending}>
                         {feed.slice(0, visibleCount).map((article) => (
-                          <NewsCard key={article.id} article={article} bookmarked={saved.includes(article.id)}
+                          <NewsCard key={article.id} article={article} animateArt={showTicker && motionPlaying} bookmarked={saved.includes(article.id)}
                             onBookmark={() => toggleSaved(article.id)}
                             onHeadline={() => {
                               if (search.trim() && activeNav === "Explore") setSearchPreview(article);
@@ -1094,7 +1101,8 @@ export default function Home() {
       </section>
 
       {showTicker && (
-        <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle} />
+        <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
+          playing={motionPlaying} onPlayingChange={setMotionPlaying} />
       )}
 
       <nav className="mobile-nav">

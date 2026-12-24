@@ -29,15 +29,16 @@ function newestStories(articles: Article[]) {
 /** Quiet, fixed news wire. Real indexed articles only, no extra requests.
  * The duplicate is visual-only to make the scroll seamless; only the primary
  * group is keyboard/screen-reader accessible. */
-export default function NewsReel({ articles, sourceActive, onOpen }: {
+export default function NewsReel({ articles, sourceActive, onOpen, playing, onPlayingChange }: {
   articles: Article[];
   sourceActive: boolean;
   onOpen: (article: Article) => void;
+  playing: boolean;
+  onPlayingChange: (value: boolean) => void;
 }) {
   const stories = useMemo(() => newestStories(articles), [articles]);
   const rail = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLDivElement>(null);
-  const [playing, setPlaying] = useState(true);
   const [overflow, setOverflow] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -100,8 +101,8 @@ export default function NewsReel({ articles, sourceActive, onOpen }: {
         tabIndex={0} role="group" aria-label="Newest indexed headlines; scroll to browse"
         onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }}
         onPointerLeave={() => setHovered(false)}
-        onPointerDown={event => { if (event.pointerType === "touch") setPlaying(false); }}
-        onWheel={() => setPlaying(false)}
+        onPointerDown={event => { if (event.pointerType === "touch") onPlayingChange(false); }}
+        onWheel={() => onPlayingChange(false)}
         onFocusCapture={() => setFocused(true)}
         onBlurCapture={event => {
           if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
@@ -126,10 +127,10 @@ export default function NewsReel({ articles, sourceActive, onOpen }: {
           </div>}
         </div>
       </div>
-      {overflow && !reduce && <button className="reel-toggle" type="button"
+      {!reduce && <button className="reel-toggle" type="button"
         aria-label={playing ? "Pause news reel" : "Play news reel"}
-        title={playing ? "Pause headlines" : "Play headlines"}
-        onClick={() => setPlaying(value => !value)}>
+        title={playing ? "Pause headlines and artwork" : "Play headlines and artwork"}
+        onClick={() => onPlayingChange(!playing)}>
         <span aria-hidden="true">{playing ? "Ⅱ" : "▷"}</span>
       </button>}
     </section>

@@ -101,8 +101,11 @@ def exercise(browser, options, name):
         atlas = page.get_by_role("region", name="Technology signal map")
         expect(atlas).to_be_visible()
         expect(atlas.locator(".signal-core strong")).to_have_text("2")
-        expect(page.locator(".coverage-meter i").first).to_be_visible()
-        expect(page.locator(".coverage-meter i").first).to_have_attribute("style", "width: 100%;")
+        # Coverage panels are intentionally hidden on small phones; the signal
+        # atlas covers the same topic navigation there.
+        if name == "desktop":
+            expect(page.locator(".coverage-meter i").first).to_be_visible()
+            assert page.locator(".coverage-meter i").first.evaluate("(el) => el.style.width") == "100%"
         # Featured carousel selects actual stories and restores the original,
         # without auto-changing the article under the reader.
         featured = page.locator(".featured-card .card-headline")
@@ -263,12 +266,23 @@ def exercise_reel(browser, options, name):
         expect(reel.get_by_role("button", name="Open news reel story:", exact=False)).to_have_count(8)
         expect(reel.locator(".reel-story").first).to_contain_text("Reel fixture 7")
         expect(reel).to_have_attribute("data-moving", "true")
+        hero_art = page.locator(".hero-motion-art")
+        expect(hero_art).to_have_attribute("data-animating", "true")
+        first_frame = hero_art.evaluate("(el) => el.toDataURL()")
+        page.wait_for_timeout(300)
+        assert hero_art.evaluate("(el) => el.toDataURL()") != first_frame
+        # Feed visuals are actually present, with offscreen cards idle.
+        expect(page.locator(".story-motion-art")).to_have_count(len(fixture))
+        expect(page.locator(".story-motion-art").last).to_have_attribute("data-animating", "false")
         page.wait_for_function("(el) => el.scrollLeft > 7", arg=rail.element_handle())
         reel.get_by_role("button", name="Pause news reel").click()
         expect(reel).to_have_attribute("data-moving", "false")
+        expect(hero_art).to_have_attribute("data-animating", "false")
+        still_frame = hero_art.evaluate("(el) => el.toDataURL()")
         initial = rail.evaluate("(el) => el.scrollLeft")
         page.wait_for_timeout(350)
         assert abs(rail.evaluate("(el) => el.scrollLeft") - initial) <= 1
+        assert hero_art.evaluate("(el) => el.toDataURL()") == still_frame
         reel.get_by_role("button", name="Play news reel").click()
         expect(reel).to_have_attribute("data-moving", "true")
         page.wait_for_function("([el, initial]) => el.scrollLeft > initial + 5",
@@ -294,6 +308,7 @@ def exercise_reel(browser, options, name):
         assert page.locator(".home-hero").evaluate("(el) => getComputedStyle(el, '::before').animationName") == "none"
         expect(reel.locator(".reel-repeat")).to_have_count(0)
         expect(reel.get_by_role("button", name="Pause news reel")).to_have_count(0)
+        expect(hero_art).to_have_attribute("data-animating", "false")
         initial = rail.evaluate("(el) => el.scrollLeft")
         page.wait_for_timeout(350)
         assert abs(rail.evaluate("(el) => el.scrollLeft") - initial) <= 1
@@ -303,7 +318,7 @@ def exercise_reel(browser, options, name):
         expect(page.locator(".reader").get_by_role("heading", name="Reel fixture 7")).to_be_visible()
         expect(reel).to_have_count(0)
         assert not errors, "Unexpected news reel browser error"
-        print(f"{name}: fixed news wire, seamless loop, pause/resume, ambient background, reduced motion and reader navigation passed")
+        print(f"{name}: fixed news wire, seamless loop, pause/resume, animated artwork, shared pause, reduced motion and reader navigation passed")
     finally:
         context.close()
 
