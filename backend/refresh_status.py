@@ -52,8 +52,18 @@ def read_status(connection):
         if exists:
             cur.execute("SELECT status, started_at, finished_at, last_success_at FROM synaptix_refresh_state WHERE singleton = TRUE")
             row = cur.fetchone()
+        from refresh_news import LOCK_ID
+        # Observe the actual session lock rather than trusting a stale row after
+        # a crash or graceful stop. A single bigint advisory lock uses objsubid=1.
+        cur.execute("""
+            SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory'
+                AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                AND classid = 0 AND objid = %s AND objsubid = 1 AND granted)
+        """, (LOCK_ID,))
+        active = bool(cur.fetchone()[0])
+    status = row[0] if active and row else "running" if active else "not_started" if exists else "not_configured"
     return {"latest_published_at": latest, "indexed_last_24h": recent,
-            "worker_status": row[0] if row else "not_started" if exists else "not_configured",
+            "worker_status": status, "last_cycle_status": row[0] if row else None,
             "last_cycle_started_at": row[1] if row else None,
             "last_cycle_finished_at": row[2] if row else None,
             "last_successful_cycle_at": row[3] if row else None}

@@ -185,3 +185,7 @@ A worker session acquires a PostgreSQL advisory lock; it will not run if another
 - [OpenAI streaming responses](https://developers.openai.com/api/docs/guides/streaming-responses)
 - [Next.js Client Components](https://nextjs.org/docs/app/getting-started/server-and-client-components)
 - [MDN localService voice property](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)
+
+## Follow-up session — reliable automatic news refresh
+
+Robin reported that automatic collection was not working. Identified separation between browser polling and explicit worker enablement, missing operational-schema checks, and stale stored worker status. Added read-only `refresh_news.py --check`, optional RSS-only `--probe-feeds`, operational migration checks, real advisory-lock status, lock connection checks before subsequent cycles, one-shot status recording after schema bootstrap, individual commits for valid news stories, bounded/validated RSS input and strict classifier output validation. Existing stored article/vector data is not rewritten. User Mac/real RSS and GPT-6 Luna ingestion require local verification; automatic collection is still off until deliberately enabled. See [release operations](RELEASE_OPERATIONS.md#troubleshoot-the-existing-mac-installation).

@@ -88,12 +88,18 @@ def main():
     assert reserve_calls(3, 5, connect=connect) == 0
     print("Disposable database: cross-instance invitation quotas and restart-safe refresh reservation verified.")
     from refresh_status import mark_started, mark_finished
-    mark_started(factory=connect)
-    mark_finished("ok", factory=connect)
+    from refresh_news import worker_lock
+    with worker_lock():
+        mark_started(factory=connect)
+        mark_finished("ok", factory=connect)
+        with TestClient(app) as client:
+            response = client.get("/health/news")
+            assert response.status_code == 200 and response.json()["worker_status"] == "ok"
+            assert response.json()["last_successful_cycle_at"] is not None
     with TestClient(app) as client:
         response = client.get("/health/news")
-        assert response.status_code == 200 and response.json()["worker_status"] == "ok"
-        assert response.json()["last_successful_cycle_at"] is not None
+        assert response.status_code == 200 and response.json()["worker_status"] == "not_started"
+        assert response.json()["last_cycle_status"] == "ok"
     print("Disposable database: aggregate news-worker status verified.")
 
 

@@ -9,7 +9,7 @@ import psycopg
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from ai_analyzer import analyze_article
+from ai_analyzer import analyze_article, validate_analysis
 from openai_config import load_project_env
 
 
@@ -26,18 +26,34 @@ def published_at(entry):
     parsed = entry.get("published_parsed") or entry.get("updated_parsed")
     if not parsed:
         return None
-    return datetime(*parsed[:6])
+    try:
+        return datetime(*parsed[:6])
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def article_values(entry, source_name):
     """Normalize a feed entry dictionary or return None if missing required fields."""
-    title = (entry.get("title") or "").strip()
-    url = (entry.get("link") or "").strip()
-    if not title or urlparse(url).scheme not in {"http", "https"} or not urlparse(url).netloc:
+    title = entry.get("title") or ""
+    url = entry.get("link") or ""
+    if not isinstance(title, str) or not isinstance(url, str):
         return None
-    description = (
-        entry.get("summary") or entry.get("description") or ""
-    ).strip()
+    title, url = title.strip(), url.strip()
+    try:
+        parsed = urlparse(url)
+        valid = parsed.scheme in {"http", "https"} and bool(parsed.hostname) and not parsed.username and not parsed.password
+    except ValueError:
+        return None
+    if not title or not valid or len(url) > 4000:
+        return None
+    description = entry.get("summary") or entry.get("description") or ""
+    if not isinstance(description, str):
+        description = ""
+    # Bound untrusted publisher-provided model input and exclude database-invalid NULs.
+    title = title.replace("\x00", "")[:500].strip()
+    description = description.replace("\x00", "")[:12000].strip()
+    if not title or "\x00" in url:
+        return None
     return {
         "title": title,
         "description": description,
@@ -54,7 +70,10 @@ def fetch_feed(url):
         payload = response.read(4 * 1024 * 1024 + 1)
     if len(payload) > 4 * 1024 * 1024:
         raise ValueError("Feed exceeds size limit")
-    return feedparser.parse(payload)
+    feed = feedparser.parse(payload)
+    if not feed.entries and (getattr(feed, "bozo", False) or not getattr(feed, "version", "")):
+        raise ValueError("Invalid RSS response")
+    return feed
 
 
 def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejections=False, source_offset=0, reserve_analysis=None):
@@ -67,9 +86,11 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
         raise ValueError("Invalid age limit.")
     if type(source_offset) is not int or source_offset < 0:
         raise ValueError("Invalid source offset.")
-    cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).replace(tzinfo=None) if max_age_hours else None
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    cutoff = now - timedelta(hours=max_age_hours) if max_age_hours else None
+    future_limit = now + timedelta(hours=2)
     load_project_env()
-    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"))
+    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"), connect_timeout=5, autocommit=True)
     cursor = connection.cursor()
 
     new_articles = 0
@@ -113,6 +134,9 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
                     invalid_articles += 1
                     continue
 
+                if values["published_at"] is not None and values["published_at"] > future_limit:
+                    invalid_articles += 1
+                    continue
                 if cutoff is not None and (
                     values["published_at"] is None or values["published_at"] < cutoff
                 ):
@@ -159,6 +183,7 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
                         values["title"],
                         values["description"],
                     )
+                    analysis = validate_analysis(analysis)
                 except Exception as error:
                     print(f"❌ AI error: {type(error).__name__}")
                     ai_errors += 1
@@ -231,7 +256,7 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
                 else:
                     existing_articles += 1
 
-        connection.commit()
+        # Each successful insert is already durable in autocommit mode.
     finally:
         cursor.close()
         connection.close()

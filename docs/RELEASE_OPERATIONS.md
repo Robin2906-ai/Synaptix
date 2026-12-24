@@ -34,6 +34,59 @@ this limited operational metadata is unacceptable.
 
 ## 2. Live news ingestion, disabled by default
 
+### Troubleshoot the existing Mac installation
+
+The frontend only polls stored articles. It does not collect RSS or spend tokens.
+On the review branch, run these from `technews-frontend/backend` with the
+existing virtual environment:
+
+```bash
+../../venv/bin/python refresh_news.py --check
+# Optional RSS-only source probe: no OpenAI/Tavily, no database writes.
+../../venv/bin/python refresh_news.py --check --probe-feeds
+```
+
+The first command reports the presence (not value) of the provider key, configured
+model, and missing schema identifiers. It never prints a DSN, requests LLM
+inference, downloads models, or fetches RSS. The optional probe fetches the fixed
+publisher feeds, reporting aggregate availability and recent valid entry counts.
+A green probe is not a guarantee of later paid classification success.
+
+If operational schema is incomplete, back up the **actual configured database**
+(not an assumed database name), verify the backup and review the additive SQL.
+Then explicitly run `../../venv/bin/python db_setup.py --apply` and recheck with
+`../../venv/bin/python db_setup.py --check --operational`.
+
+Start a bounded real refresh first:
+
+```bash
+../../venv/bin/python refresh_news.py --apply --max-ai-calls 8 --max-age-hours 72
+```
+
+Inspect counts for feed errors, old/invalid stories, duplicate stories, attempted
+AI calls and newly inserted articles. Zero new stories can be normal; no repeat
+call is needed for URLs already stored. Bad classifier JSON is rejected, valid
+articles are committed individually, and later failures cannot undo earlier
+inserts. Inputs are bounded and non-HTTP, credential-bearing and substantially
+future-dated entries are rejected. Keep the existing API/frontend running.
+
+Once verified, stop that command if it is still running and start the continuous
+worker in a dedicated terminal:
+
+```bash
+SYNAPTIX_ENABLE_AUTO_REFRESH=1 ../../venv/bin/python refresh_news.py --apply --continuous --interval-minutes 15 --daily-ai-budget 48 --max-ai-calls 4
+```
+
+The schedule and cap are example operator choices, not a guaranteed number of
+articles. Explicit enablement and the operational schema are required before
+any paid work. The worker exits rather than beginning another cycle on a lost
+lock connection. `/health/news` now checks whether the database advisory lock
+is held, so a stopped worker no longer masquerades as active; it separately
+reports the last cycle status and last successful refresh time. Local terminal
+operation ends when the Mac sleeps or the process stops. The later staging
+container can provide an always-on worker; no public hosting has been activated.
+
+
 The worker supports rotating source priority, public URL-hash rejection caching
 for seven days, automatic incremental embedding updates and a UTC-day reservation
 counter that survives restarts. It reserves one slot just before each actual

@@ -29,6 +29,10 @@ npm run dev
 
 Open http://localhost:3000. The backend defaults to the existing `technews` PostgreSQL database unless `DATABASE_URL` is configured. Direct OpenAI and Tavily secrets belong in the private project-root `.env`, never the frontend.
 
+## Automatic news refresh on the existing Mac setup
+
+The indexed feed polls every 60 seconds; RSS collection is a separate, explicitly enabled worker. First run `../../venv/bin/python refresh_news.py --check` from `backend/` (read-only; no paid calls). Add `--probe-feeds` for a no-LLM RSS diagnostic. Follow the [local refresh troubleshooting and safe activation instructions](docs/RELEASE_OPERATIONS.md#troubleshoot-the-existing-mac-installation) to back up the actual target database, prepare the required tables, and enable a bounded news schedule.
+
 ## Private beta and fresh installation
 
 Read the [private-beta setup and release checklist](docs/BETA_LAUNCH.md) before starting a new database or using Docker. The beta configuration binds only to localhost; it is not a public production deployment.

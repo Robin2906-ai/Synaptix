@@ -1,12 +1,12 @@
 import unittest
 from unittest.mock import MagicMock
-from db_setup import REQUIRED_COLUMNS, VECTOR_TABLES, schema_status, setup_database
+from db_setup import REQUIRED_COLUMNS, OPERATIONAL_COLUMNS, VECTOR_TABLES, schema_status, setup_database
 
 
 class BootstrapTests(unittest.TestCase):
-    def make_conn(self, missing=None, invalid=None):
+    def make_conn(self, missing=None, invalid=None, operational=False):
         conn = MagicMock()
-        columns = [(table, col) for table, cols in REQUIRED_COLUMNS.items()
+        columns = [(table, col) for table, cols in ({**REQUIRED_COLUMNS, **OPERATIONAL_COLUMNS} if operational else REQUIRED_COLUMNS).items()
                    for col in cols if (table, col) != missing]
         vectors = [(table, "vector(128)" if table == invalid else "vector(384)")
                    for table in VECTOR_TABLES]
@@ -28,6 +28,12 @@ class BootstrapTests(unittest.TestCase):
         status = schema_status(self.make_conn(invalid="article_chunks_v2"))
         self.assertFalse(status["ready"])
         self.assertEqual(status["invalid_vectors"], ["article_chunks_v2"])
+
+    def test_operational_preflight_rejects_legacy_schema(self):
+        result = schema_status(self.make_conn(), operational=True)
+        self.assertFalse(result["ready"])
+        self.assertIn("synaptix_refresh_state.status", result["missing_columns"])
+        self.assertTrue(schema_status(self.make_conn(operational=True), operational=True)["ready"])
 
 
 if __name__ == "__main__":
