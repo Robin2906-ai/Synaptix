@@ -24,7 +24,10 @@ import {
   ChatRequestError,
   type Article,
   type SourceArticle,
-} from "../lib/api";
+  sampleMode,
+} from "../lib/edition";
+
+const bookmarkKey = sampleMode ? "synaptix-demo-bookmarks" : "synaptix-bookmarks";
 
 type Message = {
   role: "user" | "assistant";
@@ -149,9 +152,9 @@ export default function Home() {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [chatError, setChatError] = useState("");
-  const publicMode = process.env.NEXT_PUBLIC_SYNAPTIX_PUBLIC_MODE === "1";
+  const publicMode = !sampleMode && process.env.NEXT_PUBLIC_SYNAPTIX_PUBLIC_MODE === "1";
   const [betaKey, setBetaKey] = useState("");
-  const [showBetaKey, setShowBetaKey] = useState(process.env.NEXT_PUBLIC_SYNAPTIX_BETA_MODE === "1");
+  const [showBetaKey, setShowBetaKey] = useState(!sampleMode && process.env.NEXT_PUBLIC_SYNAPTIX_BETA_MODE === "1");
   const [streamedAnswer, setStreamedAnswer] = useState("");
   const [chatPhase, setChatPhase] = useState("researching");
   const chatRequest = useRef<AbortController | null>(null);
@@ -216,7 +219,7 @@ export default function Home() {
       // Preferences are read after hydration; no user chat is stored.
       try {
         setMotionPlaying(localStorage.getItem("synaptix-wire") !== "off");
-        const stored = JSON.parse(localStorage.getItem("synaptix-bookmarks") ?? "[]");
+        const stored = JSON.parse(localStorage.getItem(bookmarkKey) ?? "[]");
         if (Array.isArray(stored)) setSaved(stored.filter((id) => typeof id === "number"));
       } catch {
         // Ignore unavailable or invalid local storage.
@@ -435,7 +438,7 @@ export default function Home() {
 
     try {
       localStorage.setItem(
-        "synaptix-bookmarks",
+        bookmarkKey,
         JSON.stringify(updated)
       );
     } catch {
@@ -605,7 +608,7 @@ export default function Home() {
                 <div>
                   <span className="eyebrow">INTELLIGENCE ENGINE</span>
                   <h1>Synaptix AI</h1>
-                  <p>Research technology with grounded answers.</p>
+                  <p>{sampleMode ? "Preview mode · Search the sample edition locally. No AI service is connected." : "Research technology with grounded answers."}</p>
                 </div>
 
                 <HoldConfirmButton disabled={asking} requiresConfirmation={messages.length > 0 || !!question.trim()}
@@ -838,7 +841,7 @@ export default function Home() {
                 <div className="editorial-masthead">
                   <div className="masthead-main">
                     <div className="edition-byline">
-                      <div className="edition-date">{lastChecked ? lastChecked.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Technology news"}</div>
+                      <div className="edition-date">{sampleMode && <><b>Sample edition</b> · </>}{lastChecked ? lastChecked.toLocaleDateString("en-GB", sampleMode ? { day: "numeric", month: "short" } : { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Technology news"}</div>
                       {lastChecked && (
                         <details onBlur={event => {
                           if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;

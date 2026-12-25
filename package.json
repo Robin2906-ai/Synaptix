@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:sample": "NEXT_PUBLIC_SYNAPTIX_SAMPLE=1 next dev --hostname 127.0.0.1",
+    "test": "node scripts/test_sample.mjs && node scripts/test_chat_client.mjs && node scripts/test_theme.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

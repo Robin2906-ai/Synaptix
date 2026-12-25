@@ -29,6 +29,12 @@ npm run dev
 
 Open http://localhost:3000. The backend defaults to the existing `technews` PostgreSQL database unless `DATABASE_URL` is configured. Direct OpenAI and Tavily secrets belong in the private project-root `.env`, never the frontend.
 
+## Try the standalone sample edition
+
+After installing dependencies, run `npm run dev:sample` on macOS or Linux and open [the local briefing](http://127.0.0.1:3000). This runs the same GUI with 18 illustrative stories. No database or API keys are needed. Search for “passkeys”, open the story and try **Ask AI**. The sample matches text locally and cites the matching story. Its saved stories are separate from live bookmarks.
+
+Stop the sample with Control+C. The regular `npm run dev` command and production builds use FastAPI. A failed live request never switches to sample content. Run `npm test` with Node.js 24 to check sample search, citations, mocked live requests and appearance settings.
+
 ## Automatic news refresh on the existing Mac setup
 
 For a single supervised terminal, run `bash scripts/run_local.sh` from the repository root. Add `--news` only after preparing the operational database tables, or `--news --plan` to preview without starting anything. The worker's daily allowance is bounded; Ctrl+C stops all launched services. The launcher binds to localhost and never migrates databases or installs dependencies.
