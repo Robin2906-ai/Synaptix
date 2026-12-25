@@ -35,6 +35,19 @@ For a single supervised terminal, run `bash scripts/run_local.sh` from the repos
 
 The indexed feed polls every 60 seconds; RSS collection is a separate, explicitly enabled worker. First run `../../venv/bin/python refresh_news.py --check` from `backend/` (read-only; no paid calls). Add `--probe-feeds` for a no-LLM RSS diagnostic. Follow the [local refresh troubleshooting and safe activation instructions](docs/RELEASE_OPERATIONS.md#troubleshoot-the-existing-mac-installation) to back up the actual target database, prepare the required tables, and enable a bounded news schedule.
 
+## Real article preview images
+
+Synaptix displays publisher-supplied image metadata from RSS or approved publisher pages. No generic stock or generated image is substituted when metadata is missing. Image requests go directly from the reader's browser to the allowlisted publisher/CDN using no-referrer, not via a server image proxy. Some publishers block hotlinking; failed images disappear gracefully. For any public launch, confirm the applicable publisher image-use permissions and privacy disclosures.
+
+To populate image metadata for existing local articles without invoking a paid AI API, from the frontend repo run:
+
+```bash
+cd backend
+../../venv/bin/python backfill_article_images.py --apply --limit 60
+```
+
+This explicit command adds a nullable `image_url` column if missing, then inspects existing stored RSS descriptions and known publisher HTML metadata. It updates only missing images, does not delete or reprocess stories, and does not download the image itself. The API also supports the previous schema and can display trusted images already present in RSS descriptions. Subsequent collection stores RSS metadata and checks at most four new approved publisher pages per collection run. Unsupported sources remain text-only.
+
 ## Private beta and fresh installation
 
 Read the [private-beta setup and release checklist](docs/BETA_LAUNCH.md) before starting a new database or using Docker. The beta configuration binds only to localhost; it is not a public production deployment.

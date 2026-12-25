@@ -60,7 +60,7 @@ def exercise(browser, options, name):
         }""")
         page.goto(BASE, wait_until="domcontentloaded")
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible(timeout=30000)
-        expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Preview " + OTHER, exact=True)).to_be_visible()
         expect(page.locator(".feed-freshness")).to_contain_text("Automatic source refresh is not running.")
 
         # Initial theme must restore despite malformed bookmark storage.
@@ -121,8 +121,14 @@ def exercise(browser, options, name):
         expect(page.locator(".featured-position")).to_have_text("2 / 2")
         page.get_by_role("button", name="Previous featured story").click()
         expect(featured).to_have_text(original_title)
-        # Briefing list opens the authentic source story in the existing reader.
-        page.locator(".briefing-item").first.click()
+        # Queue selection and story lenses use actual article fields, then open the reader.
+        page.get_by_role("button", name="Preview " + OTHER, exact=True).click()
+        expect(featured).to_have_text(OTHER)
+        page.get_by_role("button", name="Explain simply", exact=True).click()
+        expect(page.locator(".lens-copy")).to_contain_text("An example network.")
+        page.get_by_role("button", name="Why it matters", exact=True).click()
+        expect(page.locator(".lens-copy")).to_contain_text("This fixture verifies search.")
+        featured.click()
         expect(page.locator(".reader")).to_be_visible()
         page.get_by_role("button", name="Back to feed", exact=False).click()
         expect(coverage).to_be_visible()
@@ -141,7 +147,7 @@ def exercise(browser, options, name):
         page.wait_for_timeout(450)
         assert category.evaluate("(b) => Math.abs(b.getBoundingClientRect().left-b.parentElement.querySelector('.tab-pill').getBoundingClientRect().left)<2")
         page.locator(".category-tabs").get_by_role("button", name="All", exact=True).click()
-        expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Preview " + OTHER, exact=True)).to_be_visible()
         heart = page.locator(".featured-card").get_by_role("button", name="Bookmark article")
         heart.click()
         expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "true")
@@ -239,13 +245,20 @@ def exercise_reel(browser, options, name):
          "category": ("Technology", "Programming", "Artificial Intelligence", "Semiconductors", "Space Technology", "Programming", "Consumer Technology", "Technology")[i],
          "companies": [], "technologies": [], "importance": 5,
          "ai_summary": "Synthetic news summary.", "beginner_explanation": "Synthetic explanation.",
-         "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-24T{10+i:02d}:00:00Z"}
+         "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-24T{10+i:02d}:00:00Z",
+         "image_url": "https://cdn.arstechnica.net/publisher-fixture.png" if i == 7 else None}
         for i in range(8)
     ]
 
     def intercept(route):
         url = urlsplit(route.request.url)
-        if url.scheme != "http" or url.netloc != "127.0.0.1:3000" or url.path.startswith("/api/chat"):
+        if route.request.url == "https://cdn.arstechnica.net/publisher-fixture.png":
+            import struct, zlib
+            def chunk(kind, data):
+                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+            fixture_png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\x00\x22\x88\xaa")) + chunk(b"IEND", b"")
+            route.fulfill(status=200, content_type="image/png", body=fixture_png)
+        elif url.scheme != "http" or url.netloc != "127.0.0.1:3000" or url.path.startswith("/api/chat"):
             route.abort()
         elif url.path == "/api/articles":
             route.fulfill(status=200, json={"count": len(fixture), "articles": fixture})
@@ -268,13 +281,14 @@ def exercise_reel(browser, options, name):
         expect(reel.get_by_role("button", name="Open news reel story:", exact=False)).to_have_count(8)
         expect(reel.locator(".reel-story").first).to_contain_text("Reel fixture 7")
         expect(reel).to_have_attribute("data-moving", "true")
-        # Static, locally bundled illustrative images, not misattributed real news photos.
-        expect(page.locator(".editorial-art")).to_have_count(len(fixture))
-        expect(page.locator(".story-motion-art, .hero-motion-art")).to_have_count(0)
-        assert page.locator(".editorial-art").evaluate_all(
-            "(els) => els.every(el => getComputedStyle(el).backgroundImage.includes('technology-atlas.webp'))"
-        )
-        expect(page.locator(".editorial-art").first).to_have_attribute("aria-label", "AI-generated topic illustration, not a photograph of the reported event")
+        # Only publisher metadata generates previews; no generic substitute image.
+        expect(page.locator(".deck-photo img")).to_have_attribute("src", "https://cdn.arstechnica.net/publisher-fixture.png")
+        expect(page.locator(".deck-photo img")).to_have_attribute("referrerpolicy", "no-referrer")
+        expect(page.locator(".editorial-art, .story-motion-art, .hero-motion-art")).to_have_count(0)
+        page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
+        expect(page.locator(".deck-photo")).to_have_count(0)
+        page.get_by_role("button", name="Preview Reel fixture 7", exact=True).click()
+        expect(page.locator(".deck-photo img")).to_be_visible()
         page.wait_for_function("(el) => el.scrollLeft > 7", arg=rail.element_handle())
         reel.get_by_role("button", name="Pause news reel").click()
         expect(reel).to_have_attribute("data-moving", "false")
@@ -315,7 +329,7 @@ def exercise_reel(browser, options, name):
         expect(page.locator(".reader").get_by_role("heading", name="Reel fixture 7")).to_be_visible()
         expect(reel).to_have_count(0)
         assert not errors, "Unexpected news reel browser error"
-        print(f"{name}: inline news wire, seamless loop, pause/resume, labeled local artwork, reduced motion and reader navigation passed")
+        print(f"{name}: inline news wire, seamless loop, pause/resume, publisher-only image previews, reduced motion and reader navigation passed")
     finally:
         context.close()
 

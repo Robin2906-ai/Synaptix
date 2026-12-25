@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./editorial.css";
+import "./spotlight.css";
 import { THEME_BOOTSTRAP } from "../lib/theme";
 
 export const metadata: Metadata = {

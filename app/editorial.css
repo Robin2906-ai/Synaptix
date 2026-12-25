@@ -128,14 +128,6 @@
 .editorial-card .story-ask { margin-left: auto; }
 .editorial-card .story-art-panel { position: relative; min-width: 0; height: auto; border: 0; border-radius: 0; margin: 0; overflow: hidden; background: #203b42; isolation: isolate; container-type: size; }
 .editorial-card .story-art-panel::after { display: none; }
-.editorial-art { position: absolute; inset: 0; background-image: url('/editorial/technology-atlas.webp'); background-size: max(300%, 300cqh) auto; background-repeat: no-repeat; transition: transform 650ms cubic-bezier(.2,.8,.2,1); }
-.editorial-art-ai { background-position: 0 0; }
-.editorial-art-chip { background-position: 50% 0; }
-.editorial-art-space { background-position: 100% 0; }
-.editorial-art-robot { background-position: 0 100%; }
-.editorial-art-network { background-position: 50% 100%; }
-.editorial-art-desk { background-position: 100% 100%; }
-.editorial-art span { position: absolute; bottom: 8px; right: 8px; color: #fff; background: rgb(10 20 24 / 78%); padding: 3px 6px; border-radius: 4px; font-size: 9px; font-weight: 550; line-height: 1.25; }
 .featured-card.editorial-card { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); background: var(--surface); border: 1px solid var(--border); padding: 0; min-height: 310px; }
 .featured-card.editorial-card .story-content { padding: 17px 19px; }
 .featured-card.editorial-card .card-headline { font-size: clamp(23px, 2.25vw, 34px); line-height: 1.13; letter-spacing: -.75px; }

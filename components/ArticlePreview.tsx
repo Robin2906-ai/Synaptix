@@ -1,5 +1,6 @@
 import type { Article, SourceArticle } from "../lib/api";
 import ReadAloud from "./ReadAloud";
+import ArticleImage from "./ArticleImage";
 
 export function safeLink(url: string) {
   try {
@@ -35,6 +36,7 @@ export default function ArticlePreview({ article, source, onRead, onAsk, onClose
         <span className="category-label">{article?.category ?? source?.category ?? "Technology"}</span>
         {onClose && <button className="preview-close" type="button" onClick={onClose} aria-label="Close preview">×</button>}
       </div>
+      {article && <ArticleImage article={article} className="preview-photo" />}
       <h2>{title}</h2>
       <p className="muted">{article?.source ?? source?.source}
         {article?.published_at ? ` · ${new Date(article.published_at).toLocaleDateString()}` : ""}</p>

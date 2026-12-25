@@ -13,6 +13,7 @@ from openai_config import load_project_env
 from research_engine import answer_question, stream_answer_events
 from chat_guard import GuardError, get_chat_gate
 from request_limits import ChatBodyLimitMiddleware
+from article_images import image_from_html, safe_image_url
 
 load_project_env()
 
@@ -161,7 +162,8 @@ def health_news():
 
 ARTICLE_COLUMNS = """
     id, title, source, url, category, companies, technologies, importance,
-    ai_summary, beginner_explanation, why_it_matters, published_at
+    ai_summary, beginner_explanation, why_it_matters, published_at,
+    to_jsonb(articles)->>'image_url', description
 """
 
 
@@ -172,6 +174,8 @@ def serialize_article(row):
         "importance": row[7] or 1, "ai_summary": row[8],
         "beginner_explanation": row[9], "why_it_matters": row[10],
         "published_at": row[11],
+        "image_url": (safe_image_url(row[12], row[3]) if len(row) > 12 else None)
+            or (image_from_html(row[13], row[3]) if len(row) > 13 else None),
     }
 
 

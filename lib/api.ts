@@ -13,6 +13,7 @@ export interface Article {
     beginner_explanation: string | null;
     why_it_matters: string | null;
     published_at: string | null;
+    image_url?: string | null;
 }
 
 export interface ArticlesResponse {
