@@ -26,7 +26,7 @@ function newestStories(articles: Article[]) {
   }).slice(0, 10);
 }
 
-/** Quiet, fixed news wire. Real indexed articles only, no extra requests.
+/** Quiet, inline news wire. Real indexed articles only, no extra requests.
  * The duplicate is visual-only to make the scroll seamless; only the primary
  * group is keyboard/screen-reader accessible. */
 export default function NewsReel({ articles, sourceActive, onOpen, playing, onPlayingChange }: {
@@ -129,7 +129,7 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing, onPl
       </div>
       {!reduce && <button className="reel-toggle" type="button"
         aria-label={playing ? "Pause news reel" : "Play news reel"}
-        title={playing ? "Pause headlines and artwork" : "Play headlines and artwork"}
+        title={playing ? "Pause headlines" : "Play headlines"}
         onClick={() => onPlayingChange(!playing)}>
         <span aria-hidden="true">{playing ? "Ⅱ" : "▷"}</span>
       </button>}

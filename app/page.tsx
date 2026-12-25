@@ -7,8 +7,8 @@ import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePre
 import ReadAloud from "../components/ReadAloud";
 import ThemeControl from "../components/ThemeControl";
 import NewsReel from "../components/NewsReel";
-import SignalAtlas, { CoverageRow } from "../components/SignalAtlas";
-import SignalArtwork from "../components/SignalArtwork";
+import { CoverageRow } from "../components/SignalAtlas";
+import StoryBackdrop from "../components/StoryBackdrop";
 import { FeedSkeleton, GlideTabs, HoldConfirmButton, LiquidHeart, MagneticButton } from "../components/MotionControls";
 import {
   getArticles,
@@ -53,90 +53,41 @@ function timestamp(value: string | null) {
   return Date.parse(value ?? "") || 0;
 }
 
-function NewsCard({
-    article,
-    featuredCard = false,
-    animateArt = false,
-    bookmarked, onBookmark, onHeadline, onOpen, onCompany,
-  }: {
-    article: Article;
-    featuredCard?: boolean;
-    animateArt?: boolean;
-    bookmarked: boolean;
-    onBookmark: () => void;
-    onHeadline: () => void;
-    onOpen: () => void;
-    onCompany: (name: string) => void;
-  }) {
-    return (
-      <article
-        className={`news-card spotlight-card ${featuredCard ? "featured-card" : ""}`}
-        onPointerMove={event => {
-          if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-          const card = event.currentTarget;
-          const bounds = card.getBoundingClientRect();
-          card.style.setProperty("--glow-x", `${event.clientX - bounds.left}px`);
-          card.style.setProperty("--glow-y", `${event.clientY - bounds.top}px`);
-        }}
-      >
-        <div className="card-meta">
-          <span className="category-label">
-            {article.category ?? "Technology"}
-          </span>
+function relativeDate(value: string | null, reference: Date | null) {
+  const published = timestamp(value);
+  if (!published || !reference) return formatDate(value);
+  const elapsed = reference.getTime() - published;
+  if (elapsed < 0 || elapsed >= 7 * 86400000) return formatDate(value);
+  if (elapsed < 60000) return "Just published";
+  if (elapsed < 3600000) return `${Math.floor(elapsed / 60000)}m ago`;
+  if (elapsed < 86400000) return `${Math.floor(elapsed / 3600000)}h ago`;
+  return `${Math.floor(elapsed / 86400000)}d ago`;
+}
 
-          <button
-            className="icon-button heart-button"
-            type="button" aria-pressed={bookmarked}
-            aria-label={
-              bookmarked
-                ? "Remove bookmark"
-                : "Bookmark article"
-            }
-            onClick={onBookmark}
-          >
-            <LiquidHeart active={bookmarked} />
-          </button>
-        </div>
-
-        <button
-          className="card-headline"
-          onClick={onHeadline}
-        >
-          {article.title}
-        </button>
-
-        <p className="card-summary">
-          {article.ai_summary ?? article.beginner_explanation ??
-            "Read the story for more information."}
-        </p>
-
-        <div className="card-tags">
-          {article.companies.slice(0, 3).map((name) => (
-            <button
-              key={name}
-              onClick={() => onCompany(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-
-        <div className="story-art-panel">
-          <SignalArtwork seed={article.id} category={article.category} animate={animateArt} />
-        </div>
-
-        <div className="card-footer">
-          <span>
-            {article.source} · {formatDate(article.published_at)}
-          </span>
-
-          <button onClick={onOpen}>
-            Read →
-          </button>
-        </div>
-      </article>
-    );
-  }
+function NewsCard({ article, featuredCard = false, reference, bookmarked, onBookmark, onHeadline, onOpen, onCompany, onAsk }: {
+  article: Article; featuredCard?: boolean; reference: Date | null; bookmarked: boolean;
+  onBookmark: () => void; onHeadline: () => void; onOpen: () => void;
+  onCompany: (name: string) => void; onAsk: () => void;
+}) {
+  return <article className={`news-card editorial-card ${featuredCard ? "featured-card" : ""}`}>
+    <div className="story-art-panel"><StoryBackdrop category={article.category} /></div>
+    <div className="story-content">
+      <div className="card-meta">
+        <span className="category-label">{article.category ?? "Technology"}</span>
+        <button className="icon-button heart-button" type="button" aria-pressed={bookmarked}
+          aria-label={bookmarked ? "Remove bookmark" : "Bookmark article"} onClick={onBookmark}><LiquidHeart active={bookmarked} /></button>
+      </div>
+      <button className="card-headline" onClick={onHeadline}>{article.title}</button>
+      <p className="card-summary">{article.ai_summary ?? article.beginner_explanation ?? "Read the story for more information."}</p>
+      <div className="card-tags">{article.companies.slice(0, 3).map(name => <button key={name} onClick={() => onCompany(name)}>{name}</button>)}</div>
+      <div className="story-source"><span>{article.source}</span><span className="source-separator" aria-hidden="true">·</span><time title={formatDate(article.published_at)} dateTime={article.published_at ?? undefined}>{relativeDate(article.published_at, reference)}</time></div>
+      <div className="card-footer">
+        <button className="story-read" onClick={onOpen}>Read briefing <span aria-hidden="true">↗</span></button>
+        <button className="story-ask" onClick={onAsk}>✳ Ask AI</button>
+      </div>
+    </div>
+  </article>;
+}
 
 export default function Home() {
   const [articles, setArticles] = useState<Article[]>([]);
@@ -179,6 +130,8 @@ export default function Home() {
   const healthRequest = useRef<AbortController | null>(null);
   const [refreshError, setRefreshError] = useState("");
   const loadingRef = useRef(false);
+  const indexedIds = useRef<Set<number> | null>(null);
+  const [newStoryCount, setNewStoryCount] = useState(0);
   const [selectedText, setSelectedText] = useState("");
   const [chatExcerpt, setChatExcerpt] = useState("");
   const readerRef = useRef<HTMLElement | null>(null);
@@ -192,7 +145,13 @@ export default function Home() {
     }
     try {
       const result = await getArticles(100);
-      setArticles(result.articles ?? []);
+      const latestArticles = result.articles ?? [];
+      if (indexedIds.current) {
+        const previous = indexedIds.current;
+        setNewStoryCount(latestArticles.filter(article => !previous.has(article.id)).length);
+      }
+      indexedIds.current = new Set(latestArticles.map(article => article.id));
+      setArticles(latestArticles);
       setLastChecked(new Date());
       healthRequest.current?.abort();
       const controller = new AbortController();
@@ -410,9 +369,8 @@ export default function Home() {
     : null;
   const activePreview = previewSource ? previewArticle : chatContext;
 
-  const feed = featured
-    ? filtered.filter((a) => a.id !== featured.id)
-    : filtered;
+  const briefingStories = featuredCandidates.filter(article => article.id !== featured?.id).slice(0, 4);
+  const feed = featured ? filtered.filter(a => a.id !== featured.id) : filtered;
 
   function navigate(label: string) {
     setActiveNav(label);
@@ -536,10 +494,10 @@ export default function Home() {
     <main className={`synaptix-app ${showTicker ? "has-news-ticker" : ""}`}>
       <aside className="sidebar">
         <button className="brand" onClick={() => navigate("Home")}>
-          <span className="brand-mark">S</span>
+          <span className="brand-mark" aria-hidden="true">S<span /></span>
           <span>
             <strong>Synaptix</strong>
-            <small>Intelligence. Connected.</small>
+            <small>Technology intelligence</small>
           </span>
         </button>
 
@@ -577,7 +535,7 @@ export default function Home() {
             className="mobile-logo"
             onClick={() => navigate("Home")}
           >
-            <span className="brand-mark">S</span>
+            <span className="brand-mark" aria-hidden="true">S<span /></span>
             Synaptix
           </button>
 
@@ -611,10 +569,11 @@ export default function Home() {
           </button>
 
           <ThemeControl />
-          <span className="avatar">R</span>
         </header>
 
-        <div className={`workspace-content ${activeNav === "Home" && !selected ? "home-ambient" : ""}`}>
+        {showTicker && <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
+          playing={motionPlaying} onPlayingChange={setMotionPlaying} />}
+        <div className={`workspace-content ${activeNav === "Home" && !selected ? "editorial-home" : ""}`}>
           {activeNav === "AI Assistant" ? (
             <section className={`ai-workspace ${activePreview || previewSource ? "with-preview" : ""}`}>
               <div className="chat-main">
@@ -850,55 +809,26 @@ export default function Home() {
             </section>
           ) : (
             <>
-              <div className={`page-heading ${activeNav === "Home" ? "home-hero" : ""} ${activeNav === "Home" && articles.length > 0 ? "with-signal-atlas" : ""}`}
-                onPointerMove={event => {
-                  if (activeNav !== "Home" || event.pointerType !== "mouse" ||
-                      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-                  const hero = event.currentTarget;
-                  const bounds = hero.getBoundingClientRect();
-                  hero.style.setProperty("--hero-light-x", `${event.clientX - bounds.left}px`);
-                  hero.style.setProperty("--hero-light-y", `${event.clientY - bounds.top}px`);
-                }}
-                onPointerLeave={event => {
-                  event.currentTarget.style.removeProperty("--hero-light-x");
-                  event.currentTarget.style.removeProperty("--hero-light-y");
-                }}>
-                {activeNav === "Home" && <SignalArtwork seed={17} category={null} animate={showTicker && motionPlaying} hero />}
-                <div className="heading-copy">
-                  <span className="eyebrow">
-                    TECHNOLOGY INTELLIGENCE
-                  </span>
-                  <h1>
-                    {activeNav === "Home"
-                      ? <>Your daily <span className="hero-accent">intelligence.</span></>
-                      : activeNav}
-                  </h1>
-                  <p>
-                    {activeNav === "Home"
-                      ? "Discover, understand and connect what matters."
-                      : activeNav === "Saved"
-                        ? "Your personal reading collection."
-                        : activeNav === "Companies"
-                          ? "Discover companies featured in our coverage."
-                          : "Explore the world of technology."}
-                  </p>
-                  {activeNav === "Home" && <div className="hero-actions">
-                    <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>
-                      ✳ Ask Synaptix
-                    </MagneticButton>
-                  </div>}
+              {activeNav === "Home" ? (
+                <div className="editorial-masthead">
+                  <div className="masthead-main">
+                    <div className="edition-date">{lastChecked ? lastChecked.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Technology news"}</div>
+                    <h1>The daily briefing<span>.</span></h1>
+                    <p>Understand the technology shaping what comes next.</p>
+                  </div>
+                  <MagneticButton className="primary-button masthead-ask" type="button" onClick={() => openAI()}>✳ Research with AI <span aria-hidden="true">↗</span></MagneticButton>
                 </div>
-
-                {activeNav === "Home" && articles.length > 0 ? (
-                  <SignalAtlas topics={topics} total={articles.length} onBrowse={() => navigate("Explore")} onTopic={name => {
-                    navigate("Explore"); setCategory(name);
-                  }} />
-                ) : activeNav !== "Home" ? (
-                  <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>
-                    ✳ Ask Synaptix
-                  </MagneticButton>
-                ) : null}
-              </div>
+              ) : <div className="page-heading">
+                <div className="heading-copy"><h1>{activeNav}</h1><p>{activeNav === "Saved" ? "Your personal reading collection." : activeNav === "Companies" ? "Discover companies featured in our coverage." : "Explore the world of technology."}</p></div>
+                <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>✳ Ask Synaptix</MagneticButton>
+              </div>}
+              {activeNav === "Home" && articles.length > 0 && !loading && !error && <section className="coverage-strip" aria-label="Indexed coverage">
+                <button onClick={() => navigate("Explore")}><strong>{articles.length}</strong><span>Loaded stories</span></button>
+                <button onClick={() => navigate("Companies")}><strong>{companies.length}</strong><span>Companies</span></button>
+                <button onClick={() => navigate("Explore")}><strong>{new Set(articles.map(a => a.source)).size}</strong><span>Sources</span></button>
+                {newsHealth && <button onClick={() => navigate("Explore")}><strong>{newsHealth.indexed_last_24h}</strong><span>Indexed in 24h</span></button>}
+                <div className="coverage-topics">{topics.slice(0, 3).map(([name, count]) => <button key={name} onClick={() => { navigate("Explore"); setCategory(name); }}><span>{name}</span><b>{count}</b></button>)}</div>
+              </section>}
 
               {lastChecked && (
                 <p className="feed-freshness" role="status" data-worker={newsHealth?.worker_status ?? "unknown"}>
@@ -915,6 +845,7 @@ export default function Home() {
                     ? " Latest publication time unavailable."
                     : articles.length > 0 && timestamp(articles[0].published_at) < lastChecked.getTime() - 86400000
                     ? " Latest indexed news is over 24 hours old." : ""}
+                  {newStoryCount > 0 ? ` ${newStoryCount} stories newly appearing in the feed.` : ""}
                   {refreshError ? ` ${refreshError}` : ""}
                 </p>
               )}
@@ -977,25 +908,33 @@ export default function Home() {
                     </div>
                   )}
 
-                  <div className="dashboard">
-                    <section className="feed">
-                      {featured && (
-                        <div className="featured-section">
+                  {featured && (
+                        <section className="featured-section editorial-briefing">
                           <div className="section-heading">
-                            <h2>Featured story</h2>
+                            <h2><span className="section-marker" /> Top stories</h2>
                             {featuredCandidates.length > 1 && <div className="featured-controls" role="group" aria-label="Featured story navigation">
                               <span className="featured-position" aria-live="polite">{featuredIndex + 1} / {featuredCandidates.length}</span>
                               <button type="button" aria-label="Previous featured story" onClick={() => stepFeatured(-1)}>‹</button>
                               <button type="button" aria-label="Next featured story" onClick={() => stepFeatured(1)}>›</button>
                             </div>}
                           </div>
-                          <NewsCard key={featured.id} article={featured} featuredCard animateArt={showTicker && motionPlaying} bookmarked={saved.includes(featured.id)}
+                          <div className="briefing-board">
+                          <NewsCard key={featured.id} article={featured} featuredCard reference={lastChecked} bookmarked={saved.includes(featured.id)}
                             onBookmark={() => toggleSaved(featured.id)}
                             onHeadline={() => openArticle(featured)}
-                            onOpen={() => openArticle(featured)}
+                            onOpen={() => openArticle(featured)} onAsk={() => openAI(featured)}
                             onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
-                        </div>
+                          {briefingStories.length > 0 && <aside className="briefing-list" aria-label="More top stories">
+                            <h3>Also in the briefing</h3>
+                            {briefingStories.map(article => <button key={article.id} className="briefing-item" onClick={() => openArticle(article)} aria-label={`Read ${article.title}`}>
+                              <div><span className="briefing-item-meta">{article.source} · {relativeDate(article.published_at, lastChecked)}</span><strong>{article.title}</strong></div><span aria-hidden="true" className="briefing-arrow">↗</span>
+                            </button>)}
+                          </aside>}
+                          </div>
+                        </section>
                       )}
+                  <div className="dashboard">
+                    <section className="feed">
 
                       <div className="section-heading">
                         <h2>
@@ -1008,13 +947,13 @@ export default function Home() {
 
                       <div className={`news-grid ${activeNav === "Home" ? "editorial-feed" : ""}`} aria-busy={remotePending}>
                         {feed.slice(0, visibleCount).map((article) => (
-                          <NewsCard key={article.id} article={article} animateArt={showTicker && motionPlaying} bookmarked={saved.includes(article.id)}
+                          <NewsCard key={article.id} article={article} reference={lastChecked} bookmarked={saved.includes(article.id)}
                             onBookmark={() => toggleSaved(article.id)}
                             onHeadline={() => {
                               if (search.trim() && activeNav === "Explore") setSearchPreview(article);
                               else openArticle(article);
                             }}
-                            onOpen={() => openArticle(article)}
+                            onOpen={() => openArticle(article)} onAsk={() => openAI(article)}
                             onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
                         ))}
                       </div>
@@ -1114,11 +1053,6 @@ export default function Home() {
           )}
         </div>
       </section>
-
-      {showTicker && (
-        <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
-          playing={motionPlaying} onPlayingChange={setMotionPlaying} />
-      )}
 
       <nav className="mobile-nav">
         {navigation.map((item) => (
