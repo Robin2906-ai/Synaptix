@@ -26,6 +26,7 @@ class FeedEntryTests(unittest.TestCase):
                 "url": "https://example.com/story",
                 "source": "Example",
                 "published_at": datetime(2026, 8, 29, 10, 30),
+                "image_url": None,
             },
         )
 

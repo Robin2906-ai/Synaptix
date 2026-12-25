@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap");
+@font-face { font-family: Geist; font-weight: 100 900; font-display: swap; src: url("/fonts/geist.woff2") format("woff2"); }
 
 :root {
   --bg: #f6f7f9;
@@ -1569,7 +1569,7 @@ input, select, button { accent-color: var(--accent); }
 .reel-status-dot.active { background: #45a57a; box-shadow: 0 0 0 3px color-mix(in srgb, #45a57a 17%, transparent); }
 .reel-viewport {
   flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden;
-  scroll-behavior: auto !important; scrollbar-width: none; touch-action: pan-x;
+  scroll-behavior: auto !important; scrollbar-width: none; touch-action: pan-x pan-y pinch-zoom;
 }
 .reel-viewport::-webkit-scrollbar { display: none; }
 .reel-viewport:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1586,13 +1586,20 @@ input, select, button { accent-color: var(--accent); }
 .reel-story-category { color: var(--accent); font-weight: 650; flex: 0 0 auto; max-width: 145px; overflow: hidden; text-overflow: ellipsis; }
 .reel-story-title { overflow: hidden; text-overflow: ellipsis; font-weight: 550; min-width: 0; }
 .reel-story-source { color: var(--muted); font-size: 10px; flex: 0 0 auto; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
-.reel-toggle {
-  display: grid; place-items: center; flex: 0 0 42px; padding: 0;
-  border: 0; border-left: 1px solid var(--border); background: var(--surface);
-  color: var(--secondary); font-size: 16px;
+.wire-preference { display: flex; align-items: center; gap: 9px; cursor: pointer; margin-top: 6px;
+  padding: 11px 6px 4px; border-top: 1px solid var(--border); font-size: 14px; }
+.wire-preference input { width: 16px; height: 16px; accent-color: var(--accent); }
+.motion-note { display: none; }
+.wire-bars { display: inline-flex; height: 16px; gap: 2px; align-items: center; }
+.wire-bars i { width: 2.5px; background: currentColor; height: 7px; border-radius: 2px; }
+.wire-bars i:nth-child(even) { height: 13px; animation-delay: -.6s; }
+.wire-bars i:nth-child(3) { height: 17px; animation-delay: -.3s; }
+.wire-bars i:nth-child(4) { animation-delay: -.85s; }
+@keyframes wire-signal { to { transform: scaleY(.38); } }
+@media (prefers-reduced-motion: no-preference) {
+  .news-reel[data-moving=true] .wire-bars i { animation-name: wire-signal; animation-duration: .85s; animation-direction: alternate; animation-iteration-count: infinite; }
 }
-.reel-toggle:hover { background: var(--soft); color: var(--text); }
-.reel-toggle:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) { .motion-note { display: block; color: var(--muted); font-size: 12px; } }
 @media (max-width: 760px) {
   .home-hero { min-height: 150px; padding: 14px 12px; }
   .home-hero h1 { font-size: 30px; letter-spacing: -1.1px; }
@@ -1604,7 +1611,6 @@ input, select, button { accent-color: var(--accent); }
   .reel-story { max-width: min(400px, 68vw); padding: 0 11px; gap: 7px; }
   .reel-story-category { max-width: 78px; }
   .reel-story-source { display: none; }
-  .reel-toggle { flex-basis: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .home-hero::before, .home-hero::after { animation: none !important; }

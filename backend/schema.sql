@@ -4,7 +4,8 @@ CREATE TABLE IF NOT EXISTS articles (
     description TEXT,
     url TEXT NOT NULL UNIQUE,
     source TEXT,
-    published_at TIMESTAMP
+    published_at TIMESTAMP,
+    image_url TEXT
 );
 
 CREATE INDEX IF NOT EXISTS articles_published_at_idx

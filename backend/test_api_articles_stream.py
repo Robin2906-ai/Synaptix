@@ -27,6 +27,14 @@ class PreviewAndStreamingApiTests(unittest.TestCase):
         conn.cursor.return_value.close.assert_called_once()
         conn.close.assert_called_once()
 
+    def test_actual_publisher_image_and_legacy_description(self):
+        url = "https://arstechnica.com/science/story/"
+        image = "https://cdn.arstechnica.net/wp-content/uploads/story.jpg"
+        row = (*ROW[:3], url, *ROW[4:])
+        self.assertEqual(api.serialize_article((*row, image, None))["image_url"], image)
+        self.assertEqual(api.serialize_article((*row, None, f'<img src="{image}">'))["image_url"], image)
+        self.assertIsNone(api.serialize_article((*row, "https://unrelated.example/photo.jpg", None))["image_url"])
+
     def test_preview_missing(self):
         conn = MagicMock()
         conn.cursor.return_value.fetchone.return_value = None

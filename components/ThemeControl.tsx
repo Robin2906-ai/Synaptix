@@ -1,9 +1,12 @@
 "use client";
 
+import Ink from "./Ink";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { setThemePreference, subscribeTheme, themeSnapshot, serverThemeSnapshot, type ThemePreference } from "../lib/theme";
 
-export default function ThemeControl() {
+export default function ThemeControl({ animate, onAnimate }: {
+  animate: boolean; onAnimate: (enabled: boolean) => void;
+}) {
   const [preference, resolved] = useSyncExternalStore(subscribeTheme, themeSnapshot, serverThemeSnapshot).split(":");
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
@@ -32,7 +35,7 @@ export default function ThemeControl() {
       <button ref={trigger} type="button" className="theme-button"
         aria-label={`Appearance: ${preference}`} title="Appearance" aria-expanded={open}
         aria-controls="appearance-panel" onClick={() => setOpen(v => !v)}>
-        <span aria-hidden="true">{preference === "system" ? "◐" : resolved === "dark" ? "☾" : "☀"}</span>
+        <Ink name={resolved === "dark" ? "moon" : "sun"} size={20} />
       </button>
       {open && <div id="appearance-panel" className="origin-menu" role="group" aria-label="Appearance settings">
         <h3>Appearance</h3>
@@ -44,6 +47,11 @@ export default function ThemeControl() {
         <button type="button" className="system-choice" aria-pressed={preference === "system"} onClick={() => choose("system")}>
           <span>Follow system</span><span aria-hidden="true">{preference === "system" ? "✓" : ""}</span>
         </button>
+        <label className="wire-preference">
+          <input type="checkbox" checked={animate} onChange={event => onAnimate(event.target.checked)} />
+          Animate headlines
+        </label>
+        <small className="motion-note">Your device has reduced motion enabled.</small>
       </div>}
     </div>
   );

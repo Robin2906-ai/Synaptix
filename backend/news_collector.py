@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from ai_analyzer import analyze_article, validate_analysis
+from article_images import image_from_entry, fetch_publisher_image, publisher_for
 from openai_config import load_project_env
 
 
@@ -60,6 +61,7 @@ def article_values(entry, source_name):
         "url": url,
         "source": source_name,
         "published_at": published_at(entry),
+        "image_url": image_from_entry(entry, url),
     }
 
 
@@ -105,6 +107,28 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
     cached_rejections = 0
     budget_exhausted = False
     seen_urls = set()
+    image_column_available = True
+    image_page_lookups = 0
+
+    def save_image(values, *, new=False):
+        nonlocal image_column_available, image_page_lookups
+        if not image_column_available:
+            return
+        image = values.get("image_url")
+        # Only new stored items, known publishers, at most four metadata page
+        # requests per collection run; no model calls and no image downloads.
+        if not image and new and image_page_lookups < 4 and publisher_for(values["url"]):
+            image_page_lookups += 1
+            try:
+                image = fetch_publisher_image(values["url"])
+            except (OSError, ValueError):
+                pass
+        if image:
+            try:
+                cursor.execute("UPDATE articles SET image_url = %s WHERE url = %s AND image_url IS NULL", (image, values["url"]))
+            except psycopg.errors.UndefinedColumn:
+                image_column_available = False
+                print("Optional image_url column missing. Run backfill_article_images.py --apply.")
 
     try:
         ordered_sources = list(sources.items())
@@ -159,6 +183,7 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
                 if cursor.fetchone():
                     print(f"⏭️ Already exists: {values['title'][:70]}")
                     existing_articles += 1
+                    save_image(values)
                     continue
 
                 fingerprint = None
@@ -253,6 +278,7 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
                     print("✅ Technology article saved!")
                     print(f"   Category: {category}")
                     print(f"   Importance: {importance}/10")
+                    save_image(values, new=True)
                 else:
                     existing_articles += 1
 

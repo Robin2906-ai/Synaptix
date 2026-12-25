@@ -60,14 +60,14 @@ def exercise(browser, options, name):
         }""")
         page.goto(BASE, wait_until="domcontentloaded")
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible(timeout=30000)
-        expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Preview " + OTHER, exact=True)).to_be_visible()
         expect(page.locator(".feed-freshness")).to_contain_text("Automatic source refresh is not running.")
 
         # Initial theme must restore despite malformed bookmark storage.
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         expect(page.locator(".skeleton-handoff")).to_have_count(0)
         assert skeleton_seen
-        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(19, 24, 32)"
+        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(16, 18, 24)"
         # Accessible direct appearance choices, OS following, reload persistence.
         page.get_by_role("button", name="Appearance: dark").click()
         menu = page.locator("#appearance-panel")
@@ -76,7 +76,7 @@ def exercise(browser, options, name):
         page.emulate_media(color_scheme="dark")
         menu.get_by_role("button", name="☀ Light").click()
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
-        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(246, 247, 249)"
+        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(250, 251, 254)"
         menu.get_by_role("button", name="Follow system").click()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         page.emulate_media(color_scheme="light")
@@ -86,7 +86,7 @@ def exercise(browser, options, name):
         page.keyboard.press("Escape")
         expect(menu).to_have_count(0)
         if name == "desktop":
-            magnetic = page.get_by_role("button", name="Ask Synaptix", exact=False)
+            magnetic = page.get_by_role("button", name="Ask Synaptix AI Assistant", exact=False)
             target = magnetic.locator("..")
             target.scroll_into_view_if_needed()
             rect = target.bounding_box()
@@ -97,28 +97,24 @@ def exercise(browser, options, name):
             page.wait_for_function("(el) => parseFloat(el.style.getPropertyValue('--mag-x')) > 0", arg=magnetic.element_handle(), timeout=5000)
             page.mouse.move(2, 2)
             page.wait_for_function("(el) => el.style.getPropertyValue('--mag-x')==='0px'", arg=magnetic.element_handle(), timeout=5000)
-        # The signal map and coverage meters use actual indexed fixture data.
-        atlas = page.get_by_role("region", name="Technology signal map")
-        expect(atlas).to_be_visible()
-        expect(atlas.locator(".signal-core strong")).to_have_text("2")
-        # The tactile lens is a real, accessible all-stories shortcut.
-        hub = atlas.get_by_role("button", name="Browse all 2 indexed stories")
+        # The masthead metrics are driven by the indexed fixture, not simulated activity.
+        coverage = page.get_by_role("region", name="Indexed coverage")
+        expect(coverage).to_be_visible()
+        hub = coverage.get_by_role("button", name="2 loaded stories, explore coverage")
         expect(hub).to_be_visible()
         if name == "desktop":
-            hero = page.locator(".home-hero")
-            hero.hover(position={"x": 40, "y": 45})
-            page.wait_for_function("(el) => !!el.style.getPropertyValue('--hero-light-x')", arg=hero.element_handle())
-            page.mouse.move(2, 2)
-            page.wait_for_function("(el) => !el.style.getPropertyValue('--hero-light-x')", arg=hero.element_handle())
+            trend = coverage.get_by_role("slider")
+            trend.press("Home")
+            expect(trend).to_have_attribute("aria-valuenow", "0")
+            trend.press("End")
+            expect(trend).to_have_attribute("aria-valuenow", "23")
         hub.click()
         expect(page.get_by_role("heading", name="Explore", exact=True)).to_be_visible()
         expect(page.locator(".category-tabs").get_by_role("button", name="All", exact=True)).to_have_attribute("aria-pressed", "true")
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
         expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
-        page.locator(".mobile-nav" if name == "mobile" else ".sidebar").get_by_role("button", name="Home", exact=False).click()
-        expect(atlas).to_be_visible()
-        # Coverage panels are intentionally hidden on small phones; the signal
-        # atlas covers the same topic navigation there.
+        page.locator(".mobile-nav" if name == "mobile" else ".magazine-nav").get_by_role("button", name="Home", exact=False).click()
+        expect(coverage).to_be_visible()
         if name == "desktop":
             expect(page.locator(".coverage-meter i").first).to_be_visible()
             assert page.locator(".coverage-meter i").first.evaluate("(el) => el.style.width") == "100%"
@@ -131,19 +127,25 @@ def exercise(browser, options, name):
         expect(page.locator(".featured-position")).to_have_text("2 / 2")
         page.get_by_role("button", name="Previous featured story").click()
         expect(featured).to_have_text(original_title)
+        # Queue selection and story lenses use actual article fields, then open the reader.
+        page.get_by_role("button", name="Preview " + OTHER, exact=True).click()
+        expect(featured).to_have_text(OTHER)
+        page.get_by_role("button", name="Explain simply", exact=True).click()
+        expect(page.locator(".lens-copy")).to_contain_text("An example network.")
+        page.get_by_role("button", name="Why it matters", exact=True).click()
+        expect(page.locator(".lens-copy")).to_contain_text("This fixture verifies search.")
+        featured.click()
+        expect(page.locator(".reader")).to_be_visible()
+        page.get_by_role("button", name="Back to feed", exact=False).click()
+        expect(coverage).to_be_visible()
+        # The desktop coverage rail opens the same category in Explore.
         if name == "desktop":
-            card = page.locator(".featured-card")
-            card.hover(position={"x": 60, "y": 45})
-            page.wait_for_function("(el) => !!el.style.getPropertyValue('--glow-x')", arg=card.element_handle())
-            page.mouse.move(2, 2)
-
-        # A map node is a real filtered search, not an inert decoration.
-        atlas.get_by_role("button", name="Explore Semiconductors", exact=False).click()
-        expect(page.locator(".category-tabs").get_by_role("button", name="Semiconductors", exact=True)).to_have_attribute("aria-pressed", "true")
-        expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
-        expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
-        page.locator(".mobile-nav" if name == "mobile" else ".sidebar").get_by_role("button", name="Home", exact=False).click()
-        expect(page.get_by_role("region", name="Technology signal map")).to_be_visible()
+            page.get_by_role("button", name="Browse Semiconductors, 1 loaded stories").click()
+            expect(page.locator(".category-tabs").get_by_role("button", name="Semiconductors", exact=True)).to_have_attribute("aria-pressed", "true")
+            expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
+            expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
+            page.locator(".magazine-nav").get_by_role("button", name="Home", exact=True).click()
+            expect(coverage).to_be_visible()
         # Category pill settles onto the actual active category.
         category = page.locator(".category-tabs").get_by_role("button", name="Semiconductors", exact=True)
         category.click()
@@ -152,7 +154,7 @@ def exercise(browser, options, name):
         page.wait_for_timeout(450)
         assert category.evaluate("(b) => Math.abs(b.getBoundingClientRect().left-b.parentElement.querySelector('.tab-pill').getBoundingClientRect().left)<2")
         page.locator(".category-tabs").get_by_role("button", name="All", exact=True).click()
-        expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Preview " + OTHER, exact=True)).to_be_visible()
         heart = page.locator(".featured-card").get_by_role("button", name="Bookmark article")
         heart.click()
         expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "true")
@@ -161,13 +163,22 @@ def exercise(browser, options, name):
         # Search really expands and still uses the database.
         search_field = page.locator(".global-search")
         old_width = search_field.bounding_box()["width"]
-        page.get_by_role("textbox", name="Search news").focus()
+        page.keyboard.press("/")
+        expect(page.get_by_role("textbox", name="Search news")).to_be_focused()
         page.wait_for_timeout(420)
-        assert search_field.bounding_box()["width"] > old_width + 5
+        if name == "desktop":
+            assert search_field.bounding_box()["width"] > old_width + 5
         page.get_by_role("textbox", name="Search news").fill("Aurora processor")
         expect(page.locator(".article-preview").get_by_role("heading", name=TITLE)).to_be_visible()
         expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
-        page.locator(".article-preview").get_by_role("button", name="Open story").click()
+        expect(page.get_by_role("button", name=TITLE, exact=True)).to_have_attribute("aria-pressed", "true")
+        panel = page.get_by_role("complementary", name="Search preview")
+        # The preview also contains a nested reading-speed disclosure.
+        panel.get_by_text("Story preview", exact=True).click()
+        expect(panel.get_by_role("heading", name=TITLE)).not_to_be_visible()
+        page.get_by_role("button", name=TITLE, exact=True).click()
+        expect(panel.get_by_role("heading", name=TITLE)).to_be_visible()
+        panel.get_by_role("button", name="Open story").click()
         expect(page.locator(".reader").get_by_role("heading", name=TITLE)).to_be_visible()
         page.locator(".reader").get_by_role("button", name="♡ Save", exact=True).click()
         expect(page.locator(".reader").get_by_role("button", name="♥ Saved", exact=True)).to_be_visible()
@@ -213,10 +224,10 @@ def exercise(browser, options, name):
 
         page.reload(wait_until="domcontentloaded")
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-        nav = page.locator(".mobile-nav" if name == "mobile" else ".sidebar")
+        nav = page.locator(".mobile-nav" if name == "mobile" else ".magazine-nav")
         nav.get_by_role("button", name="Saved", exact=False).click()
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
-        nav.get_by_role("button", name="AI Assistant", exact=False).click()
+        page.get_by_role("button", name="AI Assistant", exact=False).click()
         expect(page.locator("#beta-access-key")).to_have_value("")
         expect(page.locator(".message")).to_have_count(0)
 
@@ -231,7 +242,7 @@ def exercise(browser, options, name):
         # The mobile layout must not overflow horizontally.
         assert not page_errors, "Unexpected browser runtime error"
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
-        print(f"{name}: feed, real search, preview, reader, bookmark, mocked chat/citation, theme/system/reload, ten motion interactions, reduced motion and transient privacy passed")
+        print(f"{name}: feed, real search, preview, reader, bookmark, mocked chat/citation, theme/system/reload, editorial navigation and motion controls, reduced motion and transient privacy passed")
     finally:
         context.close()
 
@@ -249,13 +260,20 @@ def exercise_reel(browser, options, name):
          "category": ("Technology", "Programming", "Artificial Intelligence", "Semiconductors", "Space Technology", "Programming", "Consumer Technology", "Technology")[i],
          "companies": [], "technologies": [], "importance": 5,
          "ai_summary": "Synthetic news summary.", "beginner_explanation": "Synthetic explanation.",
-         "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-24T{10+i:02d}:00:00Z"}
+         "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-24T{10+i:02d}:00:00Z",
+         "image_url": "https://cdn.arstechnica.net/publisher-fixture.png" if i == 7 else None}
         for i in range(8)
     ]
 
     def intercept(route):
         url = urlsplit(route.request.url)
-        if url.scheme != "http" or url.netloc != "127.0.0.1:3000" or url.path.startswith("/api/chat"):
+        if route.request.url == "https://cdn.arstechnica.net/publisher-fixture.png":
+            import struct, zlib
+            def chunk(kind, data):
+                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+            fixture_png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\x00\x22\x88\xaa")) + chunk(b"IEND", b"")
+            route.fulfill(status=200, content_type="image/png", body=fixture_png)
+        elif url.scheme != "http" or url.netloc != "127.0.0.1:3000" or url.path.startswith("/api/chat"):
             route.abort()
         elif url.path == "/api/articles":
             route.fulfill(status=200, json={"count": len(fixture), "articles": fixture})
@@ -270,56 +288,69 @@ def exercise_reel(browser, options, name):
         rail = reel.locator(".reel-viewport")
         expect(reel).to_be_visible(timeout=30000)
         expect(reel.locator(".reel-heading")).to_have_attribute("title", "Latest indexed news")
-        assert reel.evaluate("(el) => getComputedStyle(el).position") == "fixed"
-        assert page.locator(".home-hero").evaluate("(el) => getComputedStyle(el, '::before').backgroundImage.includes('radial-gradient')")
+        assert reel.evaluate("(el) => getComputedStyle(el).position") == "relative"
         rect = reel.bounding_box()
-        assert rect
-        if name == "mobile":
-            nav = page.locator(".mobile-nav").bounding_box()
-            assert nav and abs(rect["y"] + rect["height"] - nav["y"]) <= 2
-        else:
-            assert abs(rect["y"] + rect["height"] - page.evaluate("window.innerHeight")) <= 1
-            assert rect["x"] >= page.locator(".sidebar").bounding_box()["width"] - 1
+        header = page.locator(".header").bounding_box()
+        assert rect and header and abs(rect["y"] - header["y"] - header["height"]) <= 2
+        assert page.locator(".editorial-masthead").bounding_box()["y"] >= rect["y"] + rect["height"]
         expect(reel.get_by_role("button", name="Open news reel story:", exact=False)).to_have_count(8)
         expect(reel.locator(".reel-story").first).to_contain_text("Reel fixture 7")
         expect(reel).to_have_attribute("data-moving", "true")
-        hero_art = page.locator(".hero-motion-art")
-        expect(hero_art).to_have_attribute("data-animating", "true")
-        first_frame = hero_art.evaluate("(el) => el.toDataURL()")
-        page.wait_for_timeout(300)
-        assert hero_art.evaluate("(el) => el.toDataURL()") != first_frame
-        # Feed visuals are actually present, with offscreen cards idle.
-        expect(page.locator(".story-motion-art")).to_have_count(len(fixture))
-        expect(page.locator(".story-photo, .story-photo-credit, .story-art-panel img")).to_have_count(0)
-        assert page.locator(".story-art-panel").evaluate_all(
-            "(els) => els.every(el => { const bg = getComputedStyle(el).backgroundImage; return bg.includes('gradient') && !bg.includes('url('); })"
-        )
-        patterns = page.locator(".story-motion-art").evaluate_all("(els) => els.map(el => el.dataset.pattern)")
-        assert set(patterns) == {"field", "lattice", "flow", "circuit", "orbit"}
-        expect(page.locator(".story-motion-art").last).to_have_attribute("data-animating", "false")
+        # Only allowlisted publisher images are photos. Others get decorative canvas art.
+        expect(page.locator(".deck-photo img")).to_have_attribute("src", "https://cdn.arstechnica.net/publisher-fixture.png")
+        expect(page.locator(".deck-photo img")).to_have_attribute("referrerpolicy", "no-referrer")
+        expect(page.locator(".deck-print")).to_have_count(0)
+        page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
+        expect(page.locator(".deck-photo")).to_have_count(0)
+        expect(page.locator(".deck-print canvas")).to_be_visible()
+        expect(page.locator(".deck-print canvas")).to_have_attribute("aria-hidden", "true")
+        page.get_by_role("button", name="Preview Reel fixture 7", exact=True).click()
+        expect(page.locator(".deck-photo img")).to_be_visible()
         page.wait_for_function("(el) => el.scrollLeft > 7", arg=rail.element_handle())
-        reel.get_by_role("button", name="Pause news reel").click()
-        expect(reel).to_have_attribute("data-moving", "false")
-        expect(hero_art).to_have_attribute("data-animating", "false")
-        expect(page.locator(".story-motion-art").first).to_have_attribute("data-animating", "false")
-        still_frame = hero_art.evaluate("(el) => el.toDataURL()")
-        initial = rail.evaluate("(el) => el.scrollLeft")
-        page.wait_for_timeout(350)
-        assert abs(rail.evaluate("(el) => el.scrollLeft") - initial) <= 1
-        assert hero_art.evaluate("(el) => el.toDataURL()") == still_frame
-        reel.get_by_role("button", name="Play news reel").click()
-        expect(reel).to_have_attribute("data-moving", "true")
-        page.wait_for_function("([el, initial]) => el.scrollLeft > initial + 5",
-                               arg=[rail.element_handle(), initial])
+        expect(reel.locator(".reel-toggle")).to_have_count(0)
+        expect(reel.get_by_role("button", name="Pause news reel")).to_have_count(0)
 
         if name == "desktop":
             rail.hover(position={"x": 30, "y": 20})
-            expect(reel).to_have_attribute("data-moving", "false")
-            initial = rail.evaluate("(el) => el.scrollLeft")
-            page.wait_for_timeout(300)
-            assert abs(rail.evaluate("(el) => el.scrollLeft") - initial) <= 1
-            page.mouse.move(2, 2)
             expect(reel).to_have_attribute("data-moving", "true")
+            expect(reel).to_have_attribute("data-pace", "slow")
+            # Sample only after the intentional ease into reading speed.
+            page.wait_for_timeout(650)
+            initial = rail.evaluate("(el) => el.scrollLeft")
+            page.wait_for_timeout(800)
+            distance = rail.evaluate("(el) => el.scrollLeft") - initial
+            assert 0 < distance < 15, f"Unexpected hover distance: {distance}"
+            page.mouse.move(2, 2)
+            expect(reel).to_have_attribute("data-pace", "normal")
+            initial = rail.evaluate("(el) => el.scrollLeft")
+            page.wait_for_function("([el, start]) => el.scrollLeft > start + 16",
+                                   arg=[rail.element_handle(), initial])
+
+        # Keyboard users can read without chasing a moving target.
+        page.get_by_role("button", name="Appearance: system").focus()
+        if name == "desktop":
+            page.keyboard.press("Tab")  # Ask Synaptix
+        page.keyboard.press("Tab")
+        expect(rail).to_be_focused()
+        expect(reel).to_have_attribute("data-moving", "false")
+        initial = rail.evaluate("(el) => el.scrollLeft")
+        page.wait_for_timeout(300)
+        assert abs(rail.evaluate("(el) => el.scrollLeft") - initial) <= 1
+
+        # The user preference is independent of the OS motion preference.
+        appearance = page.get_by_role("button", name="Appearance: system")
+        appearance.click()
+        motion = page.get_by_role("checkbox", name="Animate headlines")
+        motion.uncheck()
+        expect(reel).to_have_attribute("data-moving", "false")
+        expect(reel.locator(".reel-repeat")).to_have_count(0)
+        page.reload(wait_until="domcontentloaded")
+        expect(reel).to_have_attribute("data-moving", "false")
+        appearance.click()
+        expect(motion).not_to_be_checked()
+        motion.check()
+        page.keyboard.press("Escape")
+        expect(reel).to_have_attribute("data-moving", "true")
 
         # Move close to the end of one cycle; the seamless repeat should wrap.
         rail.evaluate("""(el) => {
@@ -329,10 +360,9 @@ def exercise_reel(browser, options, name):
 
         page.emulate_media(reduced_motion="reduce")
         expect(reel).to_have_attribute("data-moving", "false")
-        assert page.locator(".home-hero").evaluate("(el) => getComputedStyle(el, '::before').animationName") == "none"
+        assert page.locator(".featured-card").evaluate("(el) => getComputedStyle(el).animationName") == "none"
         expect(reel.locator(".reel-repeat")).to_have_count(0)
         expect(reel.get_by_role("button", name="Pause news reel")).to_have_count(0)
-        expect(hero_art).to_have_attribute("data-animating", "false")
         initial = rail.evaluate("(el) => el.scrollLeft")
         page.wait_for_timeout(350)
         assert abs(rail.evaluate("(el) => el.scrollLeft") - initial) <= 1
@@ -342,7 +372,7 @@ def exercise_reel(browser, options, name):
         expect(page.locator(".reader").get_by_role("heading", name="Reel fixture 7")).to_be_visible()
         expect(reel).to_have_count(0)
         assert not errors, "Unexpected news reel browser error"
-        print(f"{name}: fixed news wire, seamless loop, pause/resume, animated artwork, shared pause, reduced motion and reader navigation passed")
+        print(f"{name}: inline news wire, hover easing, seamless loop, keyboard and motion preferences, publisher images and story art, reduced motion and reader navigation passed")
     finally:
         context.close()
 

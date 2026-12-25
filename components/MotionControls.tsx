@@ -1,5 +1,6 @@
 "use client";
 
+import Ink from "./Ink";
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 
 /** Pointer-only attraction; layout and keyboard hit targets stay stationary. */
@@ -71,12 +72,28 @@ export function HoldConfirmButton({ requiresConfirmation, disabled, onConfirm }:
 /** Leading edge arrives first; trailing edge follows. Actual tab width is measured. */
 export function GlideTabs({ categories, active, onChange }: {categories: string[]; active: string; onChange: (value: string) => void;}) {
   const track = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  function nudge(direction: number) {
+    const el = viewport.current;
+    if (!el) return;
+    el.scrollBy({
+      left: direction * el.clientWidth * .72,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    });
+  }
   const indicator = useRef<HTMLSpanElement>(null);
   const last = useRef<number | null>(null);
   useLayoutEffect(() => {
-    const row = track.current, pill = indicator.current;
-    if (!row || !pill) return;
+    const row = track.current, pill = indicator.current, view = viewport.current;
+    if (!row || !pill || !view) return;
+    function edges() {
+      if (!view) return;
+      view.dataset.before = String(view.scrollLeft > 2);
+      view.dataset.after = String(view.scrollWidth - view.scrollLeft > view.clientWidth + 2);
+    }
+    view.addEventListener("scroll", edges, {passive: true});
     function measure() {
+      edges();
       if (!row || !pill) return;
       const selected = row.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
       if (!selected) { pill.style.opacity = "0"; return; }
@@ -89,16 +106,33 @@ export function GlideTabs({ categories, active, onChange }: {categories: string[
     }
     measure();
     const observer = new ResizeObserver(measure);
+    observer.observe(view);
     observer.observe(row);
     for (const element of row.querySelectorAll("button")) observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      view.removeEventListener("scroll", edges);
+    };
   }, [active, categories]);
-  return <div className="category-tabs" role="group" aria-label="News category">
+  useLayoutEffect(() => {
+    const selected = track.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    const view = viewport.current;
+    if (!selected || !view) return;
+    const left = selected.offsetLeft - view.scrollLeft;
+    if (left < 32 || left + selected.offsetWidth > view.clientWidth - 32) {
+      view.scrollLeft = selected.offsetLeft - (view.clientWidth - selected.offsetWidth) / 2;
+    }
+  }, [active]);
+  return <div className="topic-scroll">
+    <button className="topic-back" type="button" aria-label="Previous topics" onClick={() => nudge(-1)}><Ink name="left" size={16} /></button>
+    <div ref={viewport} className="category-tabs" role="group" aria-label="News category">
     <div className="tab-track" ref={track}>
       <span className="tab-pill" ref={indicator} aria-hidden="true"/>
       {categories.map(name => <button key={name} type="button" className={active === name ? "active" : ""}
         aria-pressed={active === name} onClick={() => onChange(name)}>{name}</button>)}
     </div>
+    </div>
+    <button className="topic-forward" type="button" aria-label="More topics" onClick={() => nudge(1)}><Ink name="right" size={16} /></button>
   </div>;
 }
 

@@ -27,6 +27,7 @@ ALTER TABLE public.articles ADD COLUMN IF NOT EXISTS importance INTEGER;
 ALTER TABLE public.articles ADD COLUMN IF NOT EXISTS ai_summary TEXT;
 ALTER TABLE public.articles ADD COLUMN IF NOT EXISTS beginner_explanation TEXT;
 ALTER TABLE public.articles ADD COLUMN IF NOT EXISTS why_it_matters TEXT;
+ALTER TABLE public.articles ADD COLUMN IF NOT EXISTS image_url TEXT;
 
 CREATE TABLE IF NOT EXISTS public.companies (
     id SERIAL PRIMARY KEY,

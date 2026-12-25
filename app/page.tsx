@@ -2,13 +2,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Ink, { Logomark } from "../components/Ink";
+import EditionActivity from "../components/EditionActivity";
 import AnswerMarkdown from "../components/AnswerMarkdown";
 import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePreview";
 import ReadAloud from "../components/ReadAloud";
 import ThemeControl from "../components/ThemeControl";
 import NewsReel from "../components/NewsReel";
-import SignalAtlas, { CoverageRow } from "../components/SignalAtlas";
-import SignalArtwork from "../components/SignalArtwork";
+import { CoverageRow } from "../components/SignalAtlas";
+import ArticleImage from "../components/ArticleImage";
+import SpotlightDeck from "../components/SpotlightDeck";
 import { FeedSkeleton, GlideTabs, HoldConfirmButton, LiquidHeart, MagneticButton } from "../components/MotionControls";
 import {
   getArticles,
@@ -30,12 +33,12 @@ type Message = {
 };
 
 const navigation = [
-  { label: "Home", icon: "⌂" },
-  { label: "Explore", icon: "⌕" },
-  { label: "Companies", icon: "▦" },
-  { label: "AI Assistant", icon: "✳" },
-  { label: "Saved", icon: "♡" },
-];
+  { label: "Home", icon: "home" },
+  { label: "Explore", icon: "explore" },
+  { label: "Companies", icon: "company" },
+  { label: "AI Assistant", icon: "ai" },
+  { label: "Saved", icon: "heart" },
+] as const;
 
 function formatDate(value: string | null) {
   if (!value) return "Undated";
@@ -53,92 +56,76 @@ function timestamp(value: string | null) {
   return Date.parse(value ?? "") || 0;
 }
 
-function NewsCard({
-    article,
-    featuredCard = false,
-    animateArt = false,
-    bookmarked, onBookmark, onHeadline, onOpen, onCompany,
-  }: {
-    article: Article;
-    featuredCard?: boolean;
-    animateArt?: boolean;
-    bookmarked: boolean;
-    onBookmark: () => void;
-    onHeadline: () => void;
-    onOpen: () => void;
-    onCompany: (name: string) => void;
-  }) {
-    return (
-      <article
-        className={`news-card spotlight-card ${featuredCard ? "featured-card" : ""}`}
-        onPointerMove={event => {
-          if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-          const card = event.currentTarget;
-          const bounds = card.getBoundingClientRect();
-          card.style.setProperty("--glow-x", `${event.clientX - bounds.left}px`);
-          card.style.setProperty("--glow-y", `${event.clientY - bounds.top}px`);
-        }}
-      >
-        <div className="card-meta">
-          <span className="category-label">
-            {article.category ?? "Technology"}
-          </span>
+function relativeDate(value: string | null, reference: Date | null) {
+  const published = timestamp(value);
+  if (!published || !reference) return formatDate(value);
+  const elapsed = reference.getTime() - published;
+  if (elapsed < 0 || elapsed >= 7 * 86400000) return formatDate(value);
+  if (elapsed < 60000) return "Just published";
+  if (elapsed < 3600000) return `${Math.floor(elapsed / 60000)}m ago`;
+  if (elapsed < 86400000) return `${Math.floor(elapsed / 3600000)}h ago`;
+  return `${Math.floor(elapsed / 86400000)}d ago`;
+}
 
-          <button
-            className="icon-button heart-button"
-            type="button" aria-pressed={bookmarked}
-            aria-label={
-              bookmarked
-                ? "Remove bookmark"
-                : "Bookmark article"
-            }
-            onClick={onBookmark}
-          >
-            <LiquidHeart active={bookmarked} />
-          </button>
-        </div>
-
-        <button
-          className="card-headline"
-          onClick={onHeadline}
-        >
-          {article.title}
-        </button>
-
-        <p className="card-summary">
-          {article.ai_summary ?? article.beginner_explanation ??
-            "Read the story for more information."}
-        </p>
-
-        <div className="card-tags">
-          {article.companies.slice(0, 3).map((name) => (
-            <button
-              key={name}
-              onClick={() => onCompany(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-
-        <div className="story-art-panel">
-          <SignalArtwork seed={article.id} category={article.category} animate={animateArt} />
-        </div>
-
-        <div className="card-footer">
-          <span>
-            {article.source} · {formatDate(article.published_at)}
-          </span>
-
-          <button onClick={onOpen}>
-            Read →
-          </button>
-        </div>
-      </article>
-    );
-  }
+function NewsCard({ article, reference, previewed, bookmarked, onBookmark, onHeadline, onOpen, onCompany, onAsk }: {
+  article: Article; reference: Date | null; previewed?: boolean; bookmarked: boolean;
+  onBookmark: () => void; onHeadline: () => void; onOpen: () => void;
+  onCompany: (name: string) => void; onAsk: () => void;
+}) {
+  return <article className="news-card editorial-card" data-previewed={previewed}>
+    <button className="card-visual" tabIndex={-1} aria-label={`Open ${article.title}`} onClick={onOpen}>
+      <ArticleImage article={article} className="card-photo" />
+    </button>
+    <div className="story-content">
+      <div className="card-meta">
+        <span className="category-label">{article.category ?? "Technology"}</span>
+        <button className="icon-button heart-button" type="button" aria-pressed={bookmarked}
+          aria-label={bookmarked ? "Remove bookmark" : "Bookmark article"} onClick={onBookmark}><LiquidHeart active={bookmarked} /></button>
+      </div>
+      <button className="card-headline" aria-pressed={previewed} aria-controls={previewed === undefined ? undefined : "search-preview"} onClick={onHeadline}>{article.title}</button>
+      <p className="card-summary">{article.ai_summary ?? article.beginner_explanation ?? "Read the story for more information."}</p>
+      <div className="card-tags">{article.companies.slice(0, 3).map(name => <button key={name} onClick={() => onCompany(name)}>{name}</button>)}</div>
+      <div className="story-source"><span>{article.source}</span><span className="source-separator" aria-hidden="true">·</span><time title={formatDate(article.published_at)} dateTime={article.published_at ?? undefined}>{relativeDate(article.published_at, reference)}</time></div>
+      <div className="card-footer">
+        <button className="story-read" onClick={onOpen}>Read briefing <span aria-hidden="true">↗</span></button>
+        <button className="story-ask" onClick={onAsk}><Ink name="ai" size={16} /> Ask AI</button>
+      </div>
+    </div>
+  </article>;
+}
 
 export default function Home() {
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchPanel = useRef<HTMLElement>(null);
+
+  function previewResult(article: Article) {
+    setSearchPreview(article);
+    // Wait until the updated details element has mounted, including after a
+    // previously collapsed preview. Do not steal focus while typing a query.
+    requestAnimationFrame(() => {
+      const rail = searchPanel.current;
+      if (!rail) return;
+      const preview = rail.querySelector("details");
+      if (preview) preview.open = true;
+      rail.scrollTop = 0;
+      if (window.matchMedia("(max-width: 1050px)").matches) {
+        preview?.querySelector("summary")?.focus({ preventScroll: true });
+        rail.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      }
+    });
+  }
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input,textarea,select"))) return;
+      if (event.key === "/") {
+        event.preventDefault();
+        searchInput.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const [articles, setArticles] = useState<Article[]>([]);
   const [activeNav, setActiveNav] = useState("Home");
   const [category, setCategory] = useState("All");
@@ -179,6 +166,8 @@ export default function Home() {
   const healthRequest = useRef<AbortController | null>(null);
   const [refreshError, setRefreshError] = useState("");
   const loadingRef = useRef(false);
+  const indexedIds = useRef<Set<number> | null>(null);
+  const [newStoryCount, setNewStoryCount] = useState(0);
   const [selectedText, setSelectedText] = useState("");
   const [chatExcerpt, setChatExcerpt] = useState("");
   const readerRef = useRef<HTMLElement | null>(null);
@@ -192,7 +181,13 @@ export default function Home() {
     }
     try {
       const result = await getArticles(100);
-      setArticles(result.articles ?? []);
+      const latestArticles = result.articles ?? [];
+      if (indexedIds.current) {
+        const previous = indexedIds.current;
+        setNewStoryCount(latestArticles.filter(article => !previous.has(article.id)).length);
+      }
+      indexedIds.current = new Set(latestArticles.map(article => article.id));
+      setArticles(latestArticles);
       setLastChecked(new Date());
       healthRequest.current?.abort();
       const controller = new AbortController();
@@ -220,6 +215,7 @@ export default function Home() {
       void loadNews();
       // Preferences are read after hydration; no user chat is stored.
       try {
+        setMotionPlaying(localStorage.getItem("synaptix-wire") !== "off");
         const stored = JSON.parse(localStorage.getItem("synaptix-bookmarks") ?? "[]");
         if (Array.isArray(stored)) setSaved(stored.filter((id) => typeof id === "number"));
       } catch {
@@ -395,24 +391,26 @@ export default function Home() {
   }
 
   const featuredCandidates = activeNav === "Home" && category === "All" && !search && !company
-    ? filtered.slice(0, 5)
+    ? (() => {
+        const newest = filtered.slice(0, 5);
+        // Prefer a real publisher photograph in the opening edition, while
+        // retaining the four newest stories and keeping all others in the feed.
+        if (!newest.some(article => article.image_url)) {
+          const photographed = filtered.slice(5, 15).find(article => article.image_url);
+          if (photographed) return [...newest.slice(0, 4), photographed];
+        }
+        return newest;
+      })()
     : [];
-  const featured = featuredCandidates.find(article => article.id === featuredId) ?? featuredCandidates[0] ?? null;
+  const featured = featuredCandidates.find(article => article.id === featuredId) ?? featuredCandidates.find(article => !!article.image_url) ?? featuredCandidates[0] ?? null;
   const featuredIndex = featured ? featuredCandidates.findIndex(article => article.id === featured.id) : 0;
-  function stepFeatured(direction: number) {
-    if (featuredCandidates.length < 2) return;
-    const next = (featuredIndex + direction + featuredCandidates.length) % featuredCandidates.length;
-    setFeaturedId(featuredCandidates[next].id);
-  }
 
   const filteredPreview = search.trim() && activeNav === "Explore"
     ? filtered.find((a) => a.id === searchPreview?.id) ?? filtered[0] ?? null
     : null;
   const activePreview = previewSource ? previewArticle : chatContext;
 
-  const feed = featured
-    ? filtered.filter((a) => a.id !== featured.id)
-    : filtered;
+  const feed = featured ? filtered.filter(a => !featuredCandidates.some(candidate => candidate.id === a.id)) : filtered;
 
   function navigate(label: string) {
     setActiveNav(label);
@@ -425,6 +423,7 @@ export default function Home() {
     setCompany("");
     setSearch("");
     setVisibleCount(12);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function toggleSaved(id: number) {
@@ -447,7 +446,7 @@ export default function Home() {
   function openArticle(article: Article) {
     setSelectedText("");
     setSelected(article);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }
 
   function openAI(article?: Article, excerpt = "") {
@@ -534,61 +533,34 @@ export default function Home() {
 
   return (
     <main className={`synaptix-app ${showTicker ? "has-news-ticker" : ""}`}>
-      <aside className="sidebar">
-        <button className="brand" onClick={() => navigate("Home")}>
-          <span className="brand-mark">S</span>
-          <span>
-            <strong>Synaptix</strong>
-            <small>Intelligence. Connected.</small>
-          </span>
-        </button>
-
-        <div className="nav-label">WORKSPACE</div>
-
-        <nav className="navigation">
-          {navigation.map((item) => (
-            <button
-              key={item.label}
-              className={activeNav === item.label ? "active" : ""}
-              onClick={() => navigate(item.label)}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              {item.label}
-
-              {item.label === "Saved" && saved.length > 0 && (
-                <small className="nav-count">{saved.length}</small>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <span className="avatar">R</span>
-          <div>
-            <strong>My workspace</strong>
-            <small>Personal edition</small>
-          </div>
-        </div>
-      </aside>
-
       <section className="workspace">
-        <header className="header">
-          <button
-            className="mobile-logo"
-            onClick={() => navigate("Home")}
-          >
-            <span className="brand-mark">S</span>
-            Synaptix
-          </button>
-
+        <header className="header magazine-header">
+          <div className="magazine-header-inner">
+            <button className="magazine-brand" onClick={() => navigate("Home")} aria-label="Synaptix home">
+              <Logomark /><strong>Synaptix</strong>
+            </button>
+            <nav className="magazine-nav" aria-label="Main navigation">
+              {navigation.filter(item => item.label !== "AI Assistant").map(item => <button key={item.label} aria-current={activeNav === item.label ? "page" : undefined}
+                onClick={() => navigate(item.label)}>
+                {item.label}
+                {item.label === "Saved" && saved.length > 0 && <small>{saved.length}</small>}
+              </button>)}
+            </nav>
           <div className="global-search" data-filled={!!search.trim()}>
-            <span>⌕</span>
-            <input
-              placeholder="Search news, companies, technologies..."
+            <Ink name="search" size={17} />
+            <input ref={searchInput} aria-keyshortcuts="/"
+              placeholder="Search"
+              onKeyDown={event => {
+                if (event.key === "Escape") {
+                  if (search) { setSearch(""); setSearchPreview(null); }
+                  else event.currentTarget.blur();
+                }
+              }}
               value={search}
               maxLength={250}
               aria-label="Search news"
               onChange={(event) => {
+                window.scrollTo({ top: 0, behavior: "instant" });
                 setActiveNav("Explore");
                 setSelected(null);
                 setCompany("");
@@ -598,23 +570,34 @@ export default function Home() {
                 setVisibleCount(12);
               }}
             />
+            {search
+              ? <button className="search-clear" aria-label="Clear search" onClick={() => {setSearch(""); setSearchPreview(null); searchInput.current?.focus();}}><Ink name="close" size={16}/></button>
+              : <kbd aria-hidden="true">/</kbd>}
           </div>
 
           <button
             className="header-refresh motion-refresh"
             type="button" data-busy={loading} aria-busy={loading}
-            aria-label={loading ? "Refreshing news" : "Refresh news"}
+            title="Refresh news" aria-label={loading ? "Refreshing news" : "Refresh news"}
             onClick={() => void loadNews()}
             disabled={loading}
           >
-            {loading ? <span className="progress-track" aria-hidden="true"><i /></span> : <>↻ <span>Refresh</span></>}
+            {loading ? <span className="progress-track" aria-hidden="true"><i /></span> : <Ink name="refresh" size={20} />}
           </button>
 
-          <ThemeControl />
-          <span className="avatar">R</span>
+          <ThemeControl animate={motionPlaying} onAnimate={enabled => {
+            setMotionPlaying(enabled);
+            try { localStorage.setItem("synaptix-wire", enabled ? "on" : "off"); } catch { /* Session only */ }
+          }} />
+          <MagneticButton className="header-ask" aria-label="Ask Synaptix AI Assistant" onClick={() => openAI()}>
+            <Ink name="ai" /> Ask Synaptix
+          </MagneticButton>
+          </div>
         </header>
 
-        <div className={`workspace-content ${activeNav === "Home" && !selected ? "home-ambient" : ""}`}>
+        {showTicker && <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
+          playing={motionPlaying} />}
+        <div className={`workspace-content ${activeNav === "Home" && !selected ? "editorial-home" : ""}`}>
           {activeNav === "AI Assistant" ? (
             <section className={`ai-workspace ${activePreview || previewSource ? "with-preview" : ""}`}>
               <div className="chat-main">
@@ -792,6 +775,7 @@ export default function Home() {
               </div>
 
               <h1>{selected.title}</h1>
+              <ArticleImage article={selected} priority className="reader-photo" />
 
               <div className="reader-actions">
                 <MagneticButton className="primary-button" type="button" onClick={() => openAI(selected)}>
@@ -850,75 +834,49 @@ export default function Home() {
             </section>
           ) : (
             <>
-              <div className={`page-heading ${activeNav === "Home" ? "home-hero" : ""} ${activeNav === "Home" && articles.length > 0 ? "with-signal-atlas" : ""}`}
-                onPointerMove={event => {
-                  if (activeNav !== "Home" || event.pointerType !== "mouse" ||
-                      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-                  const hero = event.currentTarget;
-                  const bounds = hero.getBoundingClientRect();
-                  hero.style.setProperty("--hero-light-x", `${event.clientX - bounds.left}px`);
-                  hero.style.setProperty("--hero-light-y", `${event.clientY - bounds.top}px`);
-                }}
-                onPointerLeave={event => {
-                  event.currentTarget.style.removeProperty("--hero-light-x");
-                  event.currentTarget.style.removeProperty("--hero-light-y");
-                }}>
-                {activeNav === "Home" && <SignalArtwork seed={17} category={null} animate={showTicker && motionPlaying} hero />}
-                <div className="heading-copy">
-                  <span className="eyebrow">
-                    TECHNOLOGY INTELLIGENCE
-                  </span>
-                  <h1>
-                    {activeNav === "Home"
-                      ? <>Your daily <span className="hero-accent">intelligence.</span></>
-                      : activeNav}
-                  </h1>
-                  <p>
-                    {activeNav === "Home"
-                      ? "Discover, understand and connect what matters."
-                      : activeNav === "Saved"
-                        ? "Your personal reading collection."
-                        : activeNav === "Companies"
-                          ? "Discover companies featured in our coverage."
-                          : "Explore the world of technology."}
-                  </p>
-                  {activeNav === "Home" && <div className="hero-actions">
-                    <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>
-                      ✳ Ask Synaptix
-                    </MagneticButton>
-                  </div>}
+              {activeNav === "Home" ? (
+                <div className="editorial-masthead">
+                  <div className="masthead-main">
+                    <div className="edition-byline">
+                      <div className="edition-date">{lastChecked ? lastChecked.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Technology news"}</div>
+                      {lastChecked && (
+                        <details onBlur={event => {
+                          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+                        }} onKeyDown={event => {
+                          if (event.key === "Escape") event.currentTarget.open = false;
+                        }} className="edition-status" data-alert={!!refreshError || ["error", "degraded"].includes(newsHealth?.worker_status ?? "")}>
+                          <summary><Ink name="clock" size={14} />{refreshError ? "Refresh failed" : ["error", "degraded"].includes(newsHealth?.worker_status ?? "") ? "Refresh incomplete" : newsHealth?.worker_status === "running" ? "Refreshing sources" : "Checked " + lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            {newStoryCount > 0 && <b>+{newStoryCount} new</b>}<Ink name="right" size={12}/></summary>
+                          <p className="feed-freshness" role="status" data-worker={newsHealth?.worker_status ?? "unknown"}>
+                          <span className="feed-freshness-dot" aria-hidden="true" />
+                          Indexed feed checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
+                          {newsHealth?.worker_status === "running" ? " Source refresh in progress." : ""}
+                          {newsHealth?.worker_status === "not_started" || newsHealth?.worker_status === "not_configured"
+                            ? " Automatic source refresh is not running." : ""}
+                          {newsHealth?.worker_status === "degraded" || newsHealth?.worker_status === "error"
+                            ? " The last source refresh did not fully complete." : ""}
+                          {newsHealth?.last_successful_cycle_at && timestamp(newsHealth.last_successful_cycle_at)
+                            ? ` Last successful source refresh: ${new Date(newsHealth.last_successful_cycle_at).toLocaleString()}.` : ""}
+                          {articles.length > 0 && !timestamp(articles[0].published_at)
+                            ? " Latest publication time unavailable."
+                            : articles.length > 0 && timestamp(articles[0].published_at) < lastChecked.getTime() - 86400000
+                            ? " Latest indexed news is over 24 hours old." : ""}
+                          {newStoryCount > 0 ? ` ${newStoryCount} stories newly appearing in the feed.` : ""}
+                          {refreshError ? ` ${refreshError}` : ""}
+                          </p>
+                        </details>
+                      )}
+                    </div>
+                    <h1>Daily <span>Briefing</span></h1>
+                  </div>
+                  {lastChecked && articles.length > 0 && <EditionActivity reference={lastChecked} articles={articles} explore={() => navigate("Explore")} />}
                 </div>
+              ) : <div className="page-heading">
+                <div className="heading-copy"><h1>{activeNav}</h1><p>{activeNav === "Saved" ? "Your personal reading collection." : activeNav === "Companies" ? "Discover companies featured in our coverage." : "Explore the world of technology."}</p></div>
+                <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>✳ Ask Synaptix</MagneticButton>
+              </div>}
 
-                {activeNav === "Home" && articles.length > 0 ? (
-                  <SignalAtlas topics={topics} total={articles.length} onBrowse={() => navigate("Explore")} onTopic={name => {
-                    navigate("Explore"); setCategory(name);
-                  }} />
-                ) : activeNav !== "Home" ? (
-                  <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>
-                    ✳ Ask Synaptix
-                  </MagneticButton>
-                ) : null}
-              </div>
-
-              {lastChecked && (
-                <p className="feed-freshness" role="status" data-worker={newsHealth?.worker_status ?? "unknown"}>
-                  <span className="feed-freshness-dot" aria-hidden="true" />
-                  Indexed feed checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
-                  {newsHealth?.worker_status === "running" ? " Source refresh in progress." : ""}
-                  {newsHealth?.worker_status === "not_started" || newsHealth?.worker_status === "not_configured"
-                    ? " Automatic source refresh is not running." : ""}
-                  {newsHealth?.worker_status === "degraded" || newsHealth?.worker_status === "error"
-                    ? " The last source refresh did not fully complete." : ""}
-                  {newsHealth?.last_successful_cycle_at && timestamp(newsHealth.last_successful_cycle_at)
-                    ? ` Last successful source refresh: ${new Date(newsHealth.last_successful_cycle_at).toLocaleString()}.` : ""}
-                  {articles.length > 0 && !timestamp(articles[0].published_at)
-                    ? " Latest publication time unavailable."
-                    : articles.length > 0 && timestamp(articles[0].published_at) < lastChecked.getTime() - 86400000
-                    ? " Latest indexed news is over 24 hours old." : ""}
-                  {refreshError ? ` ${refreshError}` : ""}
-                </p>
-              )}
-
+              {activeNav !== "Home" && refreshError && <p className="feed-freshness" role="status">{refreshError}</p>}
               {loading ? (
                 <FeedSkeleton featured={activeNav === "Home"} />
               ) : error ? (
@@ -977,44 +935,32 @@ export default function Home() {
                     </div>
                   )}
 
-                  <div className="dashboard">
+                  {featured && <SpotlightDeck articles={featuredCandidates} index={featuredIndex} select={setFeaturedId}
+                    open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
+                    research={(prompt) => { openAI(); setQuestion(prompt); }}
+                    reference={article => relativeDate(article.published_at, lastChecked)} />}
+                  <div className={filteredPreview ? "dashboard search-results" : "dashboard"}>
                     <section className="feed">
-                      {featured && (
-                        <div className="featured-section">
-                          <div className="section-heading">
-                            <h2>Featured story</h2>
-                            {featuredCandidates.length > 1 && <div className="featured-controls" role="group" aria-label="Featured story navigation">
-                              <span className="featured-position" aria-live="polite">{featuredIndex + 1} / {featuredCandidates.length}</span>
-                              <button type="button" aria-label="Previous featured story" onClick={() => stepFeatured(-1)}>‹</button>
-                              <button type="button" aria-label="Next featured story" onClick={() => stepFeatured(1)}>›</button>
-                            </div>}
-                          </div>
-                          <NewsCard key={featured.id} article={featured} featuredCard animateArt={showTicker && motionPlaying} bookmarked={saved.includes(featured.id)}
-                            onBookmark={() => toggleSaved(featured.id)}
-                            onHeadline={() => openArticle(featured)}
-                            onOpen={() => openArticle(featured)}
-                            onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
-                        </div>
-                      )}
 
-                      <div className="section-heading">
+                      {(!featured || feed.length > 0) && <div className="section-heading">
                         <h2>
                           {activeNav === "Saved"
                             ? "Saved stories"
-                            : "Latest developments"}
+                            : search.trim() ? "Search results" : "Latest developments"}
                         </h2>
-                        <span>{filtered.length}{currentRemote?.hasMore ? "+" : ""} STORIES</span>
-                      </div>
+                        <span>{feed.length}{currentRemote?.hasMore ? "+" : ""} {feed.length === 1 && !currentRemote?.hasMore ? "STORY" : "STORIES"}</span>
+                      </div>}
 
                       <div className={`news-grid ${activeNav === "Home" ? "editorial-feed" : ""}`} aria-busy={remotePending}>
                         {feed.slice(0, visibleCount).map((article) => (
-                          <NewsCard key={article.id} article={article} animateArt={showTicker && motionPlaying} bookmarked={saved.includes(article.id)}
+                          <NewsCard key={article.id} article={article} reference={lastChecked} bookmarked={saved.includes(article.id)}
+                            previewed={filteredPreview ? filteredPreview.id === article.id : undefined}
                             onBookmark={() => toggleSaved(article.id)}
                             onHeadline={() => {
-                              if (search.trim() && activeNav === "Explore") setSearchPreview(article);
+                              if (filteredPreview) previewResult(article);
                               else openArticle(article);
                             }}
-                            onOpen={() => openArticle(article)}
+                            onOpen={() => openArticle(article)} onAsk={() => openAI(article)}
                             onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
                         ))}
                       </div>
@@ -1038,7 +984,9 @@ export default function Home() {
                       )}
                     </section>
 
-                    <aside className={`right-rail ${filteredPreview ? "has-search-preview" : ""}`}>
+                    <aside ref={searchPanel} id={filteredPreview ? "search-preview" : undefined}
+                      aria-label={filteredPreview ? "Search preview" : "Related coverage"}
+                      className={`right-rail ${filteredPreview ? "has-search-preview" : ""}`}>
                       {company && activeNav === "Explore" && <section className="rail-card">
                         <div className="section-heading"><h2>{company}</h2></div>
                         <p className="muted">Technology coverage in the indexed articles.</p>
@@ -1095,7 +1043,7 @@ export default function Home() {
                         ))}
                       </section>
 
-                      <section className="rail-card ai-promo">
+                      {!featured && <section className="rail-card ai-promo">
                         <span className="eyebrow">✳ SYNAPTIX AI</span>
                         <h2>Go beyond the headlines.</h2>
                         <p>
@@ -1105,7 +1053,7 @@ export default function Home() {
                         <button onClick={() => openAI()}>
                           Start researching ↗
                         </button>
-                      </section>
+                      </section>}
                     </aside>
                   </div>
                 </>
@@ -1115,20 +1063,17 @@ export default function Home() {
         </div>
       </section>
 
-      {showTicker && (
-        <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
-          playing={motionPlaying} onPlayingChange={setMotionPlaying} />
-      )}
-
       <nav className="mobile-nav">
         {navigation.map((item) => (
           <button
             key={item.label}
+            aria-current={activeNav === item.label ? "page" : undefined}
+            aria-label={item.label}
             className={activeNav === item.label ? "active" : ""}
-            onClick={() => navigate(item.label)}
+            onClick={() => item.label === "AI Assistant" ? openAI() : navigate(item.label)}
           >
-            <span>{item.icon}</span>
-            <small>{item.label}</small>
+            <Ink name={item.icon} size={21} />
+            <small>{item.label === "AI Assistant" ? "Ask AI" : item.label}</small>
           </button>
         ))}
       </nav>
