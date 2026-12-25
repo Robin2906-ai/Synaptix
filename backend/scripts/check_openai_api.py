@@ -21,6 +21,7 @@ energy efficiency for modern AI applications.
 """
 
     response = client.chat.completions.create(
+        store=False,
         model=model,
         max_completion_tokens=500,
         reasoning_effort="low",

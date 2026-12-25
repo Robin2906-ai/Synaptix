@@ -1,0 +1,180 @@
+name: Synaptix verification
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: synaptix-verification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17-bookworm
+        env:
+          POSTGRES_DB: synaptix_test
+          POSTGRES_USER: synaptix_test
+          POSTGRES_PASSWORD: disposable-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synaptix_test -d synaptix_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      OPENAI_API_KEY: ""
+      TAVILY_API_KEY: ""
+      OPENAI_MODEL: gpt-6-luna
+      SYNAPTIX_DEPLOYMENT_MODE: local
+      SYNAPTIX_EXPERIMENTAL_RESEARCH: "0"
+      DATABASE_URL: "dbname=synaptix_test user=synaptix_test password=disposable-ci-only host=127.0.0.1 port=5432"
+      SYNAPTIX_TEST_DATABASE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -r backend/requirements-dev.txt
+      - run: python -m pip check
+      - working-directory: backend
+        run: python -m compileall -q .
+      - working-directory: backend
+        run: python -m unittest discover -s . -v
+      - working-directory: backend
+        run: python scripts/check_bootstrap_ci.py
+      - name: Cache public local retrieval model weights (no credentials)
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/synaptix-hf
+          key: synaptix-local-models-minilm-2026-v1
+      - name: Measure real MiniLM and cross-encoder retrieval on temporary labeled corpus
+        working-directory: backend
+        env:
+          HF_HOME: ${{ runner.temp }}/synaptix-hf
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HF_HUB_DOWNLOAD_TIMEOUT: "60"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: python synthetic_retrieval_eval.py --apply
+      - name: Audit installed Python dependencies
+        run: |
+          python -m pip install pip-audit
+          python -m pip_audit --skip-editable --progress-spinner off
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_API_URL: /api
+      NEXT_PUBLIC_SYNAPTIX_BETA_MODE: "0"
+      NEXT_PUBLIC_SYNAPTIX_PUBLIC_MODE: "1"
+      NEXT_PUBLIC_SYNAPTIX_STREAM: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: node scripts/test_chat_client.mjs
+      - run: node scripts/test_theme.mjs
+      - working-directory: scripts
+        run: python -m unittest test_load_probe -v
+      - name: Validate local launcher plans without services or credentials
+        run: |
+          bash -n scripts/run_local.sh
+          SYNAPTIX_PYTHON=/missing bash scripts/run_local.sh --plan | grep -q 'News collection disabled'
+          SYNAPTIX_PYTHON=/missing bash scripts/run_local.sh --news --plan | grep -q '48/day'
+      - run: npm run build
+      - run: npm run lint
+      # Report known advisories independently of the build result.
+      - name: Audit production dependencies
+        if: always()
+        run: npm audit --omit=dev --audit-level=high
+      - name: Audit all dependencies
+        if: always()
+        run: npm audit --audit-level=high
+
+
+  container-smoke:
+    needs: [frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      SYNAPTIX_DB_PASSWORD: disposable-ci-only
+      SYNAPTIX_CHAT_LIMIT_STORAGE: postgres
+      SYNAPTIX_INVITE_TOKEN_HASHES: "f2a9f824ef3a622e1808314153bf541014ac2588412ac294d37fd67ebf4b2a2d"
+      OPENAI_API_KEY: ""
+      TAVILY_API_KEY: ""
+      OPENAI_MODEL: gpt-6-luna
+      SYNAPTIX_EXPERIMENTAL_RESEARCH: "0"
+      SYNAPTIX_PORT: "3000"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up --build -d
+      - name: Verify isolated stack without paid API calls
+        run: |
+          curl --retry 20 --retry-all-errors --retry-delay 3 --max-time 10 --fail -sS http://127.0.0.1:3000/api/health/ready | python -c "import json,sys; assert json.load(sys.stdin)['status']=='ready'"
+          curl --fail -sS http://127.0.0.1:3000/ -o /tmp/synaptix-ci.html
+          grep -q 'Synaptix' /tmp/synaptix-ci.html
+          curl --fail -sS http://127.0.0.1:3000/api/articles | python -c "import json,sys; assert json.load(sys.stdin)['count']==0"
+          curl --fail -sS -H 'Content-Type: application/json' --data '{"query":"test"}' http://127.0.0.1:3000/api/articles/search | python -c "import json,sys; assert json.load(sys.stdin)['count']==0"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"question":"test"}' http://127.0.0.1:3000/api/chat)" = 401
+          echo "Disposable container smoke passed: gateway, frontend, readiness, feed, search, unauthorized chat."
+      - name: Measure bounded local API traffic without chatbot requests
+        run: python scripts/load_probe.py --base http://127.0.0.1:3000/api --requests 24 --workers 4 --apply
+
+      - name: Seed synthetic CI articles
+        run: |
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U synaptix -d synaptix <<'SQL'
+          INSERT INTO articles (title, description, url, source, published_at, is_tech, category, companies, technologies, importance, ai_summary, beginner_explanation, why_it_matters)
+          VALUES
+            ('Synaptix fixture: Aurora processor', 'Synthetic processor', 'https://example.invalid/aurora', 'CI fixture', NOW(), TRUE, 'Semiconductors', ARRAY['Aurora'], ARRAY['Processor'], 8, 'A synthetic processor used to test the news reader.', 'An example computing component.', 'This fixture verifies the application.'),
+            ('Synaptix fixture: Cedar network', 'Synthetic network', 'https://example.invalid/cedar', 'CI fixture', NOW() - INTERVAL '1 day', TRUE, 'Networking', ARRAY['Cedar'], ARRAY['Network'], 5, 'A synthetic networking story.', 'An example network.', 'This fixture verifies search.');
+          SQL
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install browser test tools
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Browser release smoke (desktop and mobile emulation)
+        run: python scripts/browser_smoke.py
+      - name: Diagnostic output from disposable stack
+        if: failure()
+        run: docker compose logs --tail=80
+      - name: Backup and restore drill (disposable database only)
+        run: |
+          set -eu
+          umask 077
+          trap 'rm -f /tmp/synaptix-ci-backup.dump' EXIT
+          docker compose exec -T db pg_dump -U synaptix -d synaptix -Fc --exclude-table-data=public.synaptix_chat_leases --exclude-table-data=public.synaptix_refresh_budget --exclude-table-data=public.synaptix_news_skip --exclude-table-data=public.synaptix_refresh_state > /tmp/synaptix-ci-backup.dump
+          docker compose exec -T db createdb -U synaptix synaptix_restore_ci
+          docker compose exec -T db pg_restore -U synaptix -d synaptix_restore_ci --exit-on-error --no-owner --no-acl < /tmp/synaptix-ci-backup.dump
+          test "$(docker compose exec -T db psql -U synaptix -d synaptix_restore_ci -Atqc 'SELECT COUNT(*) FROM articles')" = 2
+          test "$(docker compose exec -T db psql -U synaptix -d synaptix_restore_ci -Atqc 'SELECT COUNT(*) FROM synaptix_chat_leases')" = 0
+          echo "Disposable database backup and restore verified; ephemeral quota rows excluded."
+      - name: Validate production edge configuration without exposing ports
+        env:
+          SYNAPTIX_DOMAIN: synaptix.example.invalid
+          SYNAPTIX_TLS_EMAIL: test@example.invalid
+        run: |
+          docker compose -f compose.yaml -f compose.production.yaml --profile public-edge config --quiet
+          SYNAPTIX_PUBLIC_SESSION_KEY=abababababababababababababababababababababababababababababababab OPENAI_API_KEY=disposable-ci-placeholder docker compose -f compose.yaml -f compose.public.yaml --profile public-edge config --quiet
+          docker run --rm -e SYNAPTIX_DOMAIN -e SYNAPTIX_TLS_EMAIL -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Stop disposable CI stack
+        if: always()
+        run: docker compose down --volumes

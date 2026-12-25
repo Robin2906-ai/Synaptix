@@ -1,11 +1,18 @@
 import os
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+import asyncio
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.background import BackgroundTask
+from pydantic import BaseModel, Field
 import psycopg
 
 from openai_config import load_project_env
-from research_engine import answer_question
+from research_engine import answer_question, stream_answer_events
+from chat_guard import GuardError, get_chat_gate
+from request_limits import ChatBodyLimitMiddleware
 
 load_project_env()
 
@@ -14,10 +21,22 @@ load_project_env()
 # APP
 # ============================================================
 
+@asynccontextmanager
+async def lifespan(_app):
+    if os.getenv("SYNAPTIX_WARM_LOCAL_MODELS") == "1":
+        from model_warmup import warm_models
+        report = await asyncio.to_thread(
+            warm_models, reranker=os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") == "1"
+        )
+        print("Local retrieval warmup:", report)
+    yield
+
+
 app = FastAPI(
-    title="Tech Intelligence API",
+    title="Synaptix Technology Intelligence API",
     description="AI-powered technology intelligence backend",
-    version="1.0.0",
+    version="1.1.0",
+    lifespan=lifespan,
 )
 
 
@@ -25,16 +44,53 @@ app = FastAPI(
 # CORS
 # ============================================================
 
+app.add_middleware(ChatBodyLimitMiddleware)
+origins = [
+    value.strip() for value in os.getenv(
+        "SYNAPTIX_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",") if value.strip() and value.strip() != "*"
+]
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    CORSMiddleware, allow_origins=origins, allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request, _error):
+    # FastAPI's default validation response may echo invalid submitted values.
+    return JSONResponse({"detail": "Invalid request."}, status_code=422)
+
+
+def acquire_chat(authorization, http_request):
+    try:
+        gate = get_chat_gate()
+        key = gate.policy.public_session_key
+        if key:
+            from public_sessions import COOKIE_NAME, issue_token, session_digest
+            cookie = http_request.cookies.get(COOKIE_NAME)
+            new = session_digest(key, cookie) is None
+            token = issue_token(key) if new else cookie
+            return gate.acquire("Bearer " + token, newly_issued=new), token if new else None
+        return gate.acquire(authorization), None
+    except GuardError as error:
+        headers = {}
+        if error.retry_after is not None:
+            headers["Retry-After"] = str(error.retry_after)
+        if error.status == 401:
+            headers["WWW-Authenticate"] = "Bearer"
+        raise HTTPException(status_code=error.status, detail=str(error), headers=headers) from None
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Chat access is not configured.") from None
+
+
+def set_free_cookie(response, token):
+    if token:
+        from public_sessions import COOKIE_NAME, COOKIE_PATH, TTL_SECONDS
+        response.set_cookie(COOKIE_NAME, token, max_age=TTL_SECONDS, secure=True,
+                            httponly=True, samesite="strict", path=COOKIE_PATH)
+    response.headers["Cache-Control"] = "no-store"
 
 
 # ============================================================
@@ -42,7 +98,7 @@ app.add_middleware(
 # ============================================================
 
 def get_connection():
-    return psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"))
+    return psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"), connect_timeout=5)
 
 
 # ============================================================
@@ -51,6 +107,7 @@ def get_connection():
 
 class ChatRequest(BaseModel):
     question: str
+    conversation_context: str = ""
 
 
 # ============================================================
@@ -65,69 +122,152 @@ def root():
     }
 
 
+@app.get("/health/live")
+def health_live():
+    return {"status": "online"}
+
+
+@app.get("/health/ready")
+def health_ready():
+    from db_setup import schema_status
+    try:
+        if not get_chat_gate().ready():
+            return JSONResponse({"status": "not_ready"}, status_code=503)
+        with get_connection() as connection:
+            connection.read_only = True
+            status = schema_status(connection)
+        if not status["ready"]:
+            return JSONResponse({"status": "not_ready"}, status_code=503)
+        return {"status": "ready"}
+    except Exception as error:
+        print(f"READINESS ERROR: {type(error).__name__}")
+        return JSONResponse({"status": "not_ready"}, status_code=503)
+
+
+@app.get("/health/news")
+def health_news():
+    from refresh_status import read_status
+    try:
+        with get_connection() as connection:
+            return read_status(connection)
+    except Exception as error:
+        print(f"NEWS HEALTH ERROR: {type(error).__name__}")
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+
+
 # ============================================================
 # ARTICLES
 # ============================================================
 
-@app.get("/articles")
-def get_articles(limit: int = 12):
+ARTICLE_COLUMNS = """
+    id, title, source, url, category, companies, technologies, importance,
+    ai_summary, beginner_explanation, why_it_matters, published_at
+"""
 
+
+def serialize_article(row):
+    return {
+        "id": row[0], "title": row[1], "source": row[2], "url": row[3],
+        "category": row[4], "companies": row[5] or [], "technologies": row[6] or [],
+        "importance": row[7] or 1, "ai_summary": row[8],
+        "beginner_explanation": row[9], "why_it_matters": row[10],
+        "published_at": row[11],
+    }
+
+
+@app.get("/articles")
+def get_articles(limit: int = Query(default=12, ge=1, le=200)):
     connection = get_connection()
     cursor = connection.cursor()
-
-    cursor.execute(
-        """
-        SELECT
-            id,
-            title,
-            source,
-            url,
-            category,
-            companies,
-            technologies,
-            importance,
-            ai_summary,
-            beginner_explanation,
-            why_it_matters,
-            published_at
-        FROM articles
-        WHERE is_tech = TRUE
-        ORDER BY published_at DESC NULLS LAST, importance DESC
-        LIMIT %s
-        """,
-        (limit,)
-    )
-
-    rows = cursor.fetchall()
-
-    cursor.close()
-    connection.close()
-
-    articles = []
-
-    for row in rows:
-
-        articles.append(
-            {
-                "id": row[0],
-                "title": row[1],
-                "source": row[2],
-                "url": row[3],
-                "category": row[4],
-                "companies": row[5] or [],
-                "technologies": row[6] or [],
-                "importance": row[7] or 1,
-                "ai_summary": row[8],
-                "beginner_explanation": row[9],
-                "why_it_matters": row[10],
-                "published_at": row[11],
-            }
+    try:
+        cursor.execute(
+            f"""SELECT {ARTICLE_COLUMNS}
+            FROM articles WHERE is_tech = TRUE
+            ORDER BY published_at DESC NULLS LAST, importance DESC, id DESC
+            LIMIT %s""",
+            (limit,),
         )
+        articles = [serialize_article(row) for row in cursor.fetchall()]
+    finally:
+        cursor.close()
+        connection.close()
+    return {"count": len(articles), "articles": articles}
 
-    return {
-        "count": len(articles),
-        "articles": articles,
-    }
+
+class ArticleSearchRequest(BaseModel):
+    # POST instead of GET keeps user-entered search terms out of URLs and access logs.
+    query: str = Field(default="", max_length=250)
+    category: str = Field(default="", max_length=100)
+    company: str = Field(default="", max_length=200)
+    ids: list[int] | None = Field(default=None, max_length=200)
+    sort: str = Field(default="latest", pattern="^(latest|impact)$")
+    offset: int = Field(default=0, ge=0, le=10000)
+    limit: int = Field(default=50, ge=1, le=100)
+
+
+@app.post("/articles/search")
+def search_articles(request: ArticleSearchRequest):
+    """Read-only database-wide news search. No LLM, embedding, or web calls."""
+    if request.ids is not None and not request.ids:
+        return {"count": 0, "articles": [], "has_more": False}
+    where = ["is_tech = TRUE"]
+    params = []
+    terms = request.query.lower().split()[:12]
+    for term in terms:
+        # Literal substring matching; wildcard characters are not SQL operators.
+        where.append("""strpos(lower(concat_ws(' ', title, source, category,
+                     ai_summary, beginner_explanation, why_it_matters,
+                     array_to_string(companies, ' '), array_to_string(technologies, ' '))), %s) > 0""")
+        params.append(term)
+    if request.company.strip():
+        where.append("EXISTS (SELECT 1 FROM unnest(companies) AS names(name) WHERE lower(name) = lower(%s))")
+        params.append(request.company.strip())
+    if request.category.strip() and request.category != "All":
+        where.append("category = %s")
+        params.append(request.category)
+    if request.ids is not None:
+        where.append("id = ANY(%s)")
+        params.append([value for value in request.ids if value > 0])
+    order = ("importance DESC NULLS LAST, published_at DESC NULLS LAST, id DESC"
+             if request.sort == "impact" else
+             "published_at DESC NULLS LAST, importance DESC NULLS LAST, id DESC")
+    try:
+        with get_connection() as connection:
+            connection.read_only = True
+            with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL statement_timeout = '5s'")
+                cursor.execute(
+                    f"SELECT {ARTICLE_COLUMNS} FROM articles WHERE {' AND '.join(where)} "
+                    f"ORDER BY {order} LIMIT %s OFFSET %s",
+                    (*params, request.limit + 1, request.offset),
+                )
+                rows = cursor.fetchall()
+    except Exception as error:
+        print(f"NEWS SEARCH ERROR: {type(error).__name__}")
+        raise HTTPException(status_code=503, detail="News search is unavailable.") from None
+    articles = [serialize_article(row) for row in rows[:request.limit]]
+    return {"count": len(articles), "articles": articles, "has_more": len(rows) > request.limit}
+
+
+@app.get("/articles/{article_id}")
+def get_article(article_id: int):
+    if article_id <= 0:
+        raise HTTPException(status_code=404, detail="Article not found.")
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            f"""SELECT {ARTICLE_COLUMNS}
+            FROM articles WHERE is_tech = TRUE AND id = %s""",
+            (article_id,),
+        )
+        row = cursor.fetchone()
+    finally:
+        cursor.close()
+        connection.close()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Article not found.")
+    return serialize_article(row)
 
 
 # ============================================================
@@ -135,18 +275,26 @@ def get_articles(limit: int = 12):
 # ============================================================
 
 @app.post("/chat")
-def chat(request: ChatRequest):
+def chat(request: ChatRequest, http_request: Request, response: Response, authorization: str | None = Header(default=None)):
 
     question = request.question.strip()
+
+    if len(request.conversation_context) > 4000:
+        return {"error": "Conversation context is too long."}
+
+    if len(question) > 8000:
+        return {"error": "Question is too long. Maximum 8000 characters."}
 
     if not question:
         return {
             "answer": "Please enter a technology question."
         }
 
+    lease, token = acquire_chat(authorization, http_request)
+    set_free_cookie(response, token)
     try:
 
-        answer = answer_question(question)
+        answer = answer_question(question, **({"conversation_context": request.conversation_context} if request.conversation_context else {}))
 
         return {
             "answer": answer
@@ -160,3 +308,32 @@ def chat(request: ChatRequest):
             "answer": "Sorry, I was unable to generate an answer.",
             "error": "Unable to generate an answer.",
         }
+    finally:
+        lease.release()
+
+@app.post("/chat/stream")
+def chat_stream(request: ChatRequest, http_request: Request, authorization: str | None = Header(default=None)):
+    if os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") != "1":
+        raise HTTPException(status_code=409, detail="Experimental streaming is disabled.")
+    question = request.question.strip()
+    if not question or len(question) > 8000 or len(request.conversation_context) > 4000:
+        raise HTTPException(status_code=400, detail="Enter a question of 1–8000 characters.")
+    lease, token = acquire_chat(authorization, http_request)
+
+    def guarded_events():
+        try:
+            yield from stream_answer_events(question, **(
+                {"conversation_context": request.conversation_context}
+                if request.conversation_context else {}
+            ))
+        finally:
+            lease.release()
+
+    response = StreamingResponse(
+        guarded_events(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        background=BackgroundTask(lease.release),
+    )
+    set_free_cookie(response, token)
+    return response

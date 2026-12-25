@@ -1,53 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Synaptix
 
-## Getting Started
+Technology intelligence for curious readers, students and professionals. Robin Bavarva and Saumya Shah are building a news briefing and AI research workspace combining curated technology sources, beginner explanations, source previews, local semantic search and scenario analysis.
 
-First, run the development server:
+## Architecture
+
+Next.js and TypeScript frontend · Python/FastAPI · PostgreSQL + pgvector · local MiniLM 384-dimensional embeddings · experimental hybrid retrieval and local cross-encoder reranking · direct OpenAI API (`OPENAI_MODEL=gpt-6-luna`) · optional Tavily web research.
+
+See [Architecture](ARCHITECTURE.md), [Benchmark](BENCHMARK.md) and [Roadmap](ROADMAP.md).
+
+## Start the existing Mac development setup
+
+The canonical backend is `technews-frontend/backend`; keep the existing virtual environment, keys and database in place.
+
+Terminal 1:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd ~/technews-project/technews-frontend/backend
+../../venv/bin/uvicorn api:app --host 127.0.0.1 --port 8000 --reload --no-access-log
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Terminal 2:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+cd ~/technews-project/technews-frontend
+npm ci
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open http://localhost:3000. The backend defaults to the existing `technews` PostgreSQL database unless `DATABASE_URL` is configured. Direct OpenAI and Tavily secrets belong in the private project-root `.env`, never the frontend.
 
-## Learn More
+## Automatic news refresh on the existing Mac setup
 
-To learn more about Next.js, take a look at the following resources:
+For a single supervised terminal, run `bash scripts/run_local.sh` from the repository root. Add `--news` only after preparing the operational database tables, or `--news --plan` to preview without starting anything. The worker's daily allowance is bounded; Ctrl+C stops all launched services. The launcher binds to localhost and never migrates databases or installs dependencies.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The indexed feed polls every 60 seconds; RSS collection is a separate, explicitly enabled worker. First run `../../venv/bin/python refresh_news.py --check` from `backend/` (read-only; no paid calls). Add `--probe-feeds` for a no-LLM RSS diagnostic. Follow the [local refresh troubleshooting and safe activation instructions](docs/RELEASE_OPERATIONS.md#troubleshoot-the-existing-mac-installation) to back up the actual target database, prepare the required tables, and enable a bounded news schedule.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Private beta and fresh installation
 
-## Deploy on Vercel
+Read the [private-beta setup and release checklist](docs/BETA_LAUNCH.md) before starting a new database or using Docker. The beta configuration binds only to localhost; it is not a public production deployment.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Tests
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+cd backend
+../../venv/bin/python -m unittest discover -s . -v
+../../venv/bin/python -m compileall -q .
+cd ..
+node scripts/test_chat_client.mjs
+npm run build
+npm run lint
+```
 
-## V5 Retrieval Improvements
+Mocked automated tests do not require paid API calls. See [December 24 development handover](docs/DEVELOPMENT_HANDOVER_2026-12-24.md) for experiments, limitations and previous progress.
 
-Synaptix is an AI-powered technology intelligence platform.
+## Privacy and research
 
-- Intelligent local query routing
-- Adaptive semantic retrieval
-- Content cleaning and optimized chunking
-- Local 384-dimensional MiniLM embeddings
-- Context budgeting and deduplication
-- GPT-6 Luna generation
-- 79 passing automated tests in the V5 development run
+The application does not persist chat messages or search queries by design. The browser remembers bookmark IDs and the theme only. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
 
-The experimental V2 index reduced retrieved context
-tokens by 57.48% in a ten-question benchmark.
+## Release operations
 
-See BENCHMARK.md for results and limitations.
+The optional continuous news worker, durable chat quotas, startup model prewarming,
+synthetic live-model benchmark, independent relevance calibration, HTTPS edge
+candidate and recovery drill are documented in [Release operations](docs/RELEASE_OPERATIONS.md).
+The default setup remains local and does not send automated paid requests. Do not
+activate staging/public infrastructure without the required review and credentials.
+
+## Limited-free public release candidate
+
+For the founder-approved target of a public free tier on an existing server, see
+[Public free launch](docs/PUBLIC_FREE_LAUNCH.md). The separate public Compose
+overlay requires HTTPS, a private signing key and persistent PostgreSQL quotas.
+No actual server has been deployed. Private beta remains available.

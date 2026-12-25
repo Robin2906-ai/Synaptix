@@ -1,5 +1,6 @@
 
 from transformers import AutoTokenizer
+from threading import Lock
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
@@ -7,16 +8,19 @@ CHUNK_SIZE = 200
 CHUNK_OVERLAP = 40
 
 _tokenizer = None
+_tokenizer_lock = Lock()
 
 
 def get_tokenizer():
     global _tokenizer
 
     if _tokenizer is None:
-        _tokenizer = AutoTokenizer.from_pretrained(
-            MODEL_NAME,
-            use_fast=True
-        )
+        with _tokenizer_lock:
+            if _tokenizer is None:
+                _tokenizer = AutoTokenizer.from_pretrained(
+                    MODEL_NAME,
+                    use_fast=True
+                )
 
     return _tokenizer
 

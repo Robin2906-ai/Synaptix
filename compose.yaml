@@ -1,0 +1,93 @@
+# Isolated local/private beta. No database or backend host port.
+services:
+  db:
+    image: pgvector/pgvector:pg17-bookworm
+    environment:
+      POSTGRES_DB: synaptix
+      POSTGRES_USER: synaptix
+      POSTGRES_PASSWORD: ${SYNAPTIX_DB_PASSWORD:?Set a strong database password}
+    volumes:
+      - synaptix_db:/var/lib/postgresql/data
+      - ./backend/schema_bootstrap.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U synaptix -d synaptix"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "dbname=synaptix host=db user=synaptix"
+      PGPASSWORD: ${SYNAPTIX_DB_PASSWORD:?Set a strong database password}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      SYNAPTIX_DEPLOYMENT_MODE: beta
+      SYNAPTIX_BETA_TOKEN: ${SYNAPTIX_BETA_TOKEN:-}
+      SYNAPTIX_INVITE_TOKEN_HASHES: ${SYNAPTIX_INVITE_TOKEN_HASHES:-}
+      SYNAPTIX_INVITE_PER_MINUTE: ${SYNAPTIX_INVITE_PER_MINUTE:-4}
+      SYNAPTIX_INVITE_PER_DAY: ${SYNAPTIX_INVITE_PER_DAY:-20}
+      SYNAPTIX_INVITE_CONCURRENT: ${SYNAPTIX_INVITE_CONCURRENT:-1}
+      SYNAPTIX_CHAT_PER_MINUTE: ${SYNAPTIX_CHAT_PER_MINUTE:-12}
+      SYNAPTIX_CHAT_PER_DAY: ${SYNAPTIX_CHAT_PER_DAY:-100}
+      SYNAPTIX_CHAT_LIMIT_STORAGE: ${SYNAPTIX_CHAT_LIMIT_STORAGE:-memory}
+      SYNAPTIX_CHAT_CONCURRENT: ${SYNAPTIX_CHAT_CONCURRENT:-2}
+      SYNAPTIX_WARM_LOCAL_MODELS: ${SYNAPTIX_WARM_LOCAL_MODELS:-0}
+      SYNAPTIX_EXPERIMENTAL_RESEARCH: ${SYNAPTIX_EXPERIMENTAL_RESEARCH:-0}
+      SYNAPTIX_RELAXED_KEYWORDS: ${SYNAPTIX_RELAXED_KEYWORDS:-0}
+      HF_HOME: /home/app/.cache/huggingface
+      SYNAPTIX_ALLOWED_ORIGINS: ""
+    volumes:
+      - model_cache:/home/app/.cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 15s
+      timeout: 8s
+      retries: 10
+    restart: unless-stopped
+  news-worker:
+    profiles: ["news"]
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "dbname=synaptix host=db user=synaptix"
+      PGPASSWORD: ${SYNAPTIX_DB_PASSWORD:?Set a strong database password}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+      SYNAPTIX_ENABLE_AUTO_REFRESH: ${SYNAPTIX_ENABLE_AUTO_REFRESH:-0}
+      HF_HOME: /home/app/.cache/huggingface
+    command: ["python", "refresh_news.py", "--continuous", "--apply", "--daily-ai-budget", "${SYNAPTIX_REFRESH_DAILY_BUDGET:-24}", "--max-ai-calls", "${SYNAPTIX_REFRESH_BATCH:-4}", "--interval-minutes", "${SYNAPTIX_REFRESH_INTERVAL_MINUTES:-30}", "--max-age-hours", "72"]
+    volumes:
+      - model_cache:/home/app/.cache
+    restart: "on-failure:3"
+  frontend:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_API_URL: /api
+        NEXT_PUBLIC_SYNAPTIX_BETA_MODE: "1"
+        NEXT_PUBLIC_SYNAPTIX_STREAM: ${SYNAPTIX_EXPERIMENTAL_RESEARCH:-0}
+    restart: unless-stopped
+  gateway:
+    image: nginx:stable-alpine
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${SYNAPTIX_PORT:-3000}:8080"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+volumes:
+  synaptix_db:
+  model_cache:

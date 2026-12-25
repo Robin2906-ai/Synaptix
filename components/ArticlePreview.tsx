@@ -1,0 +1,55 @@
+import type { Article, SourceArticle } from "../lib/api";
+import ReadAloud from "./ReadAloud";
+
+export function safeLink(url: string) {
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && !parsed.username && !parsed.password ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function briefingText(article: Article) {
+  return [article.title, article.ai_summary, article.beginner_explanation, article.why_it_matters]
+    .filter(Boolean).join(".\n\n");
+}
+
+export default function ArticlePreview({ article, source, onRead, onAsk, onClose, loading = false }: {
+  article: Article | null;
+  source?: SourceArticle | null;
+  onRead?: () => void;
+  onAsk?: () => void;
+  onClose?: () => void;
+  loading?: boolean;
+}) {
+  const title = article?.title ?? source?.title;
+  const url = article?.url ?? source?.url;
+  const href = url ? safeLink(url) : null;
+
+  if (!title) return null;
+  return (
+    <details className="article-preview rail-card" open>
+      <summary>Story preview</summary>
+      <div className="preview-heading">
+        <span className="category-label">{article?.category ?? source?.category ?? "Technology"}</span>
+        {onClose && <button className="preview-close" type="button" onClick={onClose} aria-label="Close preview">×</button>}
+      </div>
+      <h2>{title}</h2>
+      <p className="muted">{article?.source ?? source?.source}
+        {article?.published_at ? ` · ${new Date(article.published_at).toLocaleDateString()}` : ""}</p>
+      {loading && <p role="status">Loading story context…</p>}
+      {article && <>
+        <p>{article.ai_summary ?? article.beginner_explanation ?? "No summary available."}</p>
+        {article.why_it_matters && <><h3>Why it matters</h3><p>{article.why_it_matters}</p></>}
+        <ReadAloud key={article.id} text={briefingText(article)} />
+      </>}
+      {!article && !loading && <p>Source metadata only. Read the original report for full context.</p>}
+      <div className="preview-actions">
+        {onRead && <button type="button" className="secondary-button" onClick={onRead}>Open story</button>}
+        {onAsk && <button type="button" className="primary-button" onClick={onAsk}>Ask AI</button>}
+        {href && <a className="original-link" href={href} target="_blank" rel="noopener noreferrer">Original source ↗</a>}
+      </div>
+    </details>
+  );
+}

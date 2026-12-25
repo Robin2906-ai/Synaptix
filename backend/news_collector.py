@@ -1,11 +1,15 @@
 import argparse
-from datetime import datetime
+import hashlib
+from datetime import datetime, timedelta, timezone
 import os
 
 import feedparser
 import psycopg
 
-from ai_analyzer import analyze_article
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+
+from ai_analyzer import analyze_article, validate_analysis
 from openai_config import load_project_env
 
 
@@ -22,18 +26,34 @@ def published_at(entry):
     parsed = entry.get("published_parsed") or entry.get("updated_parsed")
     if not parsed:
         return None
-    return datetime(*parsed[:6])
+    try:
+        return datetime(*parsed[:6])
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def article_values(entry, source_name):
     """Normalize a feed entry dictionary or return None if missing required fields."""
-    title = (entry.get("title") or "").strip()
-    url = (entry.get("link") or "").strip()
-    if not title or not url:
+    title = entry.get("title") or ""
+    url = entry.get("link") or ""
+    if not isinstance(title, str) or not isinstance(url, str):
         return None
-    description = (
-        entry.get("summary") or entry.get("description") or ""
-    ).strip()
+    title, url = title.strip(), url.strip()
+    try:
+        parsed = urlparse(url)
+        valid = parsed.scheme in {"http", "https"} and bool(parsed.hostname) and not parsed.username and not parsed.password
+    except ValueError:
+        return None
+    if not title or not valid or len(url) > 4000:
+        return None
+    description = entry.get("summary") or entry.get("description") or ""
+    if not isinstance(description, str):
+        description = ""
+    # Bound untrusted publisher-provided model input and exclude database-invalid NULs.
+    title = title.replace("\x00", "")[:500].strip()
+    description = description.replace("\x00", "")[:12000].strip()
+    if not title or "\x00" in url:
+        return None
     return {
         "title": title,
         "description": description,
@@ -43,10 +63,34 @@ def article_values(entry, source_name):
     }
 
 
-def collect_news(limit=10):
+def fetch_feed(url):
+    # The source list is fixed; cap response size and request time.
+    request = Request(url, headers={"User-Agent": "Synaptix RSS reader/1.0"})
+    with urlopen(request, timeout=15) as response:
+        payload = response.read(4 * 1024 * 1024 + 1)
+    if len(payload) > 4 * 1024 * 1024:
+        raise ValueError("Feed exceeds size limit")
+    feed = feedparser.parse(payload)
+    if not feed.entries and (getattr(feed, "bozo", False) or not getattr(feed, "version", "")):
+        raise ValueError("Invalid RSS response")
+    return feed
+
+
+def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejections=False, source_offset=0, reserve_analysis=None):
     """Collect recent RSS stories, classify/analyze new ones, and store in PostgreSQL."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Feed limit must be between 1 and 100.")
+    if max_ai_calls is not None and (type(max_ai_calls) is not int or max_ai_calls < 0):
+        raise ValueError("Invalid analysis call budget.")
+    if max_age_hours is not None and (type(max_age_hours) is not int or max_age_hours <= 0):
+        raise ValueError("Invalid age limit.")
+    if type(source_offset) is not int or source_offset < 0:
+        raise ValueError("Invalid source offset.")
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    cutoff = now - timedelta(hours=max_age_hours) if max_age_hours else None
+    future_limit = now + timedelta(hours=2)
     load_project_env()
-    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"))
+    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"), connect_timeout=5, autocommit=True)
     cursor = connection.cursor()
 
     new_articles = 0
@@ -55,14 +99,31 @@ def collect_news(limit=10):
     invalid_articles = 0
     non_tech_articles = 0
     ai_errors = 0
+    ai_calls = 0
+    feed_errors = 0
+    budget_skipped = 0
+    cached_rejections = 0
+    budget_exhausted = False
+    seen_urls = set()
 
     try:
-        for source_name, rss_url in sources.items():
+        ordered_sources = list(sources.items())
+        if ordered_sources:
+            offset = source_offset % len(ordered_sources)
+            ordered_sources = ordered_sources[offset:] + ordered_sources[:offset]
+        if cache_rejections:
+            cursor.execute("DELETE FROM synaptix_news_skip WHERE expires_at <= CURRENT_TIMESTAMP")
+        for source_name, rss_url in ordered_sources:
             print("\n========================================")
             print(f"Collecting from: {source_name}")
             print("========================================")
 
-            feed = feedparser.parse(rss_url)
+            try:
+                feed = fetch_feed(rss_url)
+            except Exception as error:
+                feed_errors += 1
+                print(f"Feed unavailable: {type(error).__name__}")
+                continue
             print(f"Found {len(feed.entries)} articles in RSS feed")
             print(f"Processing first {limit} articles")
 
@@ -72,6 +133,19 @@ def collect_news(limit=10):
                     print("⚠️ Skipping invalid article")
                     invalid_articles += 1
                     continue
+
+                if values["published_at"] is not None and values["published_at"] > future_limit:
+                    invalid_articles += 1
+                    continue
+                if cutoff is not None and (
+                    values["published_at"] is None or values["published_at"] < cutoff
+                ):
+                    old_articles += 1
+                    continue
+                if values["url"] in seen_urls:
+                    existing_articles += 1
+                    continue
+                seen_urls.add(values["url"])
 
                 cursor.execute(
                     """
@@ -87,12 +161,29 @@ def collect_news(limit=10):
                     existing_articles += 1
                     continue
 
+                fingerprint = None
+                if cache_rejections:
+                    fingerprint = hashlib.sha256(values["url"].encode("utf-8")).hexdigest()
+                    cursor.execute("SELECT 1 FROM synaptix_news_skip WHERE url_hash = %s AND expires_at > CURRENT_TIMESTAMP", (fingerprint,))
+                    if cursor.fetchone():
+                        cached_rejections += 1
+                        continue
+
+                if budget_exhausted or (max_ai_calls is not None and ai_calls >= max_ai_calls):
+                    budget_skipped += 1
+                    continue
+                if reserve_analysis is not None and not reserve_analysis():
+                    budget_exhausted = True
+                    budget_skipped += 1
+                    continue
+                ai_calls += 1
                 print(f"\n🤖 Analyzing: {values['title'][:70]}")
                 try:
                     analysis = analyze_article(
                         values["title"],
                         values["description"],
                     )
+                    analysis = validate_analysis(analysis)
                 except Exception as error:
                     print(f"❌ AI error: {type(error).__name__}")
                     ai_errors += 1
@@ -102,6 +193,12 @@ def collect_news(limit=10):
                 if not is_tech:
                     print("🚫 Not technology — skipped")
                     non_tech_articles += 1
+                    if cache_rejections:
+                        cursor.execute("""
+                            INSERT INTO synaptix_news_skip (url_hash, expires_at)
+                            VALUES (%s, CURRENT_TIMESTAMP + INTERVAL '7 days')
+                            ON CONFLICT (url_hash) DO UPDATE SET expires_at = EXCLUDED.expires_at
+                        """, (fingerprint,))
                     continue
 
                 category = analysis.get("category", "")
@@ -159,7 +256,7 @@ def collect_news(limit=10):
                 else:
                     existing_articles += 1
 
-        connection.commit()
+        # Each successful insert is already durable in autocommit mode.
     finally:
         cursor.close()
         connection.close()
@@ -173,11 +270,22 @@ def collect_news(limit=10):
     print(f"🚫 Non-tech articles skipped: {non_tech_articles}")
     print(f"⚠️ Invalid articles skipped: {invalid_articles}")
     print(f"❌ AI errors: {ai_errors}")
+    print(f"Feed errors: {feed_errors}")
+    print(f"Analysis calls attempted: {ai_calls}")
+    print(f"Deferred by budget: {budget_skipped}")
+    print(f"Cached non-technology stories skipped: {cached_rejections}")
     print("============================================")
+    return {"new_articles": new_articles, "existing_articles": existing_articles,
+            "old_articles": old_articles, "invalid_articles": invalid_articles,
+            "non_tech_articles": non_tech_articles, "ai_errors": ai_errors,
+            "feed_errors": feed_errors, "ai_calls": ai_calls,
+            "budget_skipped": budget_skipped, "cached_rejections": cached_rejections}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Collect recent tech news stories.")
     parser.add_argument("--limit", type=int, default=10, help="Items per RSS source.")
+    parser.add_argument("--max-ai-calls", type=int, default=None)
+    parser.add_argument("--max-age-hours", type=int, default=None)
     args = parser.parse_args()
-    collect_news(limit=args.limit)
+    collect_news(limit=args.limit, max_ai_calls=args.max_ai_calls, max_age_hours=args.max_age_hours)

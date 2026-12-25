@@ -1,0 +1,30 @@
+# Explicit, reviewed public-edge candidate; never run this file by accident.
+# Supply real DNS, TLS contact, invitation digests and private credentials.
+# Base Compose continues binding its gateway only to the loopback interface.
+services:
+  backend:
+    environment:
+      SYNAPTIX_DEPLOYMENT_MODE: pilot
+      SYNAPTIX_CHAT_LIMIT_STORAGE: postgres
+      SYNAPTIX_BETA_TOKEN: ""
+      SYNAPTIX_INVITE_TOKEN_HASHES: ${SYNAPTIX_INVITE_TOKEN_HASHES:?Individual invitations are required}
+  edge:
+    profiles: ["public-edge"]
+    image: caddy:2-alpine
+    environment:
+      SYNAPTIX_DOMAIN: ${SYNAPTIX_DOMAIN:?Set your approved production domain}
+      SYNAPTIX_TLS_EMAIL: ${SYNAPTIX_TLS_EMAIL:?Set your TLS administrative contact}
+    depends_on:
+      gateway:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - edge_data:/data
+      - edge_config:/config
+    restart: unless-stopped
+volumes:
+  edge_data:
+  edge_config:

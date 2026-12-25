@@ -64,6 +64,18 @@ class ImportSafetyTests(unittest.TestCase):
             "web_scraper",
             "web_search",
             "what_if_engine",
+            "hybrid_retrieval",
+            "local_reranker",
+            "evidence_validator",
+            "benchmark_hybrid",
+            "optimized_research",
+            "chat_stream",
+            "refresh_news",
+            "update_chunk_index",
+            "query_router",
+            "durable_chat_guard",
+            "refresh_budget",
+            "release_evaluation",
         ]
         fail_db = MagicMock(side_effect=AssertionError("DB connect called on import"))
         fail_openai = MagicMock(side_effect=AssertionError("OpenAI called on import"))
@@ -95,6 +107,10 @@ class ImportSafetyTests(unittest.TestCase):
 
 
 class OpenAIConfigTests(unittest.TestCase):
+    def test_flat_container_root_is_supported(self):
+        self.assertEqual(openai_config.resolve_project_root("/app/openai_config.py"), Path("/app"))
+        self.assertEqual(openai_config.resolve_project_root("/project/technews-frontend/backend/openai_config.py"), Path("/project"))
+
     def test_root_env_path_resolution_independent_of_cwd(self):
         self.assertEqual(openai_config.ROOT_ENV_PATH, ROOT_DIR / ".env")
         orig_cwd = os.getcwd()
@@ -169,6 +185,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             result = ai_analyzer.analyze_article("Title", "Desc")
         self.assertTrue(result["is_tech"])
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 1000)
         self.assertEqual(kwargs["reasoning_effort"], "low")
@@ -192,6 +209,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             clean_companies.clean_companies()
 
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 300)
         self.assertEqual(kwargs["reasoning_effort"], "low")
@@ -210,6 +228,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             )
         self.assertIn("Company briefing", result)
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 1600)
 
@@ -222,6 +241,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             result = rag_engine.generate_answer("What is CUDA?", "ARTICLE 1")
         self.assertIn("Grounded answer", result)
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 1200)
 
@@ -236,6 +256,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
             )
         self.assertIn("Scenario analysis", result)
         kwargs = mock_client.chat.completions.create.call_args.kwargs
+        self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 1800)
 
@@ -284,7 +305,7 @@ class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
             }
         ]
         with (
-            patch.dict(os.environ, {"ENABLE_RESEARCH_BENCHMARK": "0"}),
+            patch.dict(os.environ, {"ENABLE_RESEARCH_BENCHMARK": "0", "SYNAPTIX_EXPERIMENTAL_RESEARCH": "0"}),
             patch.object(research_engine, "client", mock_client),
             patch.object(research_engine, "retrieve_articles", return_value=fake_db_rows),
             patch.object(research_engine, "search_web", return_value=fake_web),
@@ -307,6 +328,7 @@ class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
     def test_opt_in_benchmark_mode_records_without_logging_question(self):
         mock_client, fake_db_rows = self._mock_research_calls()
         with (
+            patch.dict(os.environ, {"SYNAPTIX_EXPERIMENTAL_RESEARCH": "0"}),
             patch.object(research_engine, "client", mock_client),
             patch.object(research_engine, "retrieve_articles", return_value=fake_db_rows),
             patch.object(research_engine, "search_web", return_value=[]),

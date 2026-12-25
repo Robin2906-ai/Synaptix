@@ -1,10 +1,16 @@
 
 from web_search import get_client
+from source_validation import clean_web_result
 
 
 def scrape_websites(results, batch_size=5):
 
     extracted = {}
+    results = [cleaned for item in results if (cleaned := clean_web_result(item)) is not None]
+    if not results:
+        return []
+    if type(batch_size) is not int or not 1 <= batch_size <= 5:
+        raise ValueError("Invalid extraction batch size")
 
     urls = list(dict.fromkeys(
         item["url"]
@@ -20,13 +26,14 @@ def scrape_websites(results, batch_size=5):
 
         try:
 
-            response = client.extract(urls=batch)
+            response = client.extract(urls=batch, timeout=15)
 
-            for item in response.get("results", []):
-
-                extracted[item["url"]] = item.get(
-                    "raw_content", ""
-                )
+            for item in response.get("results", []) or []:
+                if not isinstance(item, dict) or item.get("url") not in batch:
+                    continue
+                raw = item.get("raw_content")
+                if isinstance(raw, str):
+                    extracted[item["url"]] = raw[:16000]
 
         except Exception as error:
 

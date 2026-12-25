@@ -1,6 +1,7 @@
+import os
 import psycopg
 
-from openai_config import OPENAI_MODEL, get_openai_client
+from openai_config import OPENAI_MODEL, get_openai_client, load_project_env
 
 
 # ============================================
@@ -24,7 +25,8 @@ def _get_client():
 
 def get_company_articles(company_name):
 
-    connection = psycopg.connect("dbname=technews")
+    load_project_env()
+    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"), connect_timeout=5)
     cursor = connection.cursor()
 
     cursor.execute(
@@ -129,6 +131,7 @@ Why It Matters:
 def generate_company_intelligence(company_name, context):
 
     response = _get_client().chat.completions.create(
+        store=False,
         model=MODEL,
         max_completion_tokens=1600,
         messages=[

@@ -1,0 +1,44 @@
+# Explicit public, limited-free release on an approved existing server.
+# Use with compose.yaml ONLY, not compose.production.yaml (invite pilot).
+services:
+  backend:
+    environment:
+      SYNAPTIX_DEPLOYMENT_MODE: public
+      SYNAPTIX_CHAT_LIMIT_STORAGE: postgres
+      SYNAPTIX_BETA_TOKEN: ""
+      SYNAPTIX_INVITE_TOKEN_HASHES: ""
+      SYNAPTIX_PUBLIC_SESSION_KEY: ${SYNAPTIX_PUBLIC_SESSION_KEY:?Set a private random 32-byte hex signing key}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Configure the server-side OpenAI key}
+      SYNAPTIX_CHAT_PER_MINUTE: ${SYNAPTIX_FREE_GLOBAL_PER_MINUTE:-8}
+      SYNAPTIX_CHAT_PER_DAY: ${SYNAPTIX_FREE_GLOBAL_PER_DAY:-60}
+      SYNAPTIX_CHAT_CONCURRENT: ${SYNAPTIX_FREE_GLOBAL_CONCURRENT:-2}
+      SYNAPTIX_FREE_SESSION_PER_MINUTE: ${SYNAPTIX_FREE_SESSION_PER_MINUTE:-1}
+      SYNAPTIX_FREE_SESSION_PER_DAY: ${SYNAPTIX_FREE_SESSION_PER_DAY:-3}
+      SYNAPTIX_FREE_PASSES_PER_DAY: ${SYNAPTIX_FREE_PASSES_PER_DAY:-40}
+      SYNAPTIX_PUBLIC_WEB_RESEARCH: ${SYNAPTIX_PUBLIC_WEB_RESEARCH:-0}
+      ENABLE_RESEARCH_BENCHMARK: "0"
+  frontend:
+    build:
+      args:
+        NEXT_PUBLIC_SYNAPTIX_BETA_MODE: "0"
+        NEXT_PUBLIC_SYNAPTIX_PUBLIC_MODE: "1"
+  edge:
+    profiles: ["public-edge"]
+    image: caddy:2-alpine
+    environment:
+      SYNAPTIX_DOMAIN: ${SYNAPTIX_DOMAIN:?Set your approved production domain}
+      SYNAPTIX_TLS_EMAIL: ${SYNAPTIX_TLS_EMAIL:?Set your TLS administrative contact}
+    depends_on:
+      gateway:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - edge_data:/data
+      - edge_config:/config
+    restart: unless-stopped
+volumes:
+  edge_data:
+  edge_config:

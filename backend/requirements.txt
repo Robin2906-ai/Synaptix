@@ -7,3 +7,6 @@ python-dotenv
 openai
 sentence-transformers
 tavily-python
+# The CPU torch wheel index selected vulnerable setuptools 78.1.0 in CI.
+# Enforce the patched minimum from the installed-environment advisory scan.
+setuptools>=84.1.0

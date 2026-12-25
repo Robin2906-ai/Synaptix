@@ -1,6 +1,8 @@
+import os
 import psycopg
 
 from local_embeddings import get_embedding_model
+from openai_config import load_project_env
 
 
 # ============================================
@@ -18,7 +20,8 @@ def search_articles(query, limit=5):
     ) + "]"
 
     # Connect to database
-    connection = psycopg.connect("dbname=technews")
+    load_project_env()
+    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"), connect_timeout=5)
     cursor = connection.cursor()
 
     # Semantic similarity search
@@ -38,6 +41,7 @@ def search_articles(query, limit=5):
         FROM article_embeddings e
         JOIN articles a
             ON e.article_id = a.id
+        WHERE a.is_tech = TRUE AND e.embedding IS NOT NULL
         ORDER BY e.embedding <=> %s::vector
         LIMIT %s
         """,

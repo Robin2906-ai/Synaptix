@@ -1,0 +1,87 @@
+import os
+import unittest
+from unittest.mock import MagicMock, patch
+from fastapi.testclient import TestClient
+import api
+from chat_stream import event
+from types import SimpleNamespace
+import research_engine
+from query_router import route_query
+
+
+ROW = (1, "Test article", "Example", "https://example.org/a", "AI", [], [], 5,
+       "Summary", "Explanation", "Why it matters", None)
+
+
+class PreviewAndStreamingApiTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(api.app)
+
+    def test_preview_found(self):
+        conn = MagicMock()
+        conn.cursor.return_value.fetchone.return_value = ROW
+        with patch.object(api, "get_connection", return_value=conn):
+            response = self.client.get("/articles/1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["title"], ROW[1])
+        conn.cursor.return_value.close.assert_called_once()
+        conn.close.assert_called_once()
+
+    def test_preview_missing(self):
+        conn = MagicMock()
+        conn.cursor.return_value.fetchone.return_value = None
+        with patch.object(api, "get_connection", return_value=conn):
+            self.assertEqual(self.client.get("/articles/999").status_code, 404)
+
+    def test_limit_bounds(self):
+        with patch.object(api, "get_connection") as db:
+            self.assertEqual(self.client.get("/articles?limit=201").status_code, 422)
+            db.assert_not_called()
+
+    def test_chat_question_length(self):
+        with patch.object(api, "answer_question") as answer:
+            response = self.client.post("/chat", json={"question": "x"*8001})
+            self.assertIn("error", response.json())
+            answer.assert_not_called()
+
+    def test_context_is_forwarded_without_persistence(self):
+        with patch.object(api, "answer_question", return_value=("Answer", [])) as mock:
+            response = self.client.post("/chat", json={"question": "Why?", "conversation_context": "Prior turn"})
+        self.assertEqual(response.status_code, 200)
+        mock.assert_called_once_with("Why?", conversation_context="Prior turn")
+
+    def test_sdk_stream_is_closed_and_only_visible_text_is_emitted(self):
+        stream = MagicMock()
+        stream.__iter__.return_value = iter([
+            SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=None))], usage=None),
+            SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Hello"))], usage=None),
+        ])
+        client = MagicMock()
+        client.chat.completions.create.return_value = stream
+        with patch.object(research_engine, "client", client):
+            result = list(research_engine.stream_research_answer("Question", [], route_query("What is RAM?"),
+                                                                conversation_context="Prior turn"))
+        self.assertEqual(result, ["Hello"])
+        kwargs = client.chat.completions.create.call_args.kwargs
+        self.assertTrue(kwargs["stream"])
+        self.assertIn("Prior turn", kwargs["messages"][-1]["content"])
+        stream.close.assert_called_once()
+
+    def test_stream_disabled_by_default(self):
+        with patch.dict(os.environ, {"SYNAPTIX_EXPERIMENTAL_RESEARCH": "0"}):
+            self.assertEqual(self.client.post("/chat/stream", json={"question": "Test"}).status_code, 409)
+
+    def test_stream_mock_enabled(self):
+        with (patch.dict(os.environ, {"SYNAPTIX_EXPERIMENTAL_RESEARCH": "1"}),
+              patch.object(api, "stream_answer_events", return_value=iter([
+                  event("delta", text="Hello"), event("done", answer="Hello", sources=[])
+              ])) as mock):
+            response = self.client.post("/chat/stream", json={"question": "Test"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("application/x-ndjson", response.headers["content-type"])
+        self.assertIn('"type": "done"', response.text)
+        mock.assert_called_once_with("Test")
+
+
+if __name__ == "__main__":
+    unittest.main()
