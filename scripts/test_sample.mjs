@@ -19,3 +19,40 @@ assert.equal((await demo.searchNews({ids:[found.articles[0].id]})).count,1);
 assert.equal((await demo.searchNews({limit:2})).has_more,true);
 await assert.rejects(demo.searchNews({},AbortSignal.abort()),{name:"AbortError"});
 console.log("Sample feed, offline answers, citations, bookmarks, paging and cancellation passed.");
+
+// Search criteria must intersect, including when a saved list is empty.
+const passkeys = found.articles[0];
+const filters = {
+  query: "  PASSKEYS  ", company: "Apple", category: "Cybersecurity",
+  ids: [passkeys.id],
+};
+assert.deepEqual((await demo.searchNews(filters)).articles, [passkeys]);
+for (const other of [{ ids: [] }, { company: "NASA" }, { category: "Energy" }, { query: "solar storms" }]) {
+  assert.deepEqual((await demo.searchNews({ ...filters, ...other })).articles, []);
+}
+
+// Walk every page, including a partial final page, and check stable tie ordering.
+const expected = [...feed.articles].sort((a, b) => b.importance - a.importance);
+const paged = [];
+for (let offset = 0; offset < expected.length; offset += 5) {
+  const page = await demo.searchNews({ sort: "impact", offset, limit: 5 });
+  assert.equal(page.count, page.articles.length);
+  assert.equal(page.has_more, offset + 5 < expected.length);
+  paged.push(...page.articles);
+}
+assert.deepEqual(paged, expected);
+assert.deepEqual((await demo.searchNews({ sort: "latest" })).articles, feed.articles);
+assert.equal((await demo.searchNews({ offset: expected.length })).has_more, false);
+
+// Unsupported topics should never acquire fabricated citations.
+const unmatched = await demo.askTechAI("quasizygotic");
+assert.equal(typeof unmatched.answer, "string");
+assert.doesNotMatch(unmatched.answer, /\[Article \d+\]/);
+await assert.rejects(demo.getArticle(-1), /unavailable/);
+const stopped = AbortSignal.abort();
+for (const call of [
+  () => demo.askTechAI("passkeys", { signal: stopped }),
+  () => demo.getArticle(passkeys.id, stopped),
+  () => demo.getNewsHealth(stopped),
+]) await assert.rejects(call, { name: "AbortError" });
+console.log("Combined filters, page boundaries, stable ranking and missing evidence passed.");
