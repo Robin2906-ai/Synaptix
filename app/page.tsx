@@ -67,12 +67,12 @@ function relativeDate(value: string | null, reference: Date | null) {
   return `${Math.floor(elapsed / 86400000)}d ago`;
 }
 
-function NewsCard({ article, reference, bookmarked, onBookmark, onHeadline, onOpen, onCompany, onAsk }: {
-  article: Article; reference: Date | null; bookmarked: boolean;
+function NewsCard({ article, reference, previewed, bookmarked, onBookmark, onHeadline, onOpen, onCompany, onAsk }: {
+  article: Article; reference: Date | null; previewed?: boolean; bookmarked: boolean;
   onBookmark: () => void; onHeadline: () => void; onOpen: () => void;
   onCompany: (name: string) => void; onAsk: () => void;
 }) {
-  return <article className="news-card editorial-card">
+  return <article className="news-card editorial-card" data-previewed={previewed}>
     <button className="card-visual" tabIndex={-1} aria-label={`Open ${article.title}`} onClick={onOpen}>
       <ArticleImage article={article} className="card-photo" />
     </button>
@@ -82,7 +82,7 @@ function NewsCard({ article, reference, bookmarked, onBookmark, onHeadline, onOp
         <button className="icon-button heart-button" type="button" aria-pressed={bookmarked}
           aria-label={bookmarked ? "Remove bookmark" : "Bookmark article"} onClick={onBookmark}><LiquidHeart active={bookmarked} /></button>
       </div>
-      <button className="card-headline" onClick={onHeadline}>{article.title}</button>
+      <button className="card-headline" aria-pressed={previewed} aria-controls={previewed === undefined ? undefined : "search-preview"} onClick={onHeadline}>{article.title}</button>
       <p className="card-summary">{article.ai_summary ?? article.beginner_explanation ?? "Read the story for more information."}</p>
       <div className="card-tags">{article.companies.slice(0, 3).map(name => <button key={name} onClick={() => onCompany(name)}>{name}</button>)}</div>
       <div className="story-source"><span>{article.source}</span><span className="source-separator" aria-hidden="true">·</span><time title={formatDate(article.published_at)} dateTime={article.published_at ?? undefined}>{relativeDate(article.published_at, reference)}</time></div>
@@ -96,6 +96,24 @@ function NewsCard({ article, reference, bookmarked, onBookmark, onHeadline, onOp
 
 export default function Home() {
   const searchInput = useRef<HTMLInputElement>(null);
+  const searchPanel = useRef<HTMLElement>(null);
+
+  function previewResult(article: Article) {
+    setSearchPreview(article);
+    // Wait until the updated details element has mounted, including after a
+    // previously collapsed preview. Do not steal focus while typing a query.
+    requestAnimationFrame(() => {
+      const rail = searchPanel.current;
+      if (!rail) return;
+      const preview = rail.querySelector("details");
+      if (preview) preview.open = true;
+      rail.scrollTop = 0;
+      if (window.matchMedia("(max-width: 1050px)").matches) {
+        preview?.querySelector("summary")?.focus({ preventScroll: true });
+        rail.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      }
+    });
+  }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -542,6 +560,7 @@ export default function Home() {
               maxLength={250}
               aria-label="Search news"
               onChange={(event) => {
+                window.scrollTo({ top: 0, behavior: "instant" });
                 setActiveNav("Explore");
                 setSelected(null);
                 setCompany("");
@@ -920,24 +939,25 @@ export default function Home() {
                     open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
                     research={(prompt) => { openAI(); setQuestion(prompt); }}
                     reference={article => relativeDate(article.published_at, lastChecked)} />}
-                  <div className="dashboard">
+                  <div className={filteredPreview ? "dashboard search-results" : "dashboard"}>
                     <section className="feed">
 
                       {(!featured || feed.length > 0) && <div className="section-heading">
                         <h2>
                           {activeNav === "Saved"
                             ? "Saved stories"
-                            : "Latest developments"}
+                            : search.trim() ? "Search results" : "Latest developments"}
                         </h2>
-                        <span>{feed.length}{currentRemote?.hasMore ? "+" : ""} STORIES</span>
+                        <span>{feed.length}{currentRemote?.hasMore ? "+" : ""} {feed.length === 1 && !currentRemote?.hasMore ? "STORY" : "STORIES"}</span>
                       </div>}
 
                       <div className={`news-grid ${activeNav === "Home" ? "editorial-feed" : ""}`} aria-busy={remotePending}>
                         {feed.slice(0, visibleCount).map((article) => (
                           <NewsCard key={article.id} article={article} reference={lastChecked} bookmarked={saved.includes(article.id)}
+                            previewed={filteredPreview ? filteredPreview.id === article.id : undefined}
                             onBookmark={() => toggleSaved(article.id)}
                             onHeadline={() => {
-                              if (search.trim() && activeNav === "Explore") setSearchPreview(article);
+                              if (filteredPreview) previewResult(article);
                               else openArticle(article);
                             }}
                             onOpen={() => openArticle(article)} onAsk={() => openAI(article)}
@@ -964,7 +984,9 @@ export default function Home() {
                       )}
                     </section>
 
-                    <aside className={`right-rail ${filteredPreview ? "has-search-preview" : ""}`}>
+                    <aside ref={searchPanel} id={filteredPreview ? "search-preview" : undefined}
+                      aria-label={filteredPreview ? "Search preview" : "Related coverage"}
+                      className={`right-rail ${filteredPreview ? "has-search-preview" : ""}`}>
                       {company && activeNav === "Explore" && <section className="rail-card">
                         <div className="section-heading"><h2>{company}</h2></div>
                         <p className="muted">Technology coverage in the indexed articles.</p>

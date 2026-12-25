@@ -195,6 +195,33 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
 .research-suggestion { border: 0; background: transparent; color: var(--accent); font-size: 13px; font-weight: 550; padding: 9px 0 0; display: flex; gap: 6px; align-items: center; }
 .research-suggestion:hover { text-decoration: underline; text-underline-offset: 4px; }
 
+/* Search keeps the selected story and its reading controls in view. */
+.dashboard.search-results > * { width: 100%; }
+.search-results .has-search-preview { scroll-margin-top: 124px; }
+.search-results .has-search-preview > :not(.article-preview) { display:none; }
+.search-results .article-preview { border-radius: 16px; }
+.article-preview summary { font-size: 15px; }
+.article-preview h2 { font-size: 22px; line-height: 1.24; letter-spacing: -.035em; }
+.article-preview p { font-size: 15px; line-height: 1.6; }
+.article-preview p.muted { font-size: 13px; }
+.article-preview h3, .preview-actions button, .read-aloud button { font-size:14px; }
+.search-results .news-card[data-previewed=true] {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+@media (min-width: 1051px) {
+  .dashboard.search-results { grid-template-columns: minmax(0, 1.72fr) minmax(350px,1fr); align-items:start; }
+  .search-results .has-search-preview { position:sticky; top: 94px; max-height: calc(100dvh - 116px); overflow:auto; scrollbar-width:thin; }
+}
+@media (min-width: 761px) {
+  .search-results .news-grid { grid-template-columns:minmax(0,1fr); }
+  .search-results .news-grid .editorial-card { display:grid; grid-template-columns: minmax(120px,24%) minmax(0,1fr); align-items:start; }
+  .search-results .card-visual { margin: 20px 0 0 18px; width: calc(100% - 18px); border-radius:10px; aspect-ratio: 1.22; }
+}
+@media (min-width: 971px) and (max-width: 1050px) {
+  .dashboard .right-rail { grid-template-columns: minmax(0,1fr); }
+}
+
 /* Archive, search, reader and compact layouts */
 .dashboard { grid-template-columns: minmax(0,1fr) minmax(240px, 280px); gap: 30px; }
 .section-heading h2 { font-size: 25px; letter-spacing: -.05em; }
@@ -273,8 +300,9 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
   .edition-totals { line-height:1.45; font-size:13px; }
   .edition-totals span { font-size:12px; }
   .edition-trend { display:none; }
-  .topic-scroll:has(.category-tabs) > button { display: none; }
+  .topic-scroll:has(.category-tabs[data-after]) > button { display: none; }
   .category-tabs[data-after=true] { mask-image: linear-gradient(to left, transparent, black 20px); }
+  .search-results .has-search-preview { scroll-margin-top: 76px; }
   .category-tabs .tab-track { gap: 5px; }
   .category-tabs .tab-track button { padding: 6px 12px; font-size:13px; height:36px; }
   .filter-bar, .editorial-home .filter-bar { gap:8px; margin-bottom:16px; }
