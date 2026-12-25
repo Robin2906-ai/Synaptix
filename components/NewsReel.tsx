@@ -29,12 +29,11 @@ function newestStories(articles: Article[]) {
 /** Quiet, inline news wire. Real indexed articles only, no extra requests.
  * The duplicate is visual-only to make the scroll seamless; only the primary
  * group is keyboard/screen-reader accessible. */
-export default function NewsReel({ articles, sourceActive, onOpen, playing, onPlayingChange }: {
+export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
   articles: Article[];
   sourceActive: boolean;
   onOpen: (article: Article) => void;
   playing: boolean;
-  onPlayingChange: (value: boolean) => void;
 }) {
   const stories = useMemo(() => newestStories(articles), [articles]);
   const rail = useRef<HTMLDivElement>(null);
@@ -43,13 +42,29 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing, onPl
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const reduce = useSyncExternalStore(subscribeMotion, reducedMotion, serverMotion);
-  const moving = playing && overflow && !hovered && !focused && !reduce;
+  const cycle = useRef(0);
+  const target = useRef(SPEED);
+  const touching = useRef(false);
+  const resumeAfter = useRef(0);
+  const moving = playing && overflow && !focused && !reduce;
+
+  function changePace(slow: boolean) {
+    target.current = slow ? 6 : SPEED;
+    setHovered(slow);
+  }
+  function release() {
+    touching.current = false;
+    resumeAfter.current = performance.now() + 1400;
+  }
 
   useEffect(() => {
     const element = rail.current;
     const group = primary.current;
     if (!element || !group) return;
-    const measure = () => setOverflow(group.scrollWidth - element.clientWidth > 2);
+    const measure = () => {
+      cycle.current = group.getBoundingClientRect().width;
+      setOverflow(cycle.current > element.clientWidth + 2);
+    };
     const frame = requestAnimationFrame(measure);
     const resize = new ResizeObserver(measure);
     resize.observe(element);
@@ -59,27 +74,31 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing, onPl
 
   useEffect(() => {
     const element = rail.current;
-    const group = primary.current;
-    if (!moving || !element || !group) return;
-    let frame = 0, last = 0;
+    if (!element || !moving) return;
+    let frame = 0, last = 0, speed = 0;
     let position = element.scrollLeft;
     function tick(now: number) {
-      if (!element || !group) return;
+      if (!element) return;
       const elapsed = last ? Math.min((now - last) / 1000, .05) : 0;
       last = now;
-      if (!document.hidden) {
-        const cycle = group.getBoundingClientRect().width;
-        if (cycle > element.clientWidth + 2) {
-          if (Math.abs(element.scrollLeft - position) > 2) position = element.scrollLeft;
-          position = (position + SPEED * elapsed) % cycle;
-          element.scrollLeft = position;
-        }
+      // Preserve the fractional offset, including on low refresh-rate devices.
+      // Let trackpads and touch momentum finish before taking control again.
+      const offset = element.scrollLeft;
+      if (touching.current || now < resumeAfter.current || document.hidden) {
+        if (Math.abs(offset - position) > 1) resumeAfter.current = now + 1400;
+        position = offset;
+        speed = 0;
+      } else if (cycle.current > 0) {
+        if (Math.abs(offset - position) > 2) position = offset;
+        speed += (target.current - speed) * (1 - Math.exp(-elapsed / .19));
+        position = (position + speed * elapsed) % cycle.current;
+        element.scrollLeft = position;
       }
       frame = requestAnimationFrame(tick);
     }
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [moving, stories]);
+  }, [moving]);
 
   if (!stories.length) return null;
 
@@ -92,18 +111,21 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing, onPl
   }
 
   return (
-    <section className="news-reel" aria-label="Rolling news reel" data-moving={moving}>
+    <section className="news-reel" aria-label="Rolling news reel" data-moving={moving}
+      data-pace={!moving ? "still" : hovered ? "slow" : "normal"}
+      onPointerEnter={event => { if (event.pointerType === "mouse") changePace(true); }}
+      onPointerLeave={() => changePace(false)}>
       <div className="reel-heading" title={sourceActive ? "Source refresh in progress" : "Latest indexed news"}>
-        <span className={`reel-status-dot ${sourceActive ? "active" : ""}`} aria-hidden="true"/>
+        <span className="wire-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span>
         <span>News wire</span>
       </div>
       <div className="reel-viewport" ref={rail}
         tabIndex={0} role="group" aria-label="Newest indexed headlines; scroll to browse"
-        onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }}
-        onPointerLeave={() => setHovered(false)}
-        onPointerDown={event => { if (event.pointerType === "touch") onPlayingChange(false); }}
-        onWheel={() => onPlayingChange(false)}
-        onFocusCapture={() => setFocused(true)}
+        onPointerDown={event => { if (event.pointerType !== "mouse") touching.current = true; }}
+        onPointerUp={event => { if (event.pointerType !== "mouse") release(); }}
+        onPointerCancel={release}
+        onWheel={event => { if (event.deltaX || event.shiftKey) release(); }}
+        onFocusCapture={event => setFocused(event.target.matches(":focus-visible"))}
         onBlurCapture={event => {
           if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
         }}>
@@ -117,7 +139,7 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing, onPl
               </button>
             ))}
           </div>
-          {overflow && !reduce && <div className="reel-group reel-repeat" aria-hidden="true">
+          {playing && overflow && !reduce && <div className="reel-group reel-repeat" aria-hidden="true">
             {stories.map(article => (
               <button type="button" className="reel-story" key={article.id}
                 tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => onOpen(article)}>
@@ -127,12 +149,6 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing, onPl
           </div>}
         </div>
       </div>
-      {!reduce && <button className="reel-toggle" type="button"
-        aria-label={playing ? "Pause news reel" : "Play news reel"}
-        title={playing ? "Pause headlines" : "Play headlines"}
-        onClick={() => onPlayingChange(!playing)}>
-        <span aria-hidden="true">{playing ? "Ⅱ" : "▷"}</span>
-      </button>}
     </section>
   );
 }

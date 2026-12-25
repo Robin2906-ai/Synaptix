@@ -73,7 +73,6 @@
 .reel-status-dot { background: var(--editorial-accent); }
 .reel-story { font-size: 11.5px; }
 .reel-story-category { color: var(--accent); }
-.reel-toggle { flex-basis: 44px; }
 
 /* Masthead and factual coverage, with no fictional trend percentages. */
 .editorial-masthead { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin: 0 0 20px; }

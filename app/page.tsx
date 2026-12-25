@@ -180,6 +180,7 @@ export default function Home() {
       void loadNews();
       // Preferences are read after hydration; no user chat is stored.
       try {
+        setMotionPlaying(localStorage.getItem("synaptix-wire") !== "off");
         const stored = JSON.parse(localStorage.getItem("synaptix-bookmarks") ?? "[]");
         if (Array.isArray(stored)) setSaved(stored.filter((id) => typeof id === "number"));
       } catch {
@@ -540,12 +541,15 @@ export default function Home() {
             {loading ? <span className="progress-track" aria-hidden="true"><i /></span> : <>↻ <span>Refresh</span></>}
           </button>
 
-          <ThemeControl />
+          <ThemeControl animate={motionPlaying} onAnimate={enabled => {
+            setMotionPlaying(enabled);
+            try { localStorage.setItem("synaptix-wire", enabled ? "on" : "off"); } catch { /* Session only */ }
+          }} />
           </div>
         </header>
 
         {showTicker && <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
-          playing={motionPlaying} onPlayingChange={setMotionPlaying} />}
+          playing={motionPlaying} />}
         <div className={`workspace-content ${activeNav === "Home" && !selected ? "editorial-home" : ""}`}>
           {activeNav === "AI Assistant" ? (
             <section className={`ai-workspace ${activePreview || previewSource ? "with-preview" : ""}`}>
