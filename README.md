@@ -35,9 +35,17 @@ For a single supervised terminal, run `bash scripts/run_local.sh` from the repos
 
 The indexed feed polls every 60 seconds; RSS collection is a separate, explicitly enabled worker. First run `../../venv/bin/python refresh_news.py --check` from `backend/` (read-only; no paid calls). Add `--probe-feeds` for a no-LLM RSS diagnostic. Follow the [local refresh troubleshooting and safe activation instructions](docs/RELEASE_OPERATIONS.md#troubleshoot-the-existing-mac-installation) to back up the actual target database, prepare the required tables, and enable a bounded news schedule.
 
+## Reading the Daily Briefing
+
+- Hover over the news wire to slow it down. Move away to restore speed. A keyboard focus inside the wire stops it for reading, and a touch or trackpad scroll gives manual control temporarily. Disable **Animate headlines** in Appearance for a stationary wire. The operating system's reduced-motion preference takes priority.
+- Press `/` to focus search. Escape clears a query or leaves an empty search. Use the topic controls to browse more categories.
+- Select a top story, swipe the cover, use its previous and next buttons, or focus the spotlight and use the arrow keys. Automatic rotation is opt-in. The three perspectives display fields from the indexed article. Switching between them makes no AI calls.
+- Inspect the desktop publication chart by hovering over an hour or using the arrow keys. It covers the last 24 hours within the loaded articles only. Open the check time to inspect source freshness and worker status. The wire uses the ten newest distinct indexed stories in the loaded feed.
+- The display font is served locally. The [Geist license](public/fonts/Geist-LICENSE.txt) accompanies the Latin variable font file.
+
 ## Real article preview images
 
-Synaptix displays publisher-supplied image metadata from RSS or approved publisher pages. No generic stock or generated image is substituted when metadata is missing. Image requests go directly from the reader's browser to the allowlisted publisher/CDN using no-referrer, not via a server image proxy. Some publishers block hotlinking; failed images disappear gracefully. For any public launch, confirm the applicable publisher image-use permissions and privacy disclosures.
+Synaptix displays publisher-supplied image metadata from RSS or approved publisher pages. If a photo is missing or fails to load, the feed uses an abstract decorative pattern drawn locally. The reader and citation panel omit the missing photo. Image requests go directly from the reader's browser to the allowlisted publisher/CDN using no-referrer, not via a server image proxy. For any public launch, confirm the applicable publisher image-use permissions and privacy disclosures.
 
 To populate image metadata for existing local articles without invoking a paid AI API, from the frontend repo run:
 
@@ -46,7 +54,7 @@ cd backend
 ../../venv/bin/python backfill_article_images.py --apply --limit 60
 ```
 
-This explicit command adds a nullable `image_url` column if missing, then inspects existing stored RSS descriptions and known publisher HTML metadata. It updates only missing images, does not delete or reprocess stories, and does not download the image itself. The API also supports the previous schema and can display trusted images already present in RSS descriptions. Subsequent collection stores RSS metadata and checks at most four new approved publisher pages per collection run. Unsupported sources remain text-only.
+This explicit command adds a nullable `image_url` column if missing, then inspects existing stored RSS descriptions and known publisher HTML metadata. It updates only missing images, does not delete or reprocess stories, and does not download the image itself. The API also supports the previous schema and can display trusted images already present in RSS descriptions. Subsequent collection stores RSS metadata and checks at most four new approved publisher pages per collection run. Unsupported sources retain their original article text and have no publisher photo.
 
 ## Private beta and fresh installation
 
