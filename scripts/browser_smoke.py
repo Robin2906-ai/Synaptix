@@ -173,7 +173,8 @@ def exercise(browser, options, name):
         expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_have_attribute("aria-pressed", "true")
         panel = page.get_by_role("complementary", name="Search preview")
-        panel.locator("summary").click()
+        # The preview also contains a nested reading-speed disclosure.
+        panel.get_by_text("Story preview", exact=True).click()
         expect(panel.get_by_role("heading", name=TITLE)).not_to_be_visible()
         page.get_by_role("button", name=TITLE, exact=True).click()
         expect(panel.get_by_role("heading", name=TITLE)).to_be_visible()
