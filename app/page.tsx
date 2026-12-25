@@ -2,6 +2,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Ink, { Logomark } from "../components/Ink";
+import EditionActivity from "../components/EditionActivity";
 import AnswerMarkdown from "../components/AnswerMarkdown";
 import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePreview";
 import ReadAloud from "../components/ReadAloud";
@@ -31,12 +33,12 @@ type Message = {
 };
 
 const navigation = [
-  { label: "Home", icon: "⌂" },
-  { label: "Explore", icon: "⌕" },
-  { label: "Companies", icon: "▦" },
-  { label: "AI Assistant", icon: "✳" },
-  { label: "Saved", icon: "♡" },
-];
+  { label: "Home", icon: "home" },
+  { label: "Explore", icon: "explore" },
+  { label: "Companies", icon: "company" },
+  { label: "AI Assistant", icon: "ai" },
+  { label: "Saved", icon: "heart" },
+] as const;
 
 function formatDate(value: string | null) {
   if (!value) return "Undated";
@@ -71,7 +73,9 @@ function NewsCard({ article, reference, bookmarked, onBookmark, onHeadline, onOp
   onCompany: (name: string) => void; onAsk: () => void;
 }) {
   return <article className="news-card editorial-card">
-    <ArticleImage article={article} className="card-photo" />
+    <button className="card-visual" tabIndex={-1} aria-label={`Open ${article.title}`} onClick={onOpen}>
+      <ArticleImage article={article} className="card-photo" />
+    </button>
     <div className="story-content">
       <div className="card-meta">
         <span className="category-label">{article.category ?? "Technology"}</span>
@@ -84,13 +88,26 @@ function NewsCard({ article, reference, bookmarked, onBookmark, onHeadline, onOp
       <div className="story-source"><span>{article.source}</span><span className="source-separator" aria-hidden="true">·</span><time title={formatDate(article.published_at)} dateTime={article.published_at ?? undefined}>{relativeDate(article.published_at, reference)}</time></div>
       <div className="card-footer">
         <button className="story-read" onClick={onOpen}>Read briefing <span aria-hidden="true">↗</span></button>
-        <button className="story-ask" onClick={onAsk}>✳ Ask AI</button>
+        <button className="story-ask" onClick={onAsk}><Ink name="ai" size={16} /> Ask AI</button>
       </div>
     </div>
   </article>;
 }
 
 export default function Home() {
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input,textarea,select"))) return;
+      if (event.key === "/") {
+        event.preventDefault();
+        searchInput.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const [articles, setArticles] = useState<Article[]>([]);
   const [activeNav, setActiveNav] = useState("Home");
   const [category, setCategory] = useState("All");
@@ -502,20 +519,25 @@ export default function Home() {
         <header className="header magazine-header">
           <div className="magazine-header-inner">
             <button className="magazine-brand" onClick={() => navigate("Home")} aria-label="Synaptix home">
-              <span className="brand-mark" aria-hidden="true">S<span /></span>
-              <strong>synaptix<span>.</span></strong>
+              <Logomark /><strong>Synaptix</strong>
             </button>
             <nav className="magazine-nav" aria-label="Main navigation">
-              {navigation.map(item => <button key={item.label} aria-current={activeNav === item.label ? "page" : undefined}
-                onClick={() => item.label === "AI Assistant" ? openAI() : navigate(item.label)}>
-                {item.label === "AI Assistant" ? "✳ AI Assistant" : item.label}
+              {navigation.filter(item => item.label !== "AI Assistant").map(item => <button key={item.label} aria-current={activeNav === item.label ? "page" : undefined}
+                onClick={() => navigate(item.label)}>
+                {item.label}
                 {item.label === "Saved" && saved.length > 0 && <small>{saved.length}</small>}
               </button>)}
             </nav>
           <div className="global-search" data-filled={!!search.trim()}>
-            <span>⌕</span>
-            <input
-              placeholder="Search stories..."
+            <Ink name="search" size={17} />
+            <input ref={searchInput} aria-keyshortcuts="/"
+              placeholder="Search"
+              onKeyDown={event => {
+                if (event.key === "Escape") {
+                  if (search) { setSearch(""); setSearchPreview(null); }
+                  else event.currentTarget.blur();
+                }
+              }}
               value={search}
               maxLength={250}
               aria-label="Search news"
@@ -529,22 +551,28 @@ export default function Home() {
                 setVisibleCount(12);
               }}
             />
+            {search
+              ? <button className="search-clear" aria-label="Clear search" onClick={() => {setSearch(""); setSearchPreview(null); searchInput.current?.focus();}}><Ink name="close" size={16}/></button>
+              : <kbd aria-hidden="true">/</kbd>}
           </div>
 
           <button
             className="header-refresh motion-refresh"
             type="button" data-busy={loading} aria-busy={loading}
-            aria-label={loading ? "Refreshing news" : "Refresh news"}
+            title="Refresh news" aria-label={loading ? "Refreshing news" : "Refresh news"}
             onClick={() => void loadNews()}
             disabled={loading}
           >
-            {loading ? <span className="progress-track" aria-hidden="true"><i /></span> : <>↻ <span>Refresh</span></>}
+            {loading ? <span className="progress-track" aria-hidden="true"><i /></span> : <Ink name="refresh" size={20} />}
           </button>
 
           <ThemeControl animate={motionPlaying} onAnimate={enabled => {
             setMotionPlaying(enabled);
             try { localStorage.setItem("synaptix-wire", enabled ? "on" : "off"); } catch { /* Session only */ }
           }} />
+          <MagneticButton className="header-ask" aria-label="Ask Synaptix AI Assistant" onClick={() => openAI()}>
+            <Ink name="ai" /> Ask Synaptix
+          </MagneticButton>
           </div>
         </header>
 
@@ -790,36 +818,46 @@ export default function Home() {
               {activeNav === "Home" ? (
                 <div className="editorial-masthead">
                   <div className="masthead-main">
-                    <div className="edition-date">{lastChecked ? lastChecked.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Technology news"}</div>
-                    <h1>The technology <span>briefing.</span></h1>
+                    <div className="edition-byline">
+                      <div className="edition-date">{lastChecked ? lastChecked.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Technology news"}</div>
+                      {lastChecked && (
+                        <details onBlur={event => {
+                          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+                        }} onKeyDown={event => {
+                          if (event.key === "Escape") event.currentTarget.open = false;
+                        }} className="edition-status" data-alert={!!refreshError || ["error", "degraded"].includes(newsHealth?.worker_status ?? "")}>
+                          <summary><Ink name="clock" size={14} />{refreshError ? "Refresh failed" : ["error", "degraded"].includes(newsHealth?.worker_status ?? "") ? "Refresh incomplete" : newsHealth?.worker_status === "running" ? "Refreshing sources" : "Checked " + lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            {newStoryCount > 0 && <b>+{newStoryCount} new</b>}<Ink name="right" size={12}/></summary>
+                          <p className="feed-freshness" role="status" data-worker={newsHealth?.worker_status ?? "unknown"}>
+                          <span className="feed-freshness-dot" aria-hidden="true" />
+                          Indexed feed checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
+                          {newsHealth?.worker_status === "running" ? " Source refresh in progress." : ""}
+                          {newsHealth?.worker_status === "not_started" || newsHealth?.worker_status === "not_configured"
+                            ? " Automatic source refresh is not running." : ""}
+                          {newsHealth?.worker_status === "degraded" || newsHealth?.worker_status === "error"
+                            ? " The last source refresh did not fully complete." : ""}
+                          {newsHealth?.last_successful_cycle_at && timestamp(newsHealth.last_successful_cycle_at)
+                            ? ` Last successful source refresh: ${new Date(newsHealth.last_successful_cycle_at).toLocaleString()}.` : ""}
+                          {articles.length > 0 && !timestamp(articles[0].published_at)
+                            ? " Latest publication time unavailable."
+                            : articles.length > 0 && timestamp(articles[0].published_at) < lastChecked.getTime() - 86400000
+                            ? " Latest indexed news is over 24 hours old." : ""}
+                          {newStoryCount > 0 ? ` ${newStoryCount} stories newly appearing in the feed.` : ""}
+                          {refreshError ? ` ${refreshError}` : ""}
+                          </p>
+                        </details>
+                      )}
+                    </div>
+                    <h1>Daily <span>Briefing</span></h1>
                   </div>
-                  <div className="masthead-edition">{articles.length > 0 && <><strong>{new Set(articles.map(a => a.source)).size} sources</strong><span>Technology coverage</span></>}</div>
+                  {lastChecked && articles.length > 0 && <EditionActivity reference={lastChecked} articles={articles} explore={() => navigate("Explore")} />}
                 </div>
               ) : <div className="page-heading">
                 <div className="heading-copy"><h1>{activeNav}</h1><p>{activeNav === "Saved" ? "Your personal reading collection." : activeNav === "Companies" ? "Discover companies featured in our coverage." : "Explore the world of technology."}</p></div>
                 <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>✳ Ask Synaptix</MagneticButton>
               </div>}
 
-              {lastChecked && (
-                <p className="feed-freshness" role="status" data-worker={newsHealth?.worker_status ?? "unknown"}>
-                  <span className="feed-freshness-dot" aria-hidden="true" />
-                  Indexed feed checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
-                  {newsHealth?.worker_status === "running" ? " Source refresh in progress." : ""}
-                  {newsHealth?.worker_status === "not_started" || newsHealth?.worker_status === "not_configured"
-                    ? " Automatic source refresh is not running." : ""}
-                  {newsHealth?.worker_status === "degraded" || newsHealth?.worker_status === "error"
-                    ? " The last source refresh did not fully complete." : ""}
-                  {newsHealth?.last_successful_cycle_at && timestamp(newsHealth.last_successful_cycle_at)
-                    ? ` Last successful source refresh: ${new Date(newsHealth.last_successful_cycle_at).toLocaleString()}.` : ""}
-                  {articles.length > 0 && !timestamp(articles[0].published_at)
-                    ? " Latest publication time unavailable."
-                    : articles.length > 0 && timestamp(articles[0].published_at) < lastChecked.getTime() - 86400000
-                    ? " Latest indexed news is over 24 hours old." : ""}
-                  {newStoryCount > 0 ? ` ${newStoryCount} stories newly appearing in the feed.` : ""}
-                  {refreshError ? ` ${refreshError}` : ""}
-                </p>
-              )}
-
+              {activeNav !== "Home" && refreshError && <p className="feed-freshness" role="status">{refreshError}</p>}
               {loading ? (
                 <FeedSkeleton featured={activeNav === "Home"} />
               ) : error ? (
@@ -1008,11 +1046,12 @@ export default function Home() {
           <button
             key={item.label}
             aria-current={activeNav === item.label ? "page" : undefined}
+            aria-label={item.label}
             className={activeNav === item.label ? "active" : ""}
             onClick={() => item.label === "AI Assistant" ? openAI() : navigate(item.label)}
           >
-            <span>{item.icon}</span>
-            <small>{item.label}</small>
+            <Ink name={item.icon} size={21} />
+            <small>{item.label === "AI Assistant" ? "Ask AI" : item.label}</small>
           </button>
         ))}
       </nav>

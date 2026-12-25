@@ -1,5 +1,6 @@
 "use client";
 
+import Ink from "./Ink";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { setThemePreference, subscribeTheme, themeSnapshot, serverThemeSnapshot, type ThemePreference } from "../lib/theme";
 
@@ -34,7 +35,7 @@ export default function ThemeControl({ animate, onAnimate }: {
       <button ref={trigger} type="button" className="theme-button"
         aria-label={`Appearance: ${preference}`} title="Appearance" aria-expanded={open}
         aria-controls="appearance-panel" onClick={() => setOpen(v => !v)}>
-        <span aria-hidden="true">{preference === "system" ? "◐" : resolved === "dark" ? "☾" : "☀"}</span>
+        <Ink name={resolved === "dark" ? "moon" : "sun"} size={20} />
       </button>
       {open && <div id="appearance-panel" className="origin-menu" role="group" aria-label="Appearance settings">
         <h3>Appearance</h3>

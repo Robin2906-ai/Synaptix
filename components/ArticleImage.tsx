@@ -1,5 +1,6 @@
 "use client";
 
+import StoryArt from "./StoryArt";
 import { useState } from "react";
 import type { Article } from "../lib/api";
 
@@ -20,12 +21,15 @@ export default function ArticleImage({ article, priority = false, compact = fals
   const url = imageUrl(article.image_url);
   let publisher = article.source;
   try { publisher = new URL(article.url).hostname.replace(/^www\./, ""); } catch { /* use source label */ }
-  return url ? <PublisherPhoto key={url} url={url} source={publisher} priority={priority} compact={compact} className={className} /> : null;
+  const fallback = ["deck-photo", "card-photo", "queue-photo"].includes(className)
+    ? <span className={`article-media ${className.replace("-photo", "-print")}`} aria-hidden="true"><StoryArt article={article} large={priority} /></span>
+    : null;
+  return url ? <PublisherPhoto fallback={fallback} key={url} url={url} source={publisher} priority={priority} compact={compact} className={className} /> : fallback;
 }
 
-function PublisherPhoto({url, source, priority, compact, className}: {url:string;source:string;priority:boolean;compact:boolean;className:string}) {
+function PublisherPhoto({url, source, priority, compact, className, fallback}: {fallback: React.ReactNode; url:string;source:string;priority:boolean;compact:boolean;className:string}) {
   const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  if (failed) return fallback;
   return <figure className={`article-media ${className}`}>
     {/* Native image loading deliberately avoids turning the backend into an image proxy. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
