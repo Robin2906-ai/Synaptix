@@ -355,7 +355,16 @@ export default function Home() {
   }
 
   const featuredCandidates = activeNav === "Home" && category === "All" && !search && !company
-    ? filtered.slice(0, 5)
+    ? (() => {
+        const newest = filtered.slice(0, 5);
+        // Prefer a real publisher photograph in the opening edition, while
+        // retaining the four newest stories and keeping all others in the feed.
+        if (!newest.some(article => article.image_url)) {
+          const photographed = filtered.slice(5, 15).find(article => article.image_url);
+          if (photographed) return [...newest.slice(0, 4), photographed];
+        }
+        return newest;
+      })()
     : [];
   const featured = featuredCandidates.find(article => article.id === featuredId) ?? featuredCandidates.find(article => !!article.image_url) ?? featuredCandidates[0] ?? null;
   const featuredIndex = featured ? featuredCandidates.findIndex(article => article.id === featured.id) : 0;
@@ -378,6 +387,7 @@ export default function Home() {
     setCompany("");
     setSearch("");
     setVisibleCount(12);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function toggleSaved(id: number) {
@@ -400,7 +410,7 @@ export default function Home() {
   function openArticle(article: Article) {
     setSelectedText("");
     setSelected(article);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }
 
   function openAI(article?: Article, excerpt = "") {
@@ -487,57 +497,24 @@ export default function Home() {
 
   return (
     <main className={`synaptix-app ${showTicker ? "has-news-ticker" : ""}`}>
-      <aside className="sidebar">
-        <button className="brand" onClick={() => navigate("Home")}>
-          <span className="brand-mark" aria-hidden="true">S<span /></span>
-          <span>
-            <strong>Synaptix</strong>
-            <small>Technology intelligence</small>
-          </span>
-        </button>
-
-        <div className="nav-label">WORKSPACE</div>
-
-        <nav className="navigation">
-          {navigation.map((item) => (
-            <button
-              key={item.label}
-              className={activeNav === item.label ? "active" : ""}
-              onClick={() => navigate(item.label)}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              {item.label}
-
-              {item.label === "Saved" && saved.length > 0 && (
-                <small className="nav-count">{saved.length}</small>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <span className="avatar">R</span>
-          <div>
-            <strong>My workspace</strong>
-            <small>Personal edition</small>
-          </div>
-        </div>
-      </aside>
-
       <section className="workspace">
-        <header className="header">
-          <button
-            className="mobile-logo"
-            onClick={() => navigate("Home")}
-          >
-            <span className="brand-mark" aria-hidden="true">S<span /></span>
-            Synaptix
-          </button>
-
+        <header className="header magazine-header">
+          <div className="magazine-header-inner">
+            <button className="magazine-brand" onClick={() => navigate("Home")} aria-label="Synaptix home">
+              <span className="brand-mark" aria-hidden="true">S<span /></span>
+              <strong>synaptix<span>.</span></strong>
+            </button>
+            <nav className="magazine-nav" aria-label="Main navigation">
+              {navigation.map(item => <button key={item.label} aria-current={activeNav === item.label ? "page" : undefined}
+                onClick={() => item.label === "AI Assistant" ? openAI() : navigate(item.label)}>
+                {item.label === "AI Assistant" ? "✳ AI Assistant" : item.label}
+                {item.label === "Saved" && saved.length > 0 && <small>{saved.length}</small>}
+              </button>)}
+            </nav>
           <div className="global-search" data-filled={!!search.trim()}>
             <span>⌕</span>
             <input
-              placeholder="Search news, companies, technologies..."
+              placeholder="Search stories..."
               value={search}
               maxLength={250}
               aria-label="Search news"
@@ -564,6 +541,7 @@ export default function Home() {
           </button>
 
           <ThemeControl />
+          </div>
         </header>
 
         {showTicker && <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
@@ -809,10 +787,9 @@ export default function Home() {
                 <div className="editorial-masthead">
                   <div className="masthead-main">
                     <div className="edition-date">{lastChecked ? lastChecked.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Technology news"}</div>
-                    <h1>Today&apos;s <span>signal.</span></h1>
-                    <p>Technology news, explained from the source.</p>
+                    <h1>The technology <span>briefing.</span></h1>
                   </div>
-                  <MagneticButton className="primary-button masthead-ask" type="button" aria-label="Research with AI" onClick={() => openAI()}>✳ <span className="masthead-action-label">Research with AI</span><span className="masthead-action-arrow" aria-hidden="true">↗</span></MagneticButton>
+                  <div className="masthead-edition">{articles.length > 0 && <><strong>{new Set(articles.map(a => a.source)).size} sources</strong><span>Technology coverage</span></>}</div>
                 </div>
               ) : <div className="page-heading">
                 <div className="heading-copy"><h1>{activeNav}</h1><p>{activeNav === "Saved" ? "Your personal reading collection." : activeNav === "Companies" ? "Discover companies featured in our coverage." : "Explore the world of technology."}</p></div>
@@ -898,15 +875,9 @@ export default function Home() {
                   )}
 
                   {featured && <SpotlightDeck articles={featuredCandidates} index={featuredIndex} select={setFeaturedId}
-                    open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved} reference={article => relativeDate(article.published_at, lastChecked)} />}
-              {activeNav === "Home" && articles.length > 0 && !loading && !error && <section className="coverage-strip" aria-label="Indexed coverage">
-                <button onClick={() => navigate("Explore")}><strong>{articles.length}</strong><span>Loaded stories</span></button>
-                <button onClick={() => navigate("Companies")}><strong>{companies.length}</strong><span>Companies</span></button>
-                <button onClick={() => navigate("Explore")}><strong>{new Set(articles.map(a => a.source)).size}</strong><span>Sources</span></button>
-                {newsHealth && <button onClick={() => navigate("Explore")}><strong>{newsHealth.indexed_last_24h}</strong><span>Indexed in 24h</span></button>}
-                <div className="coverage-topics">{topics.slice(0, 3).map(([name, count]) => <button key={name} onClick={() => { navigate("Explore"); setCategory(name); }}><span>{name}</span><b>{count}</b></button>)}</div>
-              </section>}
-
+                    open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
+                    research={(prompt) => { openAI(); setQuestion(prompt); }}
+                    reference={article => relativeDate(article.published_at, lastChecked)} />}
                   <div className="dashboard">
                     <section className="feed">
 
@@ -1008,7 +979,7 @@ export default function Home() {
                         ))}
                       </section>
 
-                      <section className="rail-card ai-promo">
+                      {!featured && <section className="rail-card ai-promo">
                         <span className="eyebrow">✳ SYNAPTIX AI</span>
                         <h2>Go beyond the headlines.</h2>
                         <p>
@@ -1018,7 +989,7 @@ export default function Home() {
                         <button onClick={() => openAI()}>
                           Start researching ↗
                         </button>
-                      </section>
+                      </section>}
                     </aside>
                   </div>
                 </>
@@ -1032,8 +1003,9 @@ export default function Home() {
         {navigation.map((item) => (
           <button
             key={item.label}
+            aria-current={activeNav === item.label ? "page" : undefined}
             className={activeNav === item.label ? "active" : ""}
-            onClick={() => navigate(item.label)}
+            onClick={() => item.label === "AI Assistant" ? openAI() : navigate(item.label)}
           >
             <span>{item.icon}</span>
             <small>{item.label}</small>
