@@ -160,6 +160,42 @@ def exercise(browser, options, name):
         expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "true")
         page.locator(".featured-card").get_by_role("button", name="Remove bookmark").click()
         expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "false")
+        # Wide pages share the same side columns, including an empty collection.
+        nav = page.locator(".mobile-nav" if name == "mobile" else ".magazine-nav")
+        shortcuts = page.locator(".headline-rail")
+
+        def check_columns():
+            if name == "mobile":
+                expect(shortcuts).to_be_hidden()
+            else:
+                for width in (1920, 1440):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    expect(shortcuts).to_be_visible()
+                    left, center, right = [page.locator(selector).bounding_box() for selector in
+                                           (".headline-rail", ".dashboard > :is(.company-grid, .feed)", ".dashboard > .right-rail")]
+                    assert left["x"] < width * .09 and right["x"] + right["width"] > width * .91
+                    assert left["x"] + left["width"] < center["x"]
+                    assert center["x"] + center["width"] < right["x"]
+                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+
+        nav.get_by_role("button", name="Saved", exact=True).click()
+        expect(page.get_by_role("heading", name="Save stories for later")).to_be_visible()
+        check_columns()
+        page.get_by_role("button", name="Explore stories", exact=True).click()
+        expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
+        check_columns()
+        nav.get_by_role("button", name="Companies", exact=True).click()
+        expect(page.locator(".company-card")).to_have_count(2)
+        check_columns()
+        if name == "desktop":
+            shortcuts.get_by_role("button", name="Impact", exact=True).click()
+            expect(shortcuts.locator("li").first).to_contain_text("8/10")
+        page.locator(".company-card").filter(has_text="Aurora").click()
+        expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
+        nav.get_by_role("button", name="Home", exact=True).click()
+        expect(page.locator(".featured-card")).to_be_visible()
         # Search really expands and still uses the database.
         search_field = page.locator(".global-search")
         old_width = search_field.bounding_box()["width"]
@@ -173,6 +209,10 @@ def exercise(browser, options, name):
         expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_have_attribute("aria-pressed", "true")
         panel = page.get_by_role("complementary", name="Search preview")
+        check_columns()
+        if name == "desktop":
+            expect(shortcuts.locator("li")).to_have_count(1)
+            expect(shortcuts.locator("li")).to_contain_text(TITLE)
         # The preview also contains a nested reading-speed disclosure.
         panel.get_by_text("Story preview", exact=True).click()
         expect(panel.get_by_role("heading", name=TITLE)).not_to_be_visible()
@@ -227,6 +267,10 @@ def exercise(browser, options, name):
         nav = page.locator(".mobile-nav" if name == "mobile" else ".magazine-nav")
         nav.get_by_role("button", name="Saved", exact=False).click()
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
+        check_columns()
+        if name == "desktop":
+            expect(shortcuts.locator("li")).to_have_count(1)
+            expect(shortcuts.locator("li")).to_contain_text(TITLE)
         page.get_by_role("button", name="AI Assistant", exact=False).click()
         expect(page.locator("#beta-access-key")).to_have_value("")
         expect(page.locator(".message")).to_have_count(0)
