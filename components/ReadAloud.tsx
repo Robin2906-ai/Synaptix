@@ -91,10 +91,16 @@ export default function ReadAloud({ text, digest = false, onPlayback }: {
       setCaption({text:phrase, start:0, end:phrase.length});
       utterance.onboundary = event => {
         if (speech.current !== utterance || event.name === "sentence") return;
-        const start = event.charIndex;
-        const length = event.charLength || phrase.slice(start).match(/^\S+/)?.[0].length || 0;
-        if (length && start >= 0 && start < phrase.length)
-          setCaption({text:phrase, start, end:start + length});
+        const offset = event.charIndex;
+        if (!Number.isInteger(offset) || offset < 0 || offset >= phrase.length) return;
+        // Some local engines report the preceding space or omit the word length.
+        const word = /\S+/.exec(phrase.slice(offset));
+        if (!word) return;
+        const start = offset + word.index;
+        const length = event.charLength;
+        const end = !word.index && Number.isInteger(length) && length > 0 && start + length <= phrase.length
+          ? start + length : start + word[0].length;
+        setCaption({text:phrase, start, end});
       };
       utterance.onend = () => { if (speech.current === utterance) next(); };
       const failed = () => {
