@@ -258,7 +258,7 @@ def exercise_reel(browser, options, name):
         {"id": 100 + i, "title": f"Reel fixture {i}", "source": "Synthetic reel",
          "url": f"https://example.invalid/reel-{i}",
          "category": ("Technology", "Programming", "Artificial Intelligence", "Semiconductors", "Space Technology", "Programming", "Consumer Technology", "Technology")[i],
-         "companies": [], "technologies": [], "importance": 5,
+         "companies": [], "technologies": [], "importance": 9 if i == 2 else 5,
          "ai_summary": "Synthetic news summary.", "beginner_explanation": "Synthetic explanation.",
          "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-24T{10+i:02d}:00:00Z",
          "image_url": "https://cdn.arstechnica.net/publisher-fixture.png" if i == 7 else None}
@@ -371,6 +371,29 @@ def exercise_reel(browser, options, name):
         reel.get_by_role("button", name="Open news reel story: Reel fixture 7", exact=True).click()
         expect(page.locator(".reader").get_by_role("heading", name="Reel fixture 7")).to_be_visible()
         expect(reel).to_have_count(0)
+        page.get_by_role("button", name="Back to feed", exact=False).click()
+        index = page.get_by_role("complementary", name="Headline shortcuts")
+        if name == "desktop":
+            expect(index).to_be_visible()
+            expect(index.locator("li").first).to_contain_text("Reel fixture 7")
+            index.get_by_role("button", name="Impact", exact=True).click()
+            expect(index.locator("li").first).to_contain_text("Reel fixture 2")
+            expect(index.locator("li").first).to_contain_text("9/10")
+            for width in (1440, 1920):
+                page.set_viewport_size({"width": width, "height": 900})
+                page.locator(".dashboard").evaluate("(el) => el.scrollIntoView({block:'start', behavior:'instant'})")
+                left, center, right = [page.locator(selector).bounding_box() for selector in
+                                       (".headline-rail", ".dashboard .feed", ".dashboard .right-rail")]
+                assert left["x"] < width * .09 and right["x"] + right["width"] > width * .91
+                assert left["x"] + left["width"] < center["x"]
+                assert center["x"] + center["width"] < right["x"]
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+                for selector in (".headline-rail", ".dashboard .right-rail"):
+                    assert page.locator(selector).evaluate("(el) => getComputedStyle(el).position") == "sticky"
+            index.locator("li button").first.click()
+            expect(page.locator(".reader").get_by_role("heading", name="Reel fixture 2")).to_be_visible()
+        else:
+            expect(page.locator(".headline-rail")).to_be_hidden()
         assert not errors, "Unexpected news reel browser error"
         print(f"{name}: inline news wire, hover easing, seamless loop, keyboard and motion preferences, publisher images and story art, reduced motion and reader navigation passed")
     finally:
