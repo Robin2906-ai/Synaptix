@@ -83,3 +83,10 @@ class LiveTest(unittest.TestCase):
         parser.feed(f"<article><template><p>{'ignore '*12}</p></template>"
                     f"<p>{sentence}</p><p>  {sentence}  </p></article>")
         self.assertEqual(parser.parts, [sentence])
+
+    def test_headline_path_skips_html_image_parsing(self):
+        entry = {"title": "Headline", "link": "https://openai.com/news/", "summary": "<img>"}
+        with patch.object(news_collector, "image_from_entry") as images:
+            item = news_collector.headline_values(entry, "OpenAI")
+            images.assert_not_called()
+            self.assertEqual(set(item), {"title", "url", "source", "published_at"})

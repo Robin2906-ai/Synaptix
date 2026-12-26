@@ -5,7 +5,7 @@ from threading import Lock
 from time import monotonic
 
 from article_images import publisher_for
-from news_collector import article_values, fetch_feed, sources
+from news_collector import headline_values, fetch_feed, sources
 
 # HN links can point anywhere and require the separate classification pipeline.
 PUBLISHERS = ("Ars Technica", "Google AI", "OpenAI")
@@ -23,7 +23,7 @@ def _read(name):
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     for entry in feed.entries[:30]:
         try:
-            item = article_values(entry, name)
+            item = headline_values(entry, name)
             if not item or publisher_for(item["url"]) != name:
                 continue
             date = item["published_at"]

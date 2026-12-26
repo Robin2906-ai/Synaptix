@@ -34,7 +34,7 @@ def published_at(entry):
         return None
 
 
-def article_values(entry, source_name):
+def headline_values(entry, source_name):
     """Normalize a feed entry dictionary or return None if missing required fields."""
     title = entry.get("title") or ""
     url = entry.get("link") or ""
@@ -48,22 +48,27 @@ def article_values(entry, source_name):
         return None
     if not title or not valid or len(url) > 4000:
         return None
-    description = entry.get("summary") or entry.get("description") or ""
-    if not isinstance(description, str):
-        description = ""
-    # Bound untrusted publisher-provided model input and exclude database-invalid NULs.
     title = title.replace("\x00", "")[:500].strip()
-    description = description.replace("\x00", "")[:12000].strip()
     if not title or "\x00" in url:
         return None
     return {
         "title": title,
-        "description": description,
         "url": url,
         "source": source_name,
         "published_at": published_at(entry),
-        "image_url": image_from_entry(entry, url),
     }
+
+
+def article_values(entry, source_name):
+    values = headline_values(entry, source_name)
+    if not values:
+        return None
+    description = entry.get("summary") or entry.get("description") or ""
+    if not isinstance(description, str):
+        description = ""
+    values["description"] = description.replace("\x00", "")[:12000].strip()
+    values["image_url"] = image_from_entry(entry, values["url"])
+    return values
 
 
 def fetch_feed(url):
