@@ -216,7 +216,7 @@ def search_articles(request: ArticleSearchRequest):
         return {"count": 0, "articles": [], "has_more": False}
     where = ["is_tech = TRUE"]
     params = []
-    terms = request.query.lower().split()[:12]
+    terms = dict.fromkeys(request.query.lower().split()[:12])
     for term in terms:
         # Literal substring matching; wildcard characters are not SQL operators.
         where.append("""strpos(lower(concat_ws(' ', title, source, category,

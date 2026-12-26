@@ -47,3 +47,12 @@ class ArticleSearchTests(unittest.TestCase):
         self.assertEqual(result.status_code, 422)
         self.assertNotIn("sensitive", result.text)
         connect.assert_not_called()
+
+    def test_repeated_terms_only_scan_once(self):
+        self.cursor.fetchall.return_value = []
+        with patch.object(api, "get_connection", return_value=self.connection):
+            result = self.client.post("/articles/search", json={"query":"GPU gpu GPU AI"})
+        self.assertEqual(result.status_code, 200)
+        sql, params = self.cursor.execute.call_args.args
+        self.assertEqual(params[:2], ("gpu", "ai"))
+        self.assertEqual(sql.count("strpos("), 2)
