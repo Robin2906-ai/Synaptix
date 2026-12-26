@@ -308,6 +308,10 @@ def exercise_reel(browser, options, name):
          "image_url": "https://cdn.arstechnica.net/publisher-fixture.png" if i == 7 else None}
         for i in range(8)
     ]
+    fixture[0]["title"] = (
+        "A closer look at how long technology headlines travel across narrow screens "
+        "without cutting off the final words before the publisher name"
+    )
 
     def intercept(route):
         url = urlsplit(route.request.url)
@@ -343,6 +347,19 @@ def exercise_reel(browser, options, name):
         expect(reel.get_by_role("button", name="Open news reel story:", exact=False)).to_have_count(8)
         expect(reel.locator(".reel-story").first).to_contain_text("Reel fixture 7")
         expect(reel).to_have_attribute("data-moving", "true")
+        # Compare the fixed label and every visible text run in the same frame.
+        # Even the long fixture must scroll through in full, without an ellipsis.
+        page.evaluate("document.fonts.ready.then(() => true)")
+        metrics = reel.evaluate("""el => {
+            const labels = el.querySelectorAll('.reel-heading span:last-child, .reel-story > span');
+            return Array.from(labels).filter(n => n.clientWidth).map(n => {
+                const r = n.getBoundingClientRect();
+                return [r.y + r.height / 2, r.height, n.scrollWidth - n.clientWidth];
+            });
+        }""")
+        assert len(metrics) >= 9
+        assert all(abs(y - metrics[0][0]) <= 1 and abs(h - metrics[0][1]) <= 1
+                   and overflow <= 1 for y, h, overflow in metrics), metrics
         # Only allowlisted publisher images are photos. Others get decorative canvas art.
         expect(page.locator(".deck-photo img")).to_have_attribute("src", "https://cdn.arstechnica.net/publisher-fixture.png")
         expect(page.locator(".deck-photo img")).to_have_attribute("referrerpolicy", "no-referrer")
