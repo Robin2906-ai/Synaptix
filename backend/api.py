@@ -317,8 +317,8 @@ def chat(request: ChatRequest, http_request: Request, response: Response, author
 
 @app.post("/chat/stream")
 def chat_stream(request: ChatRequest, http_request: Request, authorization: str | None = Header(default=None)):
-    if os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") != "1":
-        raise HTTPException(status_code=409, detail="Experimental streaming is disabled.")
+    if os.getenv("SYNAPTIX_CHAT_STREAM", "1") != "1":
+        raise HTTPException(status_code=409, detail="Streaming is disabled.")
     question = request.question.strip()
     if not question or len(question) > 8000 or len(request.conversation_context) > 4000:
         raise HTTPException(status_code=400, detail="Enter a question of 1–8000 characters.")
