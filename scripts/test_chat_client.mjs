@@ -130,3 +130,17 @@ globalThis.fetch = async () => Response.json({headlines:[
 ]});
 assert.deepEqual(await publisherHeadlines(new AbortController().signal), [headline]);
 console.log("Direct headline links match their declared publishers.");
+
+const wireRequest = new AbortController();
+let wireSignal;
+globalThis.fetch = (_, {signal}) => new Promise((_, reject) => {
+  wireSignal = signal;
+  signal.addEventListener("abort", () => reject(signal.reason));
+});
+const inFlight = publisherHeadlines(wireRequest.signal);
+wireRequest.abort();
+assert.deepEqual(await inFlight, []);
+assert.equal(wireSignal.aborted, true);
+globalThis.fetch = async () => new Response("broken");
+assert.deepEqual(await publisherHeadlines(new AbortController().signal), []);
+console.log("Cancelled or malformed wire responses fall back to indexed stories.");

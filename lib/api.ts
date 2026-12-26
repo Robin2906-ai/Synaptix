@@ -228,8 +228,21 @@ function isPublisherItem(item: WireItem) {
 }
 
 export async function publisherHeadlines(signal: AbortSignal): Promise<WireItem[]> {
-    const response = await fetch(API_URL + "/wire", {signal, cache: "no-store"});
-    if (!response.ok) return [];
-    const data = await response.json();
-    return Array.isArray(data?.headlines) ? data.headlines.filter(isPublisherItem).slice(0, 10) : [];
+    // A stalled publisher must not leave the previous edition on screen indefinitely.
+    const request = new AbortController();
+    const cancel = () => request.abort();
+    if (signal.aborted) return [];
+    signal.addEventListener("abort", cancel, {once:true});
+    const timer = setTimeout(cancel, 18_000);
+    try {
+        const response = await fetch(API_URL + "/wire", {signal:request.signal, cache:"no-store"});
+        if (!response.ok) return [];
+        const data = await response.json();
+        return Array.isArray(data?.headlines) ? data.headlines.filter(isPublisherItem).slice(0, 10) : [];
+    } catch {
+        return [];
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+    }
 }
