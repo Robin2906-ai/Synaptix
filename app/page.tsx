@@ -71,6 +71,43 @@ function relativeDate(value: string | null, reference: Date | null) {
   return `${Math.floor(elapsed / 86400000)}d ago`;
 }
 
+function HeadlineRail({ articles, reference, open }: {
+  articles: Article[]; reference: Date | null; open: (article: Article) => void;
+}) {
+  const [impact, setImpact] = useState(false);
+  const headlines = useMemo(() => [...articles].sort((a, b) =>
+    (impact ? b.importance - a.importance : 0) ||
+    timestamp(b.published_at) - timestamp(a.published_at)
+  ).slice(0, 5), [articles, impact]);
+
+  return (
+    <aside className="headline-rail" aria-label="Headline shortcuts">
+      <h2><Ink name="layers" size={19} /> Headlines</h2>
+      <div className="headline-order" role="group" aria-label="Headline order">
+        <button type="button" aria-pressed={!impact} onClick={() => setImpact(false)}>Latest</button>
+        <button type="button" aria-pressed={impact} onClick={() => setImpact(true)}>Impact</button>
+      </div>
+      <ol>
+        {headlines.map(article => (
+          <li key={article.id}>
+            <button type="button" onClick={() => open(article)} title={article.title}>
+              <span className="headline-meta">
+                <span>{article.source}</span>
+                {impact ? <b>{article.importance}/10</b> :
+                  <time dateTime={article.published_at ?? undefined} title={formatDate(article.published_at)}>
+                    {relativeDate(article.published_at, reference)}
+                  </time>}
+              </span>
+              <strong>{article.title}</strong>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <a href="#edition-start"><Ink name="up" size={15} /> Back to briefing</a>
+    </aside>
+  );
+}
+
 function NewsCard({ article, reference, previewed, bookmarked, onBookmark, onHeadline, onOpen, onCompany, onAsk }: {
   article: Article; reference: Date | null; previewed?: boolean; bookmarked: boolean;
   onBookmark: () => void; onHeadline: () => void; onOpen: () => void;
@@ -540,7 +577,7 @@ export default function Home() {
   const showTicker = activeNav === "Home" && !selected && category === "All" && !loading && !error && articles.length > 0;
 
   return (
-    <main className={`synaptix-app ${showTicker ? "has-news-ticker" : ""}`}>
+    <main id="edition-start" className={`synaptix-app ${showTicker ? "has-news-ticker" : ""}`}>
       <section className="workspace">
         <header className="header magazine-header">
           <div className="magazine-header-inner">
@@ -949,6 +986,9 @@ export default function Home() {
                     research={(prompt) => { openAI(); setQuestion(prompt); }}
                     reference={article => relativeDate(article.published_at, lastChecked)} />}
                   <div className={filteredPreview ? "dashboard search-results" : "dashboard"}>
+                    {activeNav === "Home" && feed.length > 0 && (
+                      <HeadlineRail articles={articles} reference={lastChecked} open={openArticle} />
+                    )}
                     <section className="feed">
 
                       {(!featured || feed.length > 0) && <div className="section-heading">
