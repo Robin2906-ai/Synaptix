@@ -71,7 +71,8 @@ function relativeDate(value: string | null, reference: Date | null) {
   return `${Math.floor(elapsed / 86400000)}d ago`;
 }
 
-function HeadlineRail({ articles, reference, open }: {
+function HeadlineRail({ articles, reference, open, heading = "Headlines", pending }: {
+  heading?: string; pending?: boolean;
   articles: Article[]; reference: Date | null; open: (article: Article) => void;
 }) {
   const [impact, setImpact] = useState(false);
@@ -82,28 +83,30 @@ function HeadlineRail({ articles, reference, open }: {
 
   return (
     <aside className="headline-rail" aria-label="Headline shortcuts">
-      <h2><Ink name="layers" size={19} /> Headlines</h2>
-      <div className="headline-order" role="group" aria-label="Headline order">
-        <button type="button" aria-pressed={!impact} onClick={() => setImpact(false)}>Latest</button>
-        <button type="button" aria-pressed={impact} onClick={() => setImpact(true)}>Impact</button>
-      </div>
-      <ol>
-        {headlines.map(article => (
-          <li key={article.id}>
-            <button type="button" onClick={() => open(article)} title={article.title}>
-              <span className="headline-meta">
-                <span>{article.source}</span>
-                {impact ? <b>{article.importance}/10</b> :
-                  <time dateTime={article.published_at ?? undefined} title={formatDate(article.published_at)}>
-                    {relativeDate(article.published_at, reference)}
-                  </time>}
-              </span>
-              <strong>{article.title}</strong>
-            </button>
-          </li>
-        ))}
-      </ol>
-      <a href="#edition-start"><Ink name="up" size={15} /> Back to briefing</a>
+      <h2><Ink name="layers" size={19} /> {heading}</h2>
+      {headlines.length ? <>
+        <div className="headline-order" role="group" aria-label="Headline order">
+          <button type="button" aria-pressed={!impact} onClick={() => setImpact(false)}>Latest</button>
+          <button type="button" aria-pressed={impact} onClick={() => setImpact(true)}>Impact</button>
+        </div>
+        <ol>
+          {headlines.map(article => (
+            <li key={article.id}>
+              <button type="button" onClick={() => open(article)} title={article.title}>
+                <span className="headline-meta">
+                  <span>{article.source}</span>
+                  {impact ? <b>{article.importance}/10</b> :
+                    <time dateTime={article.published_at ?? undefined} title={formatDate(article.published_at)}>
+                      {relativeDate(article.published_at, reference)}
+                    </time>}
+                </span>
+                <strong>{article.title}</strong>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </> : <p className="muted">{pending ? "Loading headlines…" : "No headlines in this view."}</p>}
+      <a href="#edition-start"><Ink name="up" size={15} /> Back to top</a>
     </aside>
   );
 }
@@ -250,7 +253,7 @@ export default function Home() {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [setLoading, setError, setArticles]);
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => {
@@ -454,6 +457,12 @@ export default function Home() {
 
   const feed = featured ? filtered.filter(a => !featuredCandidates.some(candidate => candidate.id === a.id)) : filtered;
 
+  const directory = activeNav === "Companies";
+  const companyStories = useMemo(() => articles.filter(a => a.companies.length > 0), [articles]);
+  const suggestions = activeNav === "Saved" && saved.length === 0;
+  const shortcuts = directory ? companyStories
+    : suggestions || activeNav === "Home" ? articles : filtered;
+
   function navigate(label: string) {
     setActiveNav(label);
     setFeaturedId(null);
@@ -643,7 +652,8 @@ export default function Home() {
 
         {showTicker && <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
           playing={motionPlaying} />}
-        <div className={`workspace-content ${activeNav === "Home" && !selected ? "editorial-home" : ""}`}>
+        <div className={`workspace-content ${selected || activeNav === "AI Assistant" ? "" :
+          activeNav === "Home" ? "wide-edition editorial-home" : "wide-edition archive-edition"}`}>
           {activeNav === "AI Assistant" ? (
             <section className={`ai-workspace ${activePreview || previewSource ? "with-preview" : ""}`}>
               <div className="chat-main">
@@ -932,106 +942,126 @@ export default function Home() {
                     Retry
                   </button>
                 </div>
-              ) : activeNav === "Companies" ? (
-                <div className="company-grid">
-                  {companies.map(([name, count]) => (
-                    <button
-                      className="company-card"
-                      key={name}
-                      onClick={() => {
-                        navigate("Explore");
-                        setCompany(name);
-                      }}
-                    >
-                      <span className="company-logo">
-                        {name.slice(0, 2).toUpperCase()}
-                      </span>
-                      <strong>{name}</strong>
-                      <small>{count} featured articles</small>
-                      <span>Explore company →</span>
-                    </button>
-                  ))}
-                </div>
               ) : (
                 <>
-                  <div className="filter-bar">
-                    <GlideTabs categories={categories} active={category} onChange={(name) => {
-                      setCategory(name);
-                      setVisibleCount(12);
-                    }} />
-
-                    <select
-                      value={sort}
-                      onChange={(event) => {
-                        setSort(event.target.value === "impact" ? "impact" : "latest");
-                        setFeaturedId(null);
+                  {!directory && <>
+                    <div className="filter-bar">
+                      <GlideTabs categories={categories} active={category} onChange={(name) => {
+                        setCategory(name);
                         setVisibleCount(12);
-                      }}
-                      aria-label="Sort articles"
-                    >
-                      <option value="latest">Latest first</option>
-                      <option value="impact">Highest impact</option>
-                    </select>
-                  </div>
+                      }} />
 
-                  {company && (
-                    <div className="context-bar">
-                      <span>Company: {company}</span>
-                      <button onClick={() => setCompany("")}>×</button>
+                      <select
+                        value={sort}
+                        onChange={(event) => {
+                          setSort(event.target.value === "impact" ? "impact" : "latest");
+                          setFeaturedId(null);
+                          setVisibleCount(12);
+                        }}
+                        aria-label="Sort articles"
+                      >
+                        <option value="latest">Latest first</option>
+                        <option value="impact">Highest impact</option>
+                      </select>
                     </div>
-                  )}
 
+                    {company && (
+                      <div className="context-bar">
+                        <span>Company: {company}</span>
+                        <button onClick={() => setCompany("")}>×</button>
+                      </div>
+                    )}
+                  </>}
                   {featured && <SpotlightDeck articles={featuredCandidates} index={featuredIndex} select={setFeaturedId}
                     open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
                     research={(prompt) => { openAI(); setQuestion(prompt); }}
                     reference={article => relativeDate(article.published_at, lastChecked)} />}
-                  <div className={filteredPreview ? "dashboard search-results" : "dashboard"}>
-                    {activeNav === "Home" && feed.length > 0 && (
-                      <HeadlineRail articles={articles} reference={lastChecked} open={openArticle} />
+                  <div className={`dashboard${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
+                    {(activeNav !== "Home" || feed.length > 0) && (
+                      <HeadlineRail
+                        articles={shortcuts}
+                        pending={remotePending}
+                        heading={directory ? "Company news" : suggestions ? "Discover" :
+                          activeNav === "Saved" ? "Reading list" : "Headlines"}
+                        reference={lastChecked}
+                        open={filteredPreview ? previewResult : openArticle}
+                      />
                     )}
-                    <section className="feed">
-
-                      {(!featured || feed.length > 0) && <div className="section-heading">
-                        <h2>
-                          {activeNav === "Saved"
-                            ? "Saved stories"
-                            : search.trim() ? "Search results" : "Latest developments"}
-                        </h2>
-                        <span>{feed.length}{currentRemote?.hasMore ? "+" : ""} {feed.length === 1 && !currentRemote?.hasMore ? "STORY" : "STORIES"}</span>
-                      </div>}
-
-                      <div className={`news-grid ${activeNav === "Home" ? "editorial-feed" : ""}`} aria-busy={remotePending}>
-                        {feed.slice(0, visibleCount).map((article) => (
-                          <NewsCard key={article.id} article={article} reference={lastChecked} bookmarked={saved.includes(article.id)}
-                            previewed={filteredPreview ? filteredPreview.id === article.id : undefined}
-                            onBookmark={() => toggleSaved(article.id)}
-                            onHeadline={() => {
-                              if (filteredPreview) previewResult(article);
-                              else openArticle(article);
+                    {directory ? (
+                      <div className="company-grid">
+                        {!companies.length && <div className="empty-state">No companies in this edition yet.</div>}
+                        {companies.map(([name, count]) => (
+                          <button
+                            className="company-card"
+                            key={name}
+                            onClick={() => {
+                              navigate("Explore");
+                              setCompany(name);
                             }}
-                            onOpen={() => openArticle(article)} onAsk={() => openAI(article)}
-                            onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
+                          >
+                            <span className="company-logo">
+                              {name.slice(0, 2).toUpperCase()}
+                            </span>
+                            <strong>{name}</strong>
+                            <small>{count} featured {count === 1 ? "article" : "articles"}</small>
+                            <span>Explore company →</span>
+                          </button>
                         ))}
                       </div>
+                    ) : (
+                      <section className="feed">
 
-                      {remotePending ? <FeedSkeleton searching />
-                        : remoteError && <div className="empty-state" role="status">
-                          <p>{remoteError}</p>
-                          <button className="secondary-button" onClick={() => {
-                            setRemoteResults(null); setSearchRevision((n) => n + 1);
-                          }}>Retry search</button>
+                        {(!featured || feed.length > 0) && <div className="section-heading">
+                          <h2>
+                            {activeNav === "Saved"
+                              ? "Saved stories"
+                              : search.trim() ? "Search results" : "Latest developments"}
+                          </h2>
+                          <span>{feed.length}{currentRemote?.hasMore ? "+" : ""} {feed.length === 1 && !currentRemote?.hasMore ? "STORY" : "STORIES"}</span>
                         </div>}
-                      {!remotePending && !remoteError && filtered.length === 0 && (
-                        <div className="empty-state">No matching articles found.</div>
-                      )}
-                      {activeNav === "Saved" && saved.length > 200 && <p className="muted">Showing the first 200 saved IDs.</p>}
-                      {(feed.length > visibleCount || currentRemote?.hasMore) && !remotePending && (
-                        <button className="load-more" disabled={loadingMore}
-                          onClick={() => void loadMoreStories()}>
-                          {loadingMore ? "Loading…" : "Load more stories ↓"}
-                        </button>
-                      )}
-                    </section>
+
+                        <div className={`news-grid ${activeNav === "Home" ? "editorial-feed" : ""}`} aria-busy={remotePending}>
+                          {feed.slice(0, visibleCount).map((article) => (
+                            <NewsCard key={article.id} article={article} reference={lastChecked} bookmarked={saved.includes(article.id)}
+                              previewed={filteredPreview ? filteredPreview.id === article.id : undefined}
+                              onBookmark={() => toggleSaved(article.id)}
+                              onHeadline={() => {
+                                if (filteredPreview) previewResult(article);
+                                else openArticle(article);
+                              }}
+                              onOpen={() => openArticle(article)} onAsk={() => openAI(article)}
+                              onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
+                          ))}
+                        </div>
+
+                        {remotePending ? <FeedSkeleton searching />
+                          : remoteError && <div className="empty-state" role="status">
+                            <p>{remoteError}</p>
+                            <button className="secondary-button" onClick={() => {
+                              setRemoteResults(null); setSearchRevision((n) => n + 1);
+                            }}>Retry search</button>
+                          </div>}
+                        {!remotePending && !remoteError && filtered.length === 0 && (
+                          suggestions ? (
+                            <div className="empty-state saved-start">
+                              <Ink name="heart" size={30} />
+                              <h3>Save stories for later</h3>
+                              <p>Select the heart on a story to keep it here on this device.</p>
+                              <button type="button" className="primary-button" onClick={() => navigate("Explore")}>
+                                Explore stories <Ink name="arrow" size={16} />
+                              </button>
+                            </div>
+                          ) : <div className="empty-state">No matching articles found.</div>
+                        )}
+                        {activeNav === "Saved" && saved.length > 200 && <p className="muted">Showing the first 200 saved IDs.</p>}
+                        {(feed.length > visibleCount || currentRemote?.hasMore) && !remotePending && (
+                          <button className="load-more" disabled={loadingMore}
+                            onClick={() => void loadMoreStories()}>
+                            {loadingMore ? "Loading…" : "Load more stories ↓"}
+                          </button>
+                        )}
+                      </section>
+                    )}
 
                     <aside ref={searchPanel} id={filteredPreview ? "search-preview" : undefined}
                       aria-label={filteredPreview ? "Search preview" : "Related coverage"}
@@ -1081,7 +1111,7 @@ export default function Home() {
                         ))}
                       </section>
 
-                      <section className="rail-card">
+                      <section className="rail-card company-coverage">
                         <div className="section-heading">
                           <h2>Featured companies</h2>
                         </div>
