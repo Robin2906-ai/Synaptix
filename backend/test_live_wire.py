@@ -76,3 +76,10 @@ class LiveTest(unittest.TestCase):
             fetch.assert_called_once()
             self.assertFalse(publisher_text._allows("https://openai.com/three", {}))
             self.assertEqual(fetch.call_count, 2)
+
+    def test_repeated_layouts_and_templates_do_not_consume_context(self):
+        sentence = "The same story appears in desktop and mobile layouts."
+        parser = publisher_text.Paragraphs()
+        parser.feed(f"<article><template><p>{'ignore '*12}</p></template>"
+                    f"<p>{sentence}</p><p>  {sentence}  </p></article>")
+        self.assertEqual(parser.parts, [sentence])
