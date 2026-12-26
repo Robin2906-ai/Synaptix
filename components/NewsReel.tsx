@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { Article } from "../lib/api";
+import type { Article, WireItem } from "../lib/api";
 
 const MOTION = "(prefers-reduced-motion: reduce)";
 const SPEED = 42; // CSS pixels per second, independent of display refresh rate
-const READING_SPEED = 9;
+type Story = Article | WireItem;
 
 function subscribeMotion(listener: () => void) {
   const media = window.matchMedia(MOTION);
@@ -15,44 +15,48 @@ function subscribeMotion(listener: () => void) {
 function reducedMotion() { return window.matchMedia(MOTION).matches; }
 function serverMotion() { return false; }
 
-function newestStories(articles: Article[]) {
+function newestStories(articles: Story[]) {
   const seen = new Set<string>();
   const newest = [...articles].sort((a, b) =>
     (Date.parse(b.published_at ?? "") || 0) - (Date.parse(a.published_at ?? "") || 0));
   return newest.filter(article => {
-    const key = article.url || String(article.id);
+    const key = article.url;
     if (!article.title.trim() || seen.has(key)) return false;
     seen.add(key);
     return true;
   }).slice(0, 10);
 }
 
-/** Quiet, inline news wire. Real indexed articles only, no extra requests.
+/** Use direct headlines first, then fall back to indexed articles.
  * The duplicate is visual-only to make the scroll seamless; only the primary
  * group is keyboard/screen-reader accessible. */
-export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
+export default function NewsReel({ articles, wire, sourceActive, onOpen, playing }: {
   articles: Article[];
+  wire: WireItem[];
   sourceActive: boolean;
   onOpen: (article: Article) => void;
   playing: boolean;
 }) {
-  const stories = useMemo(() => newestStories(articles), [articles]);
+  const refreshed = useMemo(() => newestStories(wire.length ? wire : articles), [articles, wire]);
+  const [held, setHeld] = useState<Story[] | null>(null);
+  const stories = held ?? refreshed;
   const rail = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
-  const [hovered, setHovered] = useState(false);
+
   const [focused, setFocused] = useState(false);
   const reduce = useSyncExternalStore(subscribeMotion, reducedMotion, serverMotion);
   const cycle = useRef(0);
-  const target = useRef(SPEED);
+
   const touching = useRef(false);
   const resumeAfter = useRef(0);
-  const moving = playing && overflow && !focused && !reduce;
+  const moving = playing && overflow && !focused && !held && !reduce;
 
-  function changePace(slow: boolean) {
-    target.current = slow ? READING_SPEED : SPEED;
-    setHovered(slow);
+  function openStory(story: Story) {
+    const indexed = articles.find(item => item.url === story.url);
+    if (indexed) onOpen(indexed);
+    else if (story.url.startsWith("https://")) window.open(story.url, "_blank", "noopener,noreferrer");
   }
   function release() {
     touching.current = false;
@@ -94,7 +98,7 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
         strip.style.removeProperty("transform");
       } else if (cycle.current > 0) {
         if (Math.abs(offset - position) > 2) position = offset;
-        speed += (target.current - speed) * (1 - Math.exp(-elapsed / .26));
+        speed += (SPEED - speed) * (1 - Math.exp(-elapsed / .26));
         position = (position + speed * elapsed) % cycle.current;
         // Native scrolling keeps touch, focus and wheel navigation intact.
         // Paint the fraction lost to scrollLeft rounding on the composited track.
@@ -112,25 +116,25 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
 
   if (!stories.length) return null;
 
-  function storyLabel(article: Article) {
+  function storyLabel(article: Story) {
     return <>
-      <span className="reel-story-category">{article.category ?? "Technology"}</span>
+      <span className="reel-story-category">{"category" in article ? article.category ?? "Technology" : article.source}</span>
       <span className="reel-story-title">{article.title}</span>
-      <span className="reel-story-source">{article.source}</span>
+      {"category" in article && <span className="reel-story-source">{article.source}</span>}
     </>;
   }
 
   return (
     <section className="news-reel" aria-label="Rolling news reel" data-moving={moving}
-      data-pace={!moving ? "still" : hovered ? "slow" : "normal"}
-      onPointerEnter={event => { if (event.pointerType === "mouse") changePace(true); }}
-      onPointerLeave={() => changePace(false)}>
-      <div className="reel-heading" title={sourceActive ? "Source refresh in progress" : "Latest indexed news"}>
+      data-pace={moving ? "normal" : "still"}
+      onPointerEnter={event => { if (event.pointerType === "mouse") setHeld(stories); }}
+      onPointerLeave={() => setHeld(null)}>
+      <div className="reel-heading" title={wire.length ? "Headlines directly from publisher feeds" : sourceActive ? "Source refresh in progress" : "Latest indexed news"}>
         <span className="wire-bars" aria-hidden="true"><i/><i/><i/><i/><i/></span>
-        <span>News wire</span>
+        <span>{wire.length ? "Live wire" : "News wire"}</span>
       </div>
       <div className="reel-viewport" ref={rail}
-        tabIndex={0} role="group" aria-label="Newest indexed headlines; scroll to browse"
+        tabIndex={0} role="group" aria-label="Newest headlines; scroll to browse"
         onPointerDown={event => { if (event.pointerType !== "mouse") touching.current = true; }}
         onPointerUp={event => { if (event.pointerType !== "mouse") release(); }}
         onPointerCancel={release}
@@ -142,17 +146,17 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
         <div className="reel-track" ref={track}>
           <div className="reel-group" ref={primary}>
             {stories.map(article => (
-              <button type="button" className="reel-story" key={article.id}
+              <button type="button" className="reel-story" key={article.url}
                 title={article.title}
-                aria-label={`Open news reel story: ${article.title}`} onClick={() => onOpen(article)}>
+                aria-label={`Open news reel story: ${article.title}`} onClick={() => openStory(article)}>
                 {storyLabel(article)}
               </button>
             ))}
           </div>
           {playing && overflow && !reduce && <div className="reel-group reel-repeat" aria-hidden="true">
             {stories.map(article => (
-              <button type="button" className="reel-story" key={article.id}
-                tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => onOpen(article)}>
+              <button type="button" className="reel-story" key={article.url}
+                tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => openStory(article)}>
                 {storyLabel(article)}
               </button>
             ))}

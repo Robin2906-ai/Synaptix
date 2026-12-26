@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { answerPacer } from "../lib/answerPacer";
+import { CHAT_KEY, turnExpiry, fresh, readChat, saveChat, type Message } from "../lib/chatHistory";
+import { publisherHeadlines, type WireItem } from "../lib/api";
 import Ink, { Logomark } from "../components/Ink";
 import EditionActivity from "../components/EditionActivity";
 import AnswerMarkdown from "../components/AnswerMarkdown";
@@ -29,12 +31,6 @@ import {
 } from "../lib/edition";
 
 const bookmarkKey = sampleMode ? "synaptix-demo-bookmarks" : "synaptix-bookmarks";
-
-type Message = {
-  role: "user" | "assistant";
-  content: string;
-  sources?: SourceArticle[];
-};
 
 const navigation = [
   { label: "Home", icon: "home" },
@@ -191,6 +187,9 @@ export default function Home() {
   const [error, setError] = useState("");
 
   const [messages, setMessages] = useState<Message[]>([]);
+  const [historyBlocked, setHistoryBlocked] = useState(false);
+  const [wire, setWire] = useState<WireItem[]>([]);
+  const wireRequest = useRef<AbortController | null>(null);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [chatError, setChatError] = useState("");
@@ -217,9 +216,43 @@ export default function Home() {
   const [chatExcerpt, setChatExcerpt] = useState("");
   const readerRef = useRef<HTMLElement | null>(null);
 
+  // Expiry belongs to each turn. Continuing a chat never extends older turns.
+  useEffect(() => {
+    if (sampleMode) return;
+    function refresh() {
+      readChat(); // also prunes expired records on disk
+      setMessages(old => fresh(old));
+    }
+    function sync(event: StorageEvent) {
+      if (event.key !== CHAT_KEY && event.key !== null) return;
+      const saved = readChat();
+      if (!saved.length) chatRequest.current?.abort();
+      if (!chatRequest.current || !saved.length) setMessages(saved);
+    }
+    const timer = messages.length ? window.setTimeout(refresh,
+      Math.max(1, messages[0].expires - Date.now() + 1)) : undefined;
+    window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [messages]);
+
   const loadNews = useCallback(async (silent = false) => {
     if (loadingRef.current) return;
     loadingRef.current = true;
+    if (!sampleMode) {
+      wireRequest.current?.abort();
+      const request = new AbortController();
+      wireRequest.current = request;
+      void publisherHeadlines(request.signal).catch(() => []).then(items => {
+        if (!request.signal.aborted) setWire(items);
+      });
+    }
     if (!silent) {
       setLoading(true);
       setError("");
@@ -253,12 +286,12 @@ export default function Home() {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [setLoading, setError, setArticles]);
+  }, [setLoading, setError, setArticles, setWire]);
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => {
       void loadNews();
-      // Preferences are read after hydration; no user chat is stored.
+      if (!sampleMode) setMessages(readChat());
       try {
         setMotionPlaying(localStorage.getItem("synaptix-wire") !== "off");
         const stored = JSON.parse(localStorage.getItem(bookmarkKey) ?? "[]");
@@ -276,6 +309,7 @@ export default function Home() {
       window.clearInterval(timer);
       previewRequest.current?.abort();
       healthRequest.current?.abort();
+      wireRequest.current?.abort();
       chatRequest.current?.abort();
     };
   }, [loadNews]);
@@ -526,10 +560,9 @@ export default function Home() {
     setChatError("");
     setQuestion("");
 
-    setMessages((old) => [
-      ...old,
-      { role: "user", content: value },
-    ]);
+    const expires = turnExpiry();
+    const user: Message = { role: "user", content: value, expires };
+    setMessages(old => [...fresh(old), user]);
 
     try {
       const context = chatContext
@@ -542,7 +575,7 @@ export default function Home() {
         accessKey: publicMode ? "" : betaKey.trim(),
         onDelta: pacer.update,
         onStatus: setChatPhase,
-        conversationContext: messages.slice(-4)
+        conversationContext: fresh(messages).slice(-4)
           .map((m) => `${m.role}: ${m.content.slice(0, 850)}`).join("\n").slice(0, 4000),
       });
 
@@ -555,14 +588,16 @@ export default function Home() {
         ? result.answer[1]
         : [];
 
-      setMessages((old) => [
-        ...old,
-        { role: "assistant", content: answer, sources },
-      ]);
+      if (controller.signal.aborted) throw new Error("Cancelled");
+      const reply: Message = { role: "assistant", content: answer, sources, expires };
+      const previous = sampleMode || historyBlocked ? fresh(messages) : readChat();
+      const completed = [...previous, user, reply].slice(-100);
+      setMessages(completed);
+      if (!sampleMode) setHistoryBlocked(!saveChat(completed));
       if (sources.length) void showSource(sources[0]);
     } catch (error) {
       // Remove the failed turn so a retry does not duplicate it in the transient context.
-      setMessages((old) => old.slice(0, -1));
+      setMessages(old => old.filter(m => m !== user));
       if (error instanceof ChatRequestError && error.status === 401) {
         if (!publicMode) setShowBetaKey(true);
         setChatError(publicMode ? "Unable to start free access. Please try again later." : "Enter a valid Synaptix beta access key and retry.");
@@ -583,7 +618,7 @@ export default function Home() {
   }
 
 
-  const showTicker = activeNav === "Home" && !selected && category === "All" && !loading && !error && articles.length > 0;
+  const showTicker = activeNav === "Home" && !selected && category === "All" && (wire.length > 0 || (!loading && !error && articles.length > 0));
 
   return (
     <main id="edition-start" className={`synaptix-app ${showTicker ? "has-news-ticker" : ""}`}>
@@ -650,7 +685,7 @@ export default function Home() {
           </div>
         </header>
 
-        {showTicker && <NewsReel articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
+        {showTicker && <NewsReel wire={wire} articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
           playing={motionPlaying} />}
         <div className={`workspace-content ${selected || activeNav === "AI Assistant" ? "" :
           activeNav === "Home" ? "wide-edition editorial-home" : "wide-edition archive-edition"}`}>
@@ -666,6 +701,7 @@ export default function Home() {
 
                 <HoldConfirmButton disabled={asking} requiresConfirmation={messages.length > 0 || !!question.trim()}
                   onConfirm={() => {
+                    if (!sampleMode) setHistoryBlocked(!saveChat([]));
                     setMessages([]);
                     clearSourcePreview();
                     setChatContext(null);
@@ -677,7 +713,7 @@ export default function Home() {
 
               {publicMode && (
                 <p className="feed-freshness" role="note">
-                  Free AI usage is limited per anonymous session and across the service. A temporary secure cookie tracks the allowance. Synaptix does not save conversations; AI providers process your requests. Answers may use indexed news and general knowledge rather than live web research. Avoid sharing sensitive information.
+                  Free AI usage is limited per anonymous session and across the service. A temporary secure cookie tracks the allowance. Chat history is local to this browser for up to 24 hours; AI providers process your requests. Answers may use indexed news and general knowledge rather than live web research. Avoid sharing sensitive information.
                 </p>
               )}
               {showBetaKey && !publicMode && (
@@ -793,8 +829,11 @@ export default function Home() {
 
               <p className="ai-disclaimer">
                 AI answers may contain errors. Verify important claims using the original sources.
-                Chat stays in this page memory; requests and relevant search terms may be sent to
-                OpenAI and the web search provider. Avoid sensitive information.
+                {sampleMode ? " Demo chat stays in this tab." : <>
+                  {historyBlocked ? " Browser storage unavailable. History changes may not persist." :
+                    " This browser keeps up to 50 completed exchanges for 24 hours each. New chat clears them."}
+                  {" "}Recent context goes to OpenAI and relevant queries may go to the search provider. Avoid sensitive information.
+                </>}
               </p>
               </div>
               {(activePreview || previewSource) && (

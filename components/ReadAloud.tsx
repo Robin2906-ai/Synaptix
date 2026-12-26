@@ -3,88 +3,115 @@
 import { useEffect, useRef, useState } from "react";
 import { VelocitySlider } from "./MotionControls";
 
-/** Device-native read-aloud, never sends article text to a speech API. */
-export default function ReadAloud({ text, digest = false, onStart }: {
-  text: string; digest?: boolean; onStart?: () => void;
+type Caption = { text: string; start: number; end: number };
+
+function localVoices() {
+  const preferred = navigator.language.toLowerCase();
+  const score = (v: SpeechSynthesisVoice) =>
+    (/premium|natural|enhanced|neural/i.test(v.name) ? 4 : 0) +
+    (v.lang.toLowerCase() === preferred ? 2 : 0) + Number(v.default);
+  return window.speechSynthesis?.getVoices()
+    .filter(v => v.localService && /^en(?:-|_|$)/i.test(v.lang))
+    .sort((a,b) => score(b) - score(a)) ?? [];
+}
+
+function phrases(text: string) {
+  // Keep natural pauses; split exceptionally long sentences at word boundaries.
+  return text.replace(/([.!?])\.+(?=\s|$)/g, "$1").split(/\n+|(?<=[.!?])\s+/)
+    .flatMap(sentence => sentence.match(/.{1,210}(?:\s|$)|\S{1,210}/g) ?? [])
+    .map(part => part.trim()).filter(Boolean);
+}
+
+export default function ReadAloud({ text, digest = false, onPlayback }: {
+  text: string; digest?: boolean; onPlayback?: (active: boolean) => void;
 }) {
   const speech = useRef<SpeechSynthesisUtterance | null>(null);
-  const running = useRef(false);
   const [active, setActive] = useState(false);
   const [note, setNote] = useState("");
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [choice, setChoice] = useState("");
+  const [caption, setCaption] = useState<Caption | null>(null);
   const [rate, setRate] = useState(1);
   const rateRef = useRef(1);
 
-  useEffect(() => () => {
-    running.current = false;
-    if (speech.current) {
-      speech.current.onend = null;
-      speech.current.onerror = null;
-      window.speechSynthesis?.cancel();
-      speech.current = null;
-    }
+  useEffect(() => {
+    const synth = window.speechSynthesis;
+    const update = () => setVoices(localVoices());
+    const timer = window.setTimeout(update, 0);
+    synth?.addEventListener("voiceschanged", update);
+    return () => {
+      clearTimeout(timer);
+      synth?.removeEventListener("voiceschanged", update);
+      if (speech.current) {
+        speech.current = null;
+        synth?.cancel();
+      }
+    };
   }, []);
 
-  function stop() {
-    running.current = false;
-    if (speech.current) {
-      speech.current.onend = null;
-      speech.current.onerror = null;
-      window.speechSynthesis.cancel();
-      speech.current = null;
-    }
+  function finish() {
+    speech.current = null;
     setActive(false);
+    setCaption(null);
+    onPlayback?.(false);
   }
 
   function toggle() {
+    const synth = window.speechSynthesis;
     if (active) {
-      stop();
+      finish();
+      synth.cancel();
       return;
     }
-    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+    if (!synth || !window.SpeechSynthesisUtterance) {
       setNote("Read-aloud is unavailable in this browser.");
       return;
     }
-    // Only device-local voices; do not fall back to a remote voice.
-    const voices = window.speechSynthesis.getVoices().filter((v) => v.localService);
-    const voice = voices.find((v) => v.lang.toLowerCase().startsWith("en"));
+    const available = localVoices();
+    const voice = available.find(v => v.voiceURI === choice) ?? available[0];
     if (!voice) {
-      setNote("No local English voice available. Enable one in your device settings and retry.");
+      setNote("Enable a local English voice in your device settings and retry.");
       return;
     }
-    const parts = text.match(/.{1,220}(?:\s|$)|\S{1,220}/g) ?? [text];
+    const parts = phrases(text);
     let index = 0;
     setNote("");
     setActive(true);
-    running.current = true;
+    onPlayback?.(true);
 
     function next() {
-      if (!running.current || !voice) return;
-      if (index >= parts.length) {
-        running.current = false;
-        speech.current = null;
-        setActive(false);
-        return;
-      }
-      const utterance = new SpeechSynthesisUtterance(parts[index++].trim());
+      if (index >= parts.length) return finish();
+      const phrase = parts[index++];
+      const utterance = new SpeechSynthesisUtterance(phrase);
       speech.current = utterance;
       utterance.voice = voice;
       utterance.lang = voice.lang;
       utterance.rate = rateRef.current;
-      utterance.onend = next;
-      utterance.onerror = () => {
-        if (!running.current) return;
-        running.current = false;
-        speech.current = null;
-        setActive(false);
+      // Devices without word events still highlight the current phrase.
+      setCaption({text:phrase, start:0, end:phrase.length});
+      utterance.onboundary = event => {
+        if (speech.current !== utterance || event.name === "sentence") return;
+        const start = event.charIndex;
+        const length = event.charLength || phrase.slice(start).match(/^\S+/)?.[0].length || 0;
+        if (length && start >= 0 && start < phrase.length)
+          setCaption({text:phrase, start, end:start + length});
+      };
+      utterance.onend = () => { if (speech.current === utterance) next(); };
+      const failed = () => {
+        if (speech.current !== utterance) return;
+        finish();
         setNote("Playback stopped. Please retry.");
       };
-      window.speechSynthesis.speak(utterance);
+      utterance.onerror = failed;
+      try { synth.speak(utterance); } catch { failed(); }
     }
 
-    onStart?.();
     next();
   }
 
+  const captions = caption && <div className="spoken-caption" aria-label="Now reading" aria-live="off">
+    {caption.text.slice(0, caption.start)}<mark>{caption.text.slice(caption.start, caption.end)}</mark>{caption.text.slice(caption.end)}
+  </div>;
   if (digest) return (
     <div className="digest-audio">
       <button type="button" onClick={toggle} disabled={!text.trim()} aria-pressed={active}
@@ -96,6 +123,7 @@ export default function ReadAloud({ text, digest = false, onStart }: {
         </svg>
         {active ? "Stop" : "Listen all"}
       </button>
+      {captions}
       {note && <small role="status">{note}</small>}
     </div>
   );
@@ -107,9 +135,15 @@ export default function ReadAloud({ text, digest = false, onStart }: {
       </button>
       <details className="reading-speed">
         <summary>Speed {Number(rate.toFixed(2))}×</summary>
+        {voices.length > 0 && <select aria-label="Local English voice" value={choice}
+          disabled={active} onChange={event => setChoice(event.target.value)}>
+          <option value="">Automatic · {voices[0].name}</option>
+          {voices.map((voice, i) => <option key={i} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>)}
+        </select>}
         <VelocitySlider value={rate} onChange={next => { rateRef.current = next; setRate(next); }} />
         {active && <small>Speed applies from the next phrase.</small>}
       </details>
+      {captions}
       {note && <small role="status">{note}</small>}
     </div>
   );

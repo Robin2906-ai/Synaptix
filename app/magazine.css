@@ -604,3 +604,17 @@ body:has(.story-focus[open]) { overflow: hidden; }
   .headline-rail strong { -webkit-line-clamp: 2; font-size: 14px; }
   .wide-edition .coverage-row { padding: 8px 0; gap: 6px; }
 }
+
+/* Device-local speech captions. Keep the active phrase in view as the reader scrolls. */
+.spoken-caption {
+  position: fixed; z-index: 90; bottom: calc(22px + env(safe-area-inset-bottom)); left: 50%;
+  transform: translateX(-50%); width: min(660px, 92vw); max-height: 26dvh;
+  overflow-wrap: anywhere; overflow: auto; padding: 14px 20px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); box-shadow: 0 8px 34px #060e2c29;
+  font: 520 17px/1.65 var(--editorial-heading); border-radius: 16px; pointer-events: none;
+}
+.spoken-caption mark { background: var(--editorial-highlight); color: var(--accent); border-radius: 4px; }
+.reading-speed select { display:block; max-width: min(240px, 70vw); margin: 6px 0; color: var(--text); background: var(--surface); }
+@media (max-width:760px) {
+  .spoken-caption { bottom: calc(78px + env(safe-area-inset-bottom)); font-size: 15px; padding: 10px 14px; }
+}
