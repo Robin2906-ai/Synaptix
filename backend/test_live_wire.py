@@ -1,0 +1,69 @@
+from datetime import datetime, timezone, timedelta
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch, MagicMock
+
+import live_wire
+import publisher_text
+import news_collector
+
+
+class LiveTest(unittest.TestCase):
+    def test_wire_is_deduplicated_ephemeral_and_database_independent(self):
+        now = datetime.now(timezone.utc)
+        link = "https://openai.com/news/example"
+        def item(url, date=now):
+            return {"title": "Public update", "summary": "Private feed text",
+                    "link": url, "published_parsed": date.utctimetuple()}
+        feed = SimpleNamespace(entries=[
+            item(link), item(link), item("https://example.invalid/story"),
+            item(link + "/old", now - timedelta(days=7))])
+        with (patch.object(live_wire, "_snapshot", ()),
+              patch.object(live_wire, "_refresh_at", 0),
+              patch.object(live_wire, "fetch_feed", return_value=feed) as fetch,
+              patch.object(news_collector.psycopg, "connect") as db,
+              patch.object(news_collector, "analyze_article") as llm):
+            rows = live_wire.headlines()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(set(rows[0]), {"title", "url", "source", "published_at"})
+            self.assertEqual(rows[0]["source"], "OpenAI")
+            self.assertEqual(live_wire.headlines(), rows)
+            self.assertEqual(fetch.call_count, 3)
+            db.assert_not_called()
+            llm.assert_not_called()
+
+    def test_robots_and_publisher_guards(self):
+        with patch.object(publisher_text, "_fetch", return_value="User-agent: *\nDisallow: /") as request:
+            self.assertEqual(publisher_text.publisher_context("https://unknown.invalid/x", {}), ("", None))
+            request.assert_not_called()
+            self.assertEqual(publisher_text.publisher_context("https://openai.com/news/", {}), ("", None))
+            request.assert_called_once()
+
+    def test_article_paragraphs_exclude_navigation_and_scripts(self):
+        phrase = "A sufficiently long paragraph about the technology in a publisher article."
+        html = f"<main><nav><p>{'ignore '*14}</p></nav><article><p>{phrase}<script>ignore</script></p></article></main>"
+        with patch.object(publisher_text, "_fetch", side_effect=["User-agent: *\nAllow: /", html]):
+            self.assertEqual(publisher_text.publisher_context("https://openai.com/news/", {})[0], phrase)
+
+    def test_table_keeps_summary_and_origin_but_no_raw_copy(self):
+        for body, method in [("publisher paragraph", "page"), ("", "feed")]:
+            conn = MagicMock()
+            cursor = conn.cursor.return_value
+            cursor.fetchone.side_effect = [None, (True,)]
+            cursor.rowcount = 1
+            feed = SimpleNamespace(entries=[{"title":"Test","link":"https://openai.com/news/x","summary":"raw RSS"}])
+            analysis = dict(is_tech=True, category="AI", importance=5, companies=[], technologies=[],
+                            summary="Short answer", beginner_explanation="Context", why_it_matters="Impact")
+            with (patch.object(news_collector.psycopg, "connect", return_value=conn),
+                  patch.object(news_collector, "fetch_feed", return_value=feed),
+                  patch.dict(news_collector.sources, {"OpenAI":"https://openai.com/news/rss.xml"}, clear=True),
+                  patch.object(news_collector, "publisher_context", return_value=(body,None)),
+                  patch.object(news_collector, "analyze_article", return_value=analysis) as analyze):
+                news_collector.collect_news(max_ai_calls=1)
+            analyze.assert_called_once_with("Test", body or "raw RSS")
+            sql, params = cursor.execute.call_args.args
+            self.assertIn("article_origins", sql)
+            self.assertIn("Short answer", params)
+            self.assertEqual(params[-1], method)
+            self.assertNotIn("raw RSS", params)
+            self.assertNotIn("publisher paragraph", params)

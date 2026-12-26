@@ -106,3 +106,12 @@ CREATE TABLE IF NOT EXISTS public.synaptix_refresh_state (
     last_success_at TIMESTAMPTZ,
     status TEXT NOT NULL CHECK (status IN ('running','ok','degraded','error'))
 );
+
+-- Source provenance only. No raw RSS, page HTML or full article bodies.
+CREATE TABLE IF NOT EXISTS public.article_origins (
+    article_id INTEGER PRIMARY KEY REFERENCES public.articles(id) ON DELETE CASCADE,
+    publisher_url TEXT NOT NULL,
+    feed_url TEXT NOT NULL,
+    analysis_input TEXT NOT NULL CHECK (analysis_input IN ('page','feed','title')),
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

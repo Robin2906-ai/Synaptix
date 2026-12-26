@@ -10,7 +10,8 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from ai_analyzer import analyze_article, validate_analysis
-from article_images import image_from_entry, fetch_publisher_image, publisher_for
+from article_images import image_from_entry, publisher_for
+from publisher_text import publisher_context
 from openai_config import load_project_env
 
 
@@ -108,21 +109,15 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
     budget_exhausted = False
     seen_urls = set()
     image_column_available = True
-    image_page_lookups = 0
+    page_lookups = 0
+    policies = {}
+    origins_available = None
 
-    def save_image(values, *, new=False):
-        nonlocal image_column_available, image_page_lookups
+    def save_image(values):
+        nonlocal image_column_available
         if not image_column_available:
             return
         image = values.get("image_url")
-        # Only new stored items, known publishers, at most four metadata page
-        # requests per collection run; no model calls and no image downloads.
-        if not image and new and image_page_lookups < 4 and publisher_for(values["url"]):
-            image_page_lookups += 1
-            try:
-                image = fetch_publisher_image(values["url"])
-            except (OSError, ValueError):
-                pass
         if image:
             try:
                 cursor.execute("UPDATE articles SET image_url = %s WHERE url = %s AND image_url IS NULL", (image, values["url"]))
@@ -201,12 +196,21 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
                     budget_exhausted = True
                     budget_skipped += 1
                     continue
+                page_text = ""
+                if page_lookups < 4 and publisher_for(values["url"]):
+                    page_lookups += 1
+                    try:
+                        page_text, image = publisher_context(values["url"], policies)
+                        values["image_url"] = values["image_url"] or image
+                    except Exception as error:
+                        print(f"Publisher text unavailable: {type(error).__name__}")
+                origin = "page" if page_text else ("feed" if values["description"] else "title")
                 ai_calls += 1
                 print(f"\n🤖 Analyzing: {values['title'][:70]}")
                 try:
                     analysis = analyze_article(
                         values["title"],
-                        values["description"],
+                        page_text or values["description"][:6000],
                     )
                     analysis = validate_analysis(analysis)
                 except Exception as error:
@@ -234,51 +238,37 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
                 beginner_explanation = analysis.get("beginner_explanation", "")
                 why_it_matters = analysis.get("why_it_matters", "")
 
-                cursor.execute(
-                    """
-                    INSERT INTO articles
-                    (
-                        title,
-                        description,
-                        url,
-                        source,
-                        published_at,
-                        is_tech,
-                        category,
-                        companies,
-                        technologies,
-                        importance,
-                        ai_summary,
-                        beginner_explanation,
-                        why_it_matters
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (url)
-                    DO NOTHING
-                    """,
-                    (
-                        values["title"],
-                        values["description"],
-                        values["url"],
-                        values["source"],
-                        values["published_at"],
-                        is_tech,
-                        category,
-                        companies,
-                        technologies,
-                        importance,
-                        summary,
-                        beginner_explanation,
-                        why_it_matters,
-                    ),
-                )
+                if origins_available is None:
+                    cursor.execute("SELECT to_regclass('public.article_origins') IS NOT NULL")
+                    row = cursor.fetchone()
+                    origins_available = bool(row and row[0] is True)
+
+                # One atomic statement, including provenance when bootstrapped.
+                insert = """
+                    INSERT INTO articles (
+                        title, url, source, published_at, is_tech, category,
+                        companies, technologies, importance, ai_summary,
+                        beginner_explanation, why_it_matters
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT (url) DO NOTHING
+                """
+                params = (values["title"], values["url"], values["source"],
+                          values["published_at"], is_tech, category, companies,
+                          technologies, importance, summary, beginner_explanation, why_it_matters)
+                if origins_available:
+                    insert = "WITH added AS (" + insert + """ RETURNING id, url)
+                        INSERT INTO public.article_origins
+                            (article_id, publisher_url, feed_url, analysis_input)
+                        SELECT id, url, %s, %s FROM added"""
+                    params += (rss_url, origin)
+                cursor.execute(insert, params)
 
                 if cursor.rowcount == 1:
                     new_articles += 1
                     print("✅ Technology article saved!")
                     print(f"   Category: {category}")
                     print(f"   Importance: {importance}/10")
-                    save_image(values, new=True)
+                    save_image(values)
                 else:
                     existing_articles += 1
 
