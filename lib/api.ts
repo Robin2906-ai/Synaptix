@@ -206,3 +206,16 @@ export async function askTechAI(
         reader.releaseLock();
     }
 }
+
+export type WireItem = Pick<Article, "title" | "source" | "url" | "published_at">;
+
+export async function publisherHeadlines(signal: AbortSignal): Promise<WireItem[]> {
+    const response = await fetch(API_URL + "/wire", {signal, cache: "no-store"});
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data.headlines) ? data.headlines.filter((item: WireItem) =>
+        typeof item?.title === "string" && typeof item.source === "string" &&
+        typeof item.url === "string" && item.url.startsWith("https://") &&
+        typeof item.published_at === "string" && Number.isFinite(Date.parse(item.published_at))
+    ) : [];
+}

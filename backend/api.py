@@ -341,3 +341,10 @@ def chat_stream(request: ChatRequest, http_request: Request, authorization: str 
     )
     set_free_cookie(response, token)
     return response
+
+
+@app.get("/wire")
+def publisher_wire(response: Response):
+    from live_wire import headlines
+    response.headers["Cache-Control"] = "no-store"
+    return {"headlines": headlines()}

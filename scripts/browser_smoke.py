@@ -27,7 +27,9 @@ def exercise(browser, options, name):
     def intercept(route):
         request = route.request
         url = urlsplit(request.url)
-        if url.scheme != "http" or url.netloc != "127.0.0.1:3000":
+        if url.path == "/api/wire":
+            route.fulfill(status=200, json={"headlines":[]})
+        elif url.scheme != "http" or url.netloc != "127.0.0.1:3000":
             route.abort()
         elif url.path.startswith("/api/chat"):
             # Never allow an actual provider call from this test.
@@ -240,11 +242,19 @@ def exercise(browser, options, name):
         assert len(mock_calls) == 1 and progress_seen
         expect(page.get_by_role("progressbar", name="Generating response")).to_have_count(0)
 
-        # No conversation or invitation key written into browser storage.
+        # Only the completed conversation survives reload. Credentials stay in memory.
         assert page.evaluate("""([key, question, answer]) => {
             const values = JSON.stringify({...localStorage, ...sessionStorage});
-            return ![key, question, answer].some(value => values.includes(value));
+            const pair = JSON.parse(localStorage.getItem('synaptix-chat-v1'));
+            const remaining = pair[0].expires - Date.now();
+            return !values.includes(key) && pair.length === 2 && pair[0].content === question
+              && pair[1].content.includes(answer) && pair[1].expires === pair[0].expires
+              && remaining > 86300000 && remaining <= 86400000;
         }""", [KEY, QUESTION, MARKER])
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("button", name="AI Assistant", exact=False).click()
+        expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
+        expect(page.locator("#beta-access-key")).to_have_value("")
         # Short release does not clear chat (confirmation is dismissed).
         reset = page.locator(".hold-confirm")
         reset.scroll_into_view_if_needed()
@@ -261,6 +271,7 @@ def exercise(browser, options, name):
         page.wait_for_timeout(950)
         page.mouse.up()
         expect(page.locator(".message")).to_have_count(0)
+        assert page.evaluate("localStorage.getItem('synaptix-chat-v1')") is None
 
         page.reload(wait_until="domcontentloaded")
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
@@ -323,6 +334,8 @@ def exercise_reel(browser, options, name):
             route.fulfill(status=200, content_type="image/png", body=fixture_png)
         elif url.scheme != "http" or url.netloc != "127.0.0.1:3000" or url.path.startswith("/api/chat"):
             route.abort()
+        elif url.path == "/api/wire":
+            route.fulfill(status=200, json={"headlines":[]})
         elif url.path == "/api/articles":
             route.fulfill(status=200, json={"count": len(fixture), "articles": fixture})
         else:
@@ -366,18 +379,18 @@ def exercise_reel(browser, options, name):
         expect(page.locator(".deck-print")).to_have_count(0)
         poster = page.locator(".deck-lead")
         play = page.get_by_role("button", name="Automatic story rotation")
-        expect(play).to_have_attribute("aria-pressed", "true")
+        expect(play).to_have_count(0)
         if name == "desktop":
             page.mouse.move(2, 2)
             expect(poster).to_have_attribute("data-playing", "true")
-            poster.locator(".card-headline").hover()
+            poster.locator(".magazine-cover").hover(position={"x": 10, "y": 10})
             expect(poster).to_have_attribute("data-playing", "false")
             expect(poster.locator(".story-segments b")).to_have_css("animation-play-state", "paused")
             page.mouse.move(2, 2)
             expect(poster.locator(".card-headline")).to_have_text("Reel fixture 6", timeout=16000)
             expect(page.locator(".featured-position")).to_have_text("2 / 5")
         page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
-        expect(play).to_have_attribute("aria-pressed", "false")
+        expect(play).to_have_count(0)
         expect(page.locator(".deck-photo")).to_have_count(0)
         expect(page.locator(".deck-print canvas")).to_be_visible()
         expect(page.locator(".deck-print canvas")).to_have_attribute("aria-hidden", "true")
@@ -394,15 +407,15 @@ def exercise_reel(browser, options, name):
         page.evaluate("""() => {
             window.speechSynthesis.getVoices = () => [{lang:"en-US",localService:true}];
             window.SpeechSynthesisUtterance = class { constructor(text) {this.text = text;} };
-            window.speechSynthesis.speak = u => { window.firstPhrase = u.text; };
+            window.speechSynthesis.speak = u => { window.firstPhrase = u.text; u.onboundary({charIndex:0, charLength:5, name:"word"}); };
             window.speechSynthesis.cancel = () => { window.stopped = true; };
         }""")
-        play.click()
-        expect(play).to_have_attribute("aria-pressed", "true")
         page.get_by_role("button", name="Listen to top stories").click()
         assert "Reel fixture 7" in page.evaluate("window.firstPhrase")
-        expect(play).to_have_attribute("aria-pressed", "false")
+        expect(poster).to_have_attribute("data-playing", "false")
+        expect(page.locator(".spoken-caption mark")).to_have_text("Story")
         page.get_by_role("button", name="Stop top stories audio").click()
+        expect(page.locator(".spoken-caption")).to_have_count(0)
         assert page.evaluate("window.stopped")
         page.get_by_role("button", name="Preview Reel fixture 7", exact=True).click()
         page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
@@ -413,14 +426,13 @@ def exercise_reel(browser, options, name):
 
         if name == "desktop":
             rail.hover(position={"x": 30, "y": 20})
-            expect(reel).to_have_attribute("data-moving", "true")
-            expect(reel).to_have_attribute("data-pace", "slow")
-            # Sample only after the intentional ease into reading speed.
-            page.wait_for_timeout(650)
+            expect(reel).to_have_attribute("data-moving", "false")
+            expect(reel).to_have_attribute("data-pace", "still")
             initial = rail.evaluate("(el) => el.scrollLeft")
-            page.wait_for_timeout(800)
-            distance = rail.evaluate("(el) => el.scrollLeft") - initial
-            assert 0 < distance < 15, f"Unexpected hover distance: {distance}"
+            page.wait_for_timeout(500)
+            assert rail.evaluate("(el) => el.scrollLeft") == initial
+            page.mouse.move(2, 2)
+            expect(reel).to_have_attribute("data-pace", "normal")
             # Measure the rendered strip, not just its rounded native offset.
             samples = rail.locator(".reel-track").evaluate("""async strip => {
                 const xs = [];
@@ -508,6 +520,12 @@ def exercise_reel(browser, options, name):
             expect(page.locator(".reader").get_by_role("heading", name="Reel fixture 2")).to_be_visible()
         else:
             expect(page.locator(".headline-rail")).to_be_hidden()
+        page.route("**/api/wire", lambda r: r.fulfill(status=200, json={"headlines":[{
+            "source":"OpenAI", "title":"Direct publisher headline", "url":"https://openai.com/news/",
+            "published_at":"2026-12-24T11:00:00Z"}]}))
+        page.reload(wait_until="domcontentloaded")
+        expect(reel.locator(".reel-story-title").first).to_have_text("Direct publisher headline")
+        expect(reel.locator(".reel-heading")).to_have_text("Live wire")
         assert not errors, "Unexpected news reel browser error"
         print(f"{name}: inline news wire, hover easing, seamless loop, keyboard and motion preferences, publisher images and story art, reduced motion and reader navigation passed")
     finally:
