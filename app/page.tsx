@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { answerPacer } from "../lib/answerPacer";
 import Ink, { Logomark } from "../components/Ink";
 import EditionActivity from "../components/EditionActivity";
 import AnswerMarkdown from "../components/AnswerMarkdown";
@@ -141,6 +142,7 @@ export default function Home() {
   const [company, setCompany] = useState("");
   const [visibleCount, setVisibleCount] = useState(12);
   const [remoteResults, setRemoteResults] = useState<{ key: string; articles: Article[]; hasMore: boolean; nextOffset: number; error?: string } | null>(null);
+  const lastTyped = useRef(0);
   const remoteRequest = useRef<AbortController | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchRevision, setSearchRevision] = useState(0);
@@ -349,7 +351,7 @@ export default function Home() {
       } catch {
         if (!controller.signal.aborted) setRemoteResults({key: remoteKey, articles: [], hasMore: false, nextOffset: 0, error: "News search unavailable. Please retry."});
       }
-    }, 300);
+    }, Math.max(0, lastTyped.current + 145 - performance.now()));
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -471,6 +473,7 @@ export default function Home() {
     if (chatRequest.current) return;
     const controller = new AbortController();
     chatRequest.current = controller;
+    const pacer = answerPacer(setStreamedAnswer, controller.signal);
     setAsking(true);
     setStreamedAnswer("");
     setChatPhase("researching");
@@ -491,7 +494,7 @@ export default function Home() {
       const result = await askTechAI(context + excerpt + value, {
         signal: controller.signal,
         accessKey: publicMode ? "" : betaKey.trim(),
-        onDelta: setStreamedAnswer,
+        onDelta: pacer.update,
         onStatus: setChatPhase,
         conversationContext: messages.slice(-4)
           .map((m) => `${m.role}: ${m.content.slice(0, 850)}`).join("\n").slice(0, 4000),
@@ -501,6 +504,7 @@ export default function Home() {
         ? result.answer[0]
         : result.answer ?? "No answer received.";
 
+      await pacer.finish(answer);
       const sources = Array.isArray(result.answer)
         ? result.answer[1]
         : [];
@@ -525,6 +529,7 @@ export default function Home() {
       }
       setQuestion(value);
     } finally {
+      pacer.stop();
       chatRequest.current = null;
       setStreamedAnswer("");
       setAsking(false);
@@ -568,6 +573,7 @@ export default function Home() {
                 setSelected(null);
                 setCompany("");
                 setCategory("All");
+                lastTyped.current = event.target.value.trim() ? performance.now() : 0;
                 setSearch(event.target.value);
                 setSearchPreview(null);
                 setVisibleCount(12);
@@ -708,7 +714,7 @@ export default function Home() {
                   <strong>Synaptix AI</strong>
                   <AnswerMarkdown text={streamedAnswer} onSource={showSource} />
                 </div>}
-                {asking && (
+                {asking && !streamedAnswer && (
                   <div className="thinking" role="status">
                     {chatPhase === "generating" ? "Composing your answer…" : "Researching articles and evidence…"}
                   </div>

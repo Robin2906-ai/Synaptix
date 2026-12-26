@@ -216,7 +216,7 @@ def search_articles(request: ArticleSearchRequest):
         return {"count": 0, "articles": [], "has_more": False}
     where = ["is_tech = TRUE"]
     params = []
-    terms = request.query.lower().split()[:12]
+    terms = dict.fromkeys(request.query.lower().split()[:12])
     for term in terms:
         # Literal substring matching; wildcard characters are not SQL operators.
         where.append("""strpos(lower(concat_ws(' ', title, source, category,
@@ -317,8 +317,8 @@ def chat(request: ChatRequest, http_request: Request, response: Response, author
 
 @app.post("/chat/stream")
 def chat_stream(request: ChatRequest, http_request: Request, authorization: str | None = Header(default=None)):
-    if os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") != "1":
-        raise HTTPException(status_code=409, detail="Experimental streaming is disabled.")
+    if os.getenv("SYNAPTIX_CHAT_STREAM", "1") != "1":
+        raise HTTPException(status_code=409, detail="Streaming is disabled.")
     question = request.question.strip()
     if not question or len(question) > 8000 or len(request.conversation_context) > 4000:
         raise HTTPException(status_code=400, detail="Enter a question of 1–8000 characters.")

@@ -75,12 +75,42 @@ class PreviewAndStreamingApiTests(unittest.TestCase):
         self.assertIn("Prior turn", kwargs["messages"][-1]["content"])
         stream.close.assert_called_once()
 
-    def test_stream_disabled_by_default(self):
-        with patch.dict(os.environ, {"SYNAPTIX_EXPERIMENTAL_RESEARCH": "0"}):
+    def test_stream_explicitly_disabled(self):
+        with patch.dict(os.environ, {"SYNAPTIX_CHAT_STREAM": "0"}):
             self.assertEqual(self.client.post("/chat/stream", json={"question": "Test"}).status_code, 409)
 
-    def test_stream_mock_enabled(self):
-        with (patch.dict(os.environ, {"SYNAPTIX_EXPERIMENTAL_RESEARCH": "1"}),
+    def test_fast_definition_and_current_news(self):
+        with (patch.dict(os.environ, {"SYNAPTIX_EXPERIMENTAL_RESEARCH": "0"}),
+              patch.object(research_engine, "_baseline_sources", return_value=[]) as search,
+              patch.object(research_engine, "stream_research_answer", side_effect=lambda *a, **k: iter(["GPU"]))):
+            def run(question, **kwargs):
+                lines = list(research_engine.stream_answer_events(question, allow_web=False, **kwargs))
+                self.assertIn('"type": "done"', lines[-1])
+            run("Explain NVIDIA CUDA in simple terms.")
+            search.assert_not_called()
+            run("What is the latest GPU price?")
+            search.assert_called_once_with("What is the latest GPU price?", False)
+            run("What is RAM?", conversation_context="Previous turn")
+            self.assertEqual(search.call_count, 2)
+
+    def test_local_retrieval_overlaps_planning(self):
+        from threading import Event
+        started = Event()
+        planned = Event()
+        def local(question):
+            started.set()
+            self.assertTrue(planned.wait(3))
+            return []
+        def plan(question):
+            self.assertTrue(started.wait(3))
+            planned.set()
+            return {"needs_web": False}
+        with (patch.object(research_engine, "collect_database_sources", local),
+              patch.object(research_engine, "plan_research", plan)):
+            self.assertEqual(research_engine._baseline_sources("news", True), [])
+
+    def test_stream_default_without_experimental_retrieval(self):
+        with (patch.dict(os.environ, {"SYNAPTIX_EXPERIMENTAL_RESEARCH": "0"}),
               patch.object(api, "stream_answer_events", return_value=iter([
                   event("delta", text="Hello"), event("done", answer="Hello", sources=[])
               ])) as mock):

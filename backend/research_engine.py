@@ -469,40 +469,24 @@ def _answer_question_baseline(question, *, conversation_context="", allow_web=Tr
     if not question:
         return "Please enter a question.", []
 
-    print("\nPlanning research...")
-
-    # No paid search planner is needed when live web research is disabled.
-    plan = plan_research(question) if allow_web else local_only_plan(question)
-
-    print(
-        f"Research plan ready: needs_web={plan['needs_web']}, "
-        f"queries={len(plan['queries'])}"
+    sources = _baseline_sources(question, allow_web)
+    answer = generate_research_answer(
+        question,
+        sources,
+        conversation_context=conversation_context,
     )
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
+    return answer, cited_sources_only(answer, sources)
 
-        database_future = executor.submit(
-            collect_database_sources,
-            question
-        )
 
-        web_future = None
-
-        if allow_web and plan["needs_web"] and plan["queries"]:
-
-            queries = plan["queries"]
-
-            web_future = executor.submit(
-                collect_web_sources,
-                queries
-            )
-
-        database_results = database_future.result()
-
-        web_results = (
-            web_future.result()
-            if web_future else []
-        )
+def _baseline_sources(question, allow_web):
+    # Keep planner usage on the request thread while local search runs.
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        database = executor.submit(collect_database_sources, question)
+        plan = plan_research(question) if allow_web else local_only_plan(question)
+        web_results = (collect_web_sources(plan["queries"])
+                       if allow_web and plan["needs_web"] and plan["queries"] else [])
+        database_results = database.result()
 
     sources = merge_sources(
         web_results,
@@ -517,17 +501,7 @@ def _answer_question_baseline(question, *, conversation_context="", allow_web=Tr
             unique_sources=len(sources),
         )
 
-    print(f"Web sources: {len(web_results)}")
-    print(f"Database sources: {len(database_results)}")
-    print(f"Total unique sources: {len(sources)}")
-
-    answer = generate_research_answer(
-        question,
-        sources,
-        conversation_context=conversation_context,
-    )
-
-    return answer, cited_sources_only(answer, sources)
+    return sources
 
 
 def cited_sources_only(answer, sources):
@@ -606,10 +580,25 @@ def stream_research_answer(question, sources, config, *, conversation_context=""
 def stream_answer_events(question, *, conversation_context="", allow_web=True):
     allow_web = web_allowed(allow_web)
     from functools import partial
-    from optimized_research import prepare_optimized
+    from query_router import route_query, Route
     from chat_stream import stream_events
 
     def prepare(value):
+        if os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") != "1":
+            from dataclasses import replace
+            config = route_query(value)
+            # Only standalone definitions of stable concepts can skip all research.
+            if (not conversation_context and config.route in (Route.QUICK, Route.KNOWLEDGE)
+                    and re.fullmatch(
+                        r"(?:what (?:is|are)|define|explain) (?:an? |the )?"
+                        r"(?:cpu|gpu|ram|cuda|nvidia cuda|cpu cache|api|rag|llm|sql|dns|tcp|http|"
+                        r"machine learning|neural networks?|embeddings?|vector databases?)s?"
+                        r"(?: in simple terms)?[?.!]*", value.strip(), re.I)):
+                return [], config, {}
+            sources = _baseline_sources(value, allow_web)
+            return sources, replace(config, max_completion_tokens=5000), {}
+
+        from optimized_research import prepare_optimized
         sources, config, counters = prepare_optimized(value, planner=plan_research if allow_web else local_only_plan,
             web=partial(collect_web_sources, extract_limit=4) if allow_web else lambda *a, **k: [],
             merge=merge_sources)
