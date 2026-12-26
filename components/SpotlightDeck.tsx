@@ -72,7 +72,7 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
   function choose(id: number) { select(id); }
   const text = article[LENSES[lens][1]] ?? "This context is not yet available. Open the full story for more information.";
   const digest = articles.map((item, i) =>
-    `Story ${i + 1}, from ${item.source}. ${item.title}. ${item.ai_summary ?? ""}`
+    `Story ${i + 1} from ${item.source} — ${item.title}. ${item.ai_summary ?? ""}`
   ).join(" ");
   function changeView() {
     setFocus(false);
@@ -135,7 +135,7 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
         onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
         onClose={() => {
           setExpanded(false);
-          setHover(false);
+          setHover(!!pointer.current?.closest(".spotlight-deck")?.matches(":hover") && window.matchMedia("(hover: hover)").matches);
           setFocus(false);
           requestAnimationFrame(() => expandButton.current?.focus({preventScroll:true}));
         }}>{poster}</dialog> : poster}
