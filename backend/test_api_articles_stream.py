@@ -121,5 +121,17 @@ class PreviewAndStreamingApiTests(unittest.TestCase):
         mock.assert_called_once_with("Test")
 
 
+class WireEndpointTests(unittest.TestCase):
+    def test_live_wire_is_uncached_and_independent_of_postgres(self):
+        headline = {"url":"https://openai.com/news/", "title":"Test", "source":"OpenAI",
+                    "published_at":"2026-01-01T10:00:00Z"}
+        with (patch("live_wire.headlines", return_value=(headline,)),
+              patch.object(api, "get_connection", side_effect=AssertionError("unexpected DB request"))):
+            response = TestClient(api.app).get("/wire")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.json(), {"headlines":[headline]})
+
+
 if __name__ == "__main__":
     unittest.main()

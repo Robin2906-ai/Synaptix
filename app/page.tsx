@@ -220,8 +220,10 @@ export default function Home() {
   useEffect(() => {
     if (sampleMode) return;
     function refresh() {
-      readChat(); // also prunes expired records on disk
-      setMessages(old => fresh(old));
+      // A suspended tab can miss storage events while another tab clears history.
+      const saved = readChat();
+      if (chatRequest.current || historyBlocked) setMessages(old => fresh(old));
+      else setMessages(saved);
     }
     function sync(event: StorageEvent) {
       if (event.key !== CHAT_KEY && event.key !== null) return;
@@ -230,7 +232,7 @@ export default function Home() {
       if (!chatRequest.current || !saved.length) setMessages(saved);
     }
     const timer = messages.length ? window.setTimeout(refresh,
-      Math.max(1, messages[0].expires - Date.now() + 1)) : undefined;
+      Math.max(1, Math.min(...messages.map(m => m.expires)) - Date.now() + 1)) : undefined;
     window.addEventListener("storage", sync);
     window.addEventListener("pageshow", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -240,7 +242,7 @@ export default function Home() {
       window.removeEventListener("pageshow", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [messages]);
+  }, [messages, historyBlocked]);
 
   const loadNews = useCallback(async (silent = false) => {
     if (loadingRef.current) return;

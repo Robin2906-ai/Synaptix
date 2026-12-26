@@ -67,3 +67,41 @@ class LiveTest(unittest.TestCase):
             self.assertEqual(params[-1], method)
             self.assertNotIn("raw RSS", params)
             self.assertNotIn("publisher paragraph", params)
+
+    def test_policy_timeout_skips_same_origin_for_rest_of_cycle(self):
+        cache = {}
+        with patch.object(publisher_text, "_fetch", side_effect=TimeoutError) as fetch:
+            for path in ["one", "two"]:
+                self.assertEqual(publisher_text.publisher_context("https://openai.com/" + path, cache), ("", None))
+            fetch.assert_called_once()
+            self.assertFalse(publisher_text._allows("https://openai.com/three", {}))
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_repeated_layouts_and_templates_do_not_consume_context(self):
+        sentence = "The same story appears in desktop and mobile layouts."
+        parser = publisher_text.Paragraphs()
+        parser.feed(f"<article><template><p>{'ignore '*12}</p></template>"
+                    f"<p>{sentence}</p><p>  {sentence}  </p></article>")
+        self.assertEqual(parser.parts, [sentence])
+
+    def test_headline_path_skips_html_image_parsing(self):
+        entry = {"title": "Headline", "link": "https://openai.com/news/", "summary": "<img>"}
+        with patch.object(news_collector, "image_from_entry") as images:
+            item = news_collector.headline_values(entry, "OpenAI")
+            images.assert_not_called()
+            self.assertEqual(set(item), {"title", "url", "source", "published_at"})
+
+    def test_newest_fragment_wins_when_another_publisher_fails(self):
+        now = datetime.now(timezone.utc)
+        link = "https://openai.com/news/launch"
+        def fetch(url):
+            if url != live_wire.sources["OpenAI"]:
+                raise TimeoutError
+            return SimpleNamespace(entries=[
+                None,
+                {"title":"Fresh", "link":link + "#overview", "published_parsed":now.utctimetuple()},
+                {"title":"Earlier", "link":link, "published_parsed":(now-timedelta(hours=1)).utctimetuple()}])
+        with (patch.object(live_wire, "_snapshot", ()), patch.object(live_wire, "_refresh_at", 0),
+              patch.object(live_wire, "fetch_feed", side_effect=fetch)):
+            rows = live_wire.headlines()
+            self.assertEqual([(r["title"], r["url"]) for r in rows], [("Fresh", link)])

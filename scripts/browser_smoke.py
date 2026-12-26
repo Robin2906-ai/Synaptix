@@ -255,6 +255,20 @@ def exercise(browser, options, name):
         page.get_by_role("button", name="AI Assistant", exact=False).click()
         expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
         expect(page.locator("#beta-access-key")).to_have_value("")
+        # Simulate missed cross-tab events while a page was suspended.
+        history = page.evaluate("""() => {
+            const saved = localStorage.getItem('synaptix-chat-v1');
+            localStorage.removeItem('synaptix-chat-v1');
+            window.dispatchEvent(new Event('pageshow'));
+            return saved;
+        }""")
+        expect(page.locator(".message")).to_have_count(0)
+        page.evaluate("""saved => {
+            localStorage.setItem('synaptix-chat-v1', saved);
+            window.dispatchEvent(new Event('pageshow'));
+        }""", history)
+        expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
+        assert len(mock_calls) == 1
         # Short release does not clear chat (confirmation is dismissed).
         reset = page.locator(".hold-confirm")
         reset.scroll_into_view_if_needed()
@@ -407,16 +421,32 @@ def exercise_reel(browser, options, name):
         page.evaluate("""() => {
             window.speechSynthesis.getVoices = () => [{lang:"en-US",localService:true}];
             window.SpeechSynthesisUtterance = class { constructor(text) {this.text = text;} };
-            window.speechSynthesis.speak = u => { window.firstPhrase = u.text; u.onboundary({charIndex:0, charLength:5, name:"word"}); };
+            window.speechSynthesis.speak = u => { window.testUtterance = u; window.firstPhrase = u.text; u.onboundary({charIndex:0, charLength:5, name:"word"}); };
             window.speechSynthesis.cancel = () => { window.stopped = true; };
         }""")
         page.get_by_role("button", name="Listen to top stories").click()
         assert "Reel fixture 7" in page.evaluate("window.firstPhrase")
         expect(poster).to_have_attribute("data-playing", "false")
         expect(page.locator(".spoken-caption mark")).to_have_text("Story")
+        page.evaluate("""() => {
+            const index = window.firstPhrase.indexOf('fixture');
+            window.testUtterance.onboundary({charIndex:index-1, charLength:0, name:"word"});
+        }""")
+        expect(page.locator(".spoken-caption mark")).to_have_text("fixture")
+        page.evaluate("""() => {
+            window.testUtterance.onboundary({charIndex:-1, charLength:4, name:"word"});
+            window.testUtterance.onboundary({charIndex:0, charLength:4, name:"sentence"});
+        }""")
+        expect(page.locator(".spoken-caption mark")).to_have_text("fixture")
         page.get_by_role("button", name="Stop top stories audio").click()
         expect(page.locator(".spoken-caption")).to_have_count(0)
         assert page.evaluate("window.stopped")
+        page.evaluate("""() => {
+            window.testUtterance.onboundary({charIndex:0, charLength:5, name:"word"});
+            window.testUtterance.onend();
+        }""")
+        expect(page.locator(".spoken-caption")).to_have_count(0)
+        expect(page.get_by_role("button", name="Listen to top stories")).to_be_visible()
         page.get_by_role("button", name="Preview Reel fixture 7", exact=True).click()
         page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
         expect(page.locator(".deck-photo img")).to_be_visible()

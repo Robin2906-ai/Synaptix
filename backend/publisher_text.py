@@ -26,6 +26,9 @@ def _fetch(url, limit, content_types):
 def _allows(url, policies):
     origin = "https://" + urlsplit(url).netloc
     if origin not in policies:
+        # A failed policy lookup must not trigger another request for every
+        # article from this origin during the same collection cycle.
+        policies[origin] = None
         rules = RobotFileParser()
         try:
             body = _fetch(origin + "/robots.txt", 512001, {"text/plain"})
@@ -33,11 +36,15 @@ def _allows(url, policies):
                 return False
             rules.parse(body.splitlines())
         except HTTPError as exc:
+            exc.close()
             if exc.code != 404:
                 return False
             rules.parse([])
+        except OSError:
+            return False
         policies[origin] = rules
-    return policies[origin].can_fetch(AGENT, url)
+    rules = policies[origin]
+    return rules is not None and rules.can_fetch(AGENT, url)
 
 
 class Paragraphs(HTMLParser):
@@ -46,11 +53,12 @@ class Paragraphs(HTMLParser):
         self.scope = self.skip = 0
         self.current = None
         self.parts = []
+        self.seen = set()
 
     def handle_starttag(self, tag, attrs):
         if tag in ("article", "main"):
             self.scope += 1
-        if tag in ("nav", "footer", "aside", "script", "style", "form", "noscript"):
+        if tag in ("nav", "footer", "aside", "script", "style", "form", "noscript", "template", "svg"):
             self.skip += 1
         if tag == "p" and self.scope and not self.skip:
             self.current = []
@@ -62,11 +70,12 @@ class Paragraphs(HTMLParser):
     def handle_endtag(self, tag):
         if tag in ("article", "main"):
             self.scope = max(0, self.scope - 1)
-        if tag in ("nav", "footer", "aside", "script", "style", "form", "noscript"):
+        if tag in ("nav", "footer", "aside", "script", "style", "form", "noscript", "template", "svg"):
             self.skip = max(0, self.skip - 1)
         if tag == "p" and self.current is not None:
             text = " ".join("".join(self.current).replace("\x00", "").split())
-            if len(text) >= 40:
+            if len(text) >= 40 and text not in self.seen:
+                self.seen.add(text)
                 self.parts.append(text)
             self.current = None
 
