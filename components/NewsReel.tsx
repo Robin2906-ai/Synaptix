@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { Article } from "../lib/api";
 
 const MOTION = "(prefers-reduced-motion: reduce)";
-const SPEED = 34; // px/sec, independent of display refresh rate
+const SPEED = 42; // CSS pixels per second, independent of display refresh rate
+const READING_SPEED = 9;
 
 function subscribeMotion(listener: () => void) {
   const media = window.matchMedia(MOTION);
@@ -37,6 +38,7 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
 }) {
   const stories = useMemo(() => newestStories(articles), [articles]);
   const rail = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -49,7 +51,7 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
   const moving = playing && overflow && !focused && !reduce;
 
   function changePace(slow: boolean) {
-    target.current = slow ? 6 : SPEED;
+    target.current = slow ? READING_SPEED : SPEED;
     setHovered(slow);
   }
   function release() {
@@ -74,11 +76,12 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
 
   useEffect(() => {
     const element = rail.current;
-    if (!element || !moving) return;
+    const strip = track.current;
+    if (!element || !strip || !moving) return;
     let frame = 0, last = 0, speed = 0;
     let position = element.scrollLeft;
     function tick(now: number) {
-      if (!element) return;
+      if (!element || !strip) return;
       const elapsed = last ? Math.min((now - last) / 1000, .05) : 0;
       last = now;
       // Preserve the fractional offset, including on low refresh-rate devices.
@@ -88,17 +91,24 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
         if (Math.abs(offset - position) > 1) resumeAfter.current = now + 1400;
         position = offset;
         speed = 0;
+        strip.style.removeProperty("transform");
       } else if (cycle.current > 0) {
         if (Math.abs(offset - position) > 2) position = offset;
-        speed += (target.current - speed) * (1 - Math.exp(-elapsed / .19));
+        speed += (target.current - speed) * (1 - Math.exp(-elapsed / .26));
         position = (position + speed * elapsed) % cycle.current;
-        element.scrollLeft = position;
+        // Native scrolling keeps touch, focus and wheel navigation intact.
+        // Paint the fraction lost to scrollLeft rounding on the composited track.
+        if (Math.abs(position - offset) >= 1) element.scrollLeft = position;
+        strip.style.transform = `translate3d(${element.scrollLeft - position}px,0,0)`;
       }
       frame = requestAnimationFrame(tick);
     }
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [moving]);
+    return () => {
+      cancelAnimationFrame(frame);
+      strip.style.removeProperty("transform");
+    };
+  }, [moving, stories.length]);
 
   if (!stories.length) return null;
 
@@ -129,7 +139,7 @@ export default function NewsReel({ articles, sourceActive, onOpen, playing }: {
         onBlurCapture={event => {
           if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
         }}>
-        <div className="reel-track">
+        <div className="reel-track" ref={track}>
           <div className="reel-group" ref={primary}>
             {stories.map(article => (
               <button type="button" className="reel-story" key={article.id}

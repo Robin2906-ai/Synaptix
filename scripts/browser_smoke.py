@@ -336,6 +336,9 @@ def exercise_reel(browser, options, name):
         rect = reel.bounding_box()
         header = page.locator(".header").bounding_box()
         assert rect and header and abs(rect["y"] - header["y"] - header["height"]) <= 2
+        assert rect["height"] >= (60 if name == "desktop" else 48)
+        assert reel.locator(".reel-story-title").first.evaluate(
+            "(el) => parseFloat(getComputedStyle(el).fontSize)") >= 15
         assert page.locator(".editorial-masthead").bounding_box()["y"] >= rect["y"] + rect["height"]
         expect(reel.get_by_role("button", name="Open news reel story:", exact=False)).to_have_count(8)
         expect(reel.locator(".reel-story").first).to_contain_text("Reel fixture 7")
@@ -344,11 +347,48 @@ def exercise_reel(browser, options, name):
         expect(page.locator(".deck-photo img")).to_have_attribute("src", "https://cdn.arstechnica.net/publisher-fixture.png")
         expect(page.locator(".deck-photo img")).to_have_attribute("referrerpolicy", "no-referrer")
         expect(page.locator(".deck-print")).to_have_count(0)
+        poster = page.locator(".deck-lead")
+        play = page.get_by_role("button", name="Automatic story rotation")
+        expect(play).to_have_attribute("aria-pressed", "true")
+        if name == "desktop":
+            page.mouse.move(2, 2)
+            expect(poster).to_have_attribute("data-playing", "true")
+            poster.locator(".card-headline").hover()
+            expect(poster).to_have_attribute("data-playing", "false")
+            expect(poster.locator(".story-segments b")).to_have_css("animation-play-state", "paused")
+            page.mouse.move(2, 2)
+            expect(poster.locator(".card-headline")).to_have_text("Reel fixture 6", timeout=16000)
+            expect(page.locator(".featured-position")).to_have_text("2 / 5")
         page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
+        expect(play).to_have_attribute("aria-pressed", "false")
         expect(page.locator(".deck-photo")).to_have_count(0)
         expect(page.locator(".deck-print canvas")).to_be_visible()
         expect(page.locator(".deck-print canvas")).to_have_attribute("aria-hidden", "true")
+        expand = page.get_by_role("button", name="Expand story in focus view")
+        expand.click()
+        focus = page.get_by_role("dialog", name="Featured story focus view")
+        expect(focus).to_be_visible()
+        page.keyboard.press("ArrowRight")
+        expect(focus.locator(".card-headline")).to_have_text("Reel fixture 5")
+        page.keyboard.press("Escape")
+        expect(focus).to_have_count(0)
+        expect(expand).to_be_focused()
+        # No OS voice dependency or external audio service in CI.
+        page.evaluate("""() => {
+            window.speechSynthesis.getVoices = () => [{lang:"en-US",localService:true}];
+            window.SpeechSynthesisUtterance = class { constructor(text) {this.text = text;} };
+            window.speechSynthesis.speak = u => { window.firstPhrase = u.text; };
+            window.speechSynthesis.cancel = () => { window.stopped = true; };
+        }""")
+        play.click()
+        expect(play).to_have_attribute("aria-pressed", "true")
+        page.get_by_role("button", name="Listen to top stories").click()
+        assert "Reel fixture 7" in page.evaluate("window.firstPhrase")
+        expect(play).to_have_attribute("aria-pressed", "false")
+        page.get_by_role("button", name="Stop top stories audio").click()
+        assert page.evaluate("window.stopped")
         page.get_by_role("button", name="Preview Reel fixture 7", exact=True).click()
+        page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
         expect(page.locator(".deck-photo img")).to_be_visible()
         page.wait_for_function("(el) => el.scrollLeft > 7", arg=rail.element_handle())
         expect(reel.locator(".reel-toggle")).to_have_count(0)
@@ -364,6 +404,16 @@ def exercise_reel(browser, options, name):
             page.wait_for_timeout(800)
             distance = rail.evaluate("(el) => el.scrollLeft") - initial
             assert 0 < distance < 15, f"Unexpected hover distance: {distance}"
+            # Measure the rendered strip, not just its rounded native offset.
+            samples = rail.locator(".reel-track").evaluate("""async strip => {
+                const xs = [];
+                for (let i=0; i<16; i++) {
+                    await new Promise(requestAnimationFrame);
+                    xs.push(strip.getBoundingClientRect().left);
+                }
+                return xs;
+            }""")
+            assert any(0.01 < a - b < 0.99 for a, b in zip(samples, samples[1:])), samples
             page.mouse.move(2, 2)
             expect(reel).to_have_attribute("data-pace", "normal")
             initial = rail.evaluate("(el) => el.scrollLeft")
@@ -387,6 +437,7 @@ def exercise_reel(browser, options, name):
         motion = page.get_by_role("checkbox", name="Animate headlines")
         motion.uncheck()
         expect(reel).to_have_attribute("data-moving", "false")
+        expect(play).to_have_count(0)
         expect(reel.locator(".reel-repeat")).to_have_count(0)
         page.reload(wait_until="domcontentloaded")
         expect(reel).to_have_attribute("data-moving", "false")
@@ -404,6 +455,8 @@ def exercise_reel(browser, options, name):
 
         page.emulate_media(reduced_motion="reduce")
         expect(reel).to_have_attribute("data-moving", "false")
+        expect(play).to_have_count(0)
+        expect(poster).to_have_attribute("data-playing", "false")
         assert page.locator(".featured-card").evaluate("(el) => getComputedStyle(el).animationName") == "none"
         expect(reel.locator(".reel-repeat")).to_have_count(0)
         expect(reel.get_by_role("button", name="Pause news reel")).to_have_count(0)

@@ -70,14 +70,16 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
 .magazine-header .magnetic-target { margin-left: 9px; flex-shrink: 0; }
 
 /* An inline wire, with a quiet edge as the next headline comes into view. */
-.news-reel { border-bottom-color: var(--border); background: var(--surface); height: 43px; }
-.reel-heading { padding-left: max(var(--gutter), calc((100% - var(--column)) / 2)); color: var(--accent); white-space: nowrap; font-size: 13px; font-weight: 660; gap: 10px; }
+.news-reel { border-bottom-color: var(--border); background: var(--surface); height: 62px; }
+.reel-heading { padding-left: max(var(--gutter), calc((100% - var(--column)) / 2)); padding-right: 22px; color: var(--accent); white-space: nowrap; font-size: 16px; font-weight: 680; gap: 12px; }
+.reel-heading .wire-bars { transform: scale(1.18); }
 .reel-viewport { mask-image: linear-gradient(90deg, transparent, black 24px, black 94%, transparent); }
-.reel-story { font-size: 13px; gap: 10px; max-width: min(660px,78vw); padding: 0 20px; border-right: 0; }
-.reel-story::before { content:""; width: 5px; height: 5px; background: var(--accent); border-radius: 50%; flex: none; }
-.reel-story-category { color: var(--accent); font-weight: 600; }
-.reel-story-source { font-size: 12px; max-width: 162px; }
-.reel-story-title { font-weight: 500; }
+.news-reel[data-moving=true] .reel-track { will-change: transform; }
+.reel-story { font-size: clamp(16px,1.05vw,18px); gap: 13px; max-width: min(920px,82vw); padding: 0 23px; border-right: 0; }
+.reel-story::before { content:""; width: 6px; height: 6px; background: var(--accent); border-radius: 50%; flex: none; }
+.reel-story-category { color: var(--accent); font-size: 14px; font-weight: 630; max-width: 190px; }
+.reel-story-source { font-size: 13px; max-width: 162px; }
+.reel-story-title { font-weight: 570; letter-spacing: -.015em; }
 .reel-story:hover { background: var(--press); }
 .reel-story:hover .reel-story-title { text-decoration: underline; text-underline-offset: 3px; }
 
@@ -133,15 +135,24 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
 .cover-frame { position: absolute; inset: 0; z-index: -2; animation: focus-in .55s var(--motion-ease) both; }
 .magazine-cover .deck-photo, .magazine-cover .deck-print { display: block; position: absolute; inset: 0; aspect-ratio: auto; background: #10172b; }
 .magazine-cover .deck-photo img { object-position: center; }
-.magazine-cover .deck-photo figcaption { top: 27px; bottom: auto; right: 78px; }
+.magazine-cover .deck-photo figcaption { top: 73px; bottom: auto; right: 28px; }
 .story-print { display:block; object-fit: cover; background: #101834; width:100%; height:100%; }
 .magazine-cover .deck-print { inset: -14px; translate: var(--pan-x,0) var(--pan-y,0); transition: translate .72s ease-out; }
-.deck-print .story-print { animation: refraction 19s ease-in-out infinite alternate; }
+/* Let the caption and publisher credit stay still while the artwork moves. */
+.deck-lead[data-motion=true] .deck-print .story-print,
+.deck-lead[data-motion=true] .deck-photo img { animation: refraction 12s ease-in-out infinite alternate; }
+.deck-lead[data-motion=true] .deck-photo img { animation-name: cover-drift; }
+.deck-lead[data-playing=false] .cover-frame :is(img, .story-print) { animation-play-state: paused; }
+.deck-lead[data-motion=false] :is(.cover-frame, .lens-copy, .deck-photo img) { animation: none; transform: none; }
+.deck-lead[data-motion=true] :is(.deck-source,.card-headline span) { animation: title-arrive .56s var(--motion-ease) both; }
+.deck-lead .card-headline span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: .07em; }
+@keyframes title-arrive { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes cover-drift { from { transform: scale(1.015); } to { transform: scale(1.13) translate(-1.5%,1%); } }
 @keyframes refraction { from { transform: scale(1.02); } to { transform: scale(1.16) translate(-2%,3%) rotate(-2deg); } }
-@keyframes focus-in { from { opacity:.65; transform: scale(1.06); } to {opacity:1; transform:none;} }
+@keyframes focus-in { from { opacity:.28; } to {opacity:1;} }
 .deck-lead-content { padding: 0; width: 100%; }
-.deck-meta { margin-bottom: auto; padding-bottom: 64px; align-items: flex-start; }
-.deck-meta > span { color: #fff; border-color: #ffffff55; background: #0e17395c; backdrop-filter: blur(14px); font-size: 13px; font-weight: 550; padding: 5px 13px; max-width: 67%; }
+.deck-meta { margin-bottom: auto; padding-bottom: 38px; align-items: flex-start; }
+.deck-meta > span { margin-right: auto; color: #fff; border-color: #ffffff55; background: #0e17395c; backdrop-filter: blur(14px); font-size: 13px; font-weight: 550; padding: 5px 13px; max-width: 67%; }
 .deck-meta button { border-color: #ffffff55; background: #0e173954; backdrop-filter: blur(12px); }
 .deck-source { display: flex; align-items: center; gap: 10px; color: #f0f3ff; font-size: 14px; margin-bottom: 8px; letter-spacing: normal; text-transform: none; text-shadow: 0 1px 4px #000b; }
 .deck-source i { background: #fff; height: 4px; width: 4px; border-radius: 50%; }
@@ -151,7 +162,9 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
 .cover-nav { display: flex; justify-content: space-between; align-items:center; margin-top: 21px; }
 .story-segments { display: flex; gap: 5px; }
 .story-segments i { width: 7px; height: 6px; border-radius: 4px; background: #ffffff69; transition: width .45s var(--motion-ease),background .25s; }
-.story-segments i.current { width: 29px; background: #fff; }
+.story-segments i.current { width: clamp(38px, 5vw, 78px); background: #fff; overflow: hidden; }
+.deck-lead[data-rotating=true] .story-segments i.current { background: #ffffff52; }
+.story-segments b { display:block; height:100%; background:#fff; border-radius:inherit; transform:scaleX(0); transform-origin:left; animation: deck-progress 9s linear forwards; }
 .deck-controls { gap: 8px; }
 .deck-controls .featured-position { font-size: 13px; font-weight: 500; color: #ecf1ff; margin-right: 4px; font-variant-numeric: tabular-nums; }
 .deck-controls button, .deck-controls button.deck-play { color: #fff; border-radius: 50%; width: 36px; height: 36px; background:#ffffff0f; border-color: #ffffff55; }
@@ -161,17 +174,27 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
 .magazine-brief .lens-switch { margin: 0; border: 0; gap: 23px; padding: 0; background: transparent; border-radius: 0; }
 .magazine-brief .lens-switch button { font-size: 14px; background: transparent; border-radius: 0; border-bottom: 2px solid transparent; padding: 4px 0 8px; color: var(--muted); }
 .magazine-brief .lens-switch button[aria-pressed=true], .magazine-brief .lens-switch button:hover:not([aria-pressed=true]) { color: var(--accent); background: transparent; border-color: currentColor; }
-.magazine-brief .lens-copy { color: var(--secondary); margin: 13px 0 19px; font-size: 16px; min-height: 50px; line-height: 1.58; max-width: none; overflow-wrap: anywhere; }
+.magazine-brief .lens-copy { color: var(--secondary); margin: 13px 0 19px; font-size: 16px; min-height: 4.74em; line-height: 1.58; max-width: none; overflow-wrap: anywhere; }
 .magazine-brief .deck-actions button { min-height: 42px; font-size: 14px; border-radius: 10px; padding: 9px 16px; }
 .magazine-brief .deck-primary { background: var(--action); color: var(--action-text); border-color: var(--action); }
 .magazine-brief .deck-primary:hover { background: var(--accent); border-color: var(--accent); }
 .magazine-brief .deck-secondary { background: var(--press); color: var(--accent); border-color: transparent; }
 .magazine-brief .deck-secondary:hover { background: var(--editorial-highlight); }
-.deck-progress { background: var(--soft); }
-.deck-progress i { background: var(--accent); }
+/* Native dialog provides a focus trap and Escape handling. */
+body:has(.story-focus[open]) { overflow: hidden; }
+.story-focus { margin: auto; padding: 0; border: 0; background: transparent; width: min(1100px, 94vw); max-width: none; max-height: 94dvh; border-radius: 20px; color: var(--text); overscroll-behavior: contain; }
+.story-focus::backdrop { background: #050815de; backdrop-filter: blur(14px); }
+.story-focus .magazine-cover { min-height: clamp(300px, 54dvh, 700px); }
+.story-focus .card-headline span, .story-focus .magazine-brief .lens-copy { -webkit-line-clamp: unset; }
+.story-focus .magazine-brief .lens-copy { min-height: 0; }
+.digest-audio button { display:flex; align-items:center; gap:7px; color:var(--accent); background:var(--editorial-highlight); padding:8px 12px; font-size:13px; font-weight:600; border:1px solid transparent; border-radius:99px; white-space:nowrap; }
+.digest-audio button:hover { border-color:var(--hover-border); }
+.digest-audio button[aria-pressed=true] { color:var(--action-text); background:var(--action); }
+.digest-audio small { display:block; font-size:12px; margin-top:6px; line-height:1.45; color:var(--secondary); }
+.queue-heading:has(small) { flex-wrap:wrap; }
 .magazine-side { display: flex; flex-direction: column; min-width: 0; gap: 16px; }
 .deck-queue { display: flex; flex: 1; padding: 0; border: 0; border-radius: 0; background: transparent; }
-.queue-heading { padding: 0 0 13px; justify-content: space-between; gap: 8px; }
+.queue-heading { padding: 0; margin-bottom:-8px; justify-content: space-between; gap: 8px; }
 .queue-heading h2 { display: flex; align-items: center; gap: 9px; font-size: 23px; line-height: 1.3; letter-spacing: -.055em; font-weight: 650; }
 .queue-heading h2 svg { color: var(--accent); }
 .queue-heading > span { display: none; }
@@ -287,9 +310,9 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
   .magazine-header .header-refresh, .magazine-header .theme-button { min-width: 36px; width: 36px; }
   .magazine-header .header-refresh .progress-track { display:block; width:24px; }
   .workspace-content { padding-block: 19px 36px; }
-  .news-reel { height:39px; }
-  .reel-heading { padding: 0 12px 0 var(--gutter); gap:7px; font-size:12px; }
-  .reel-story { font-size: 13px; max-width: 100vw; gap:7px; }
+  .news-reel { height:50px; }
+  .reel-heading { padding: 0 12px 0 var(--gutter); gap:8px; font-size:13px; }
+  .reel-story { font-size: 15px; max-width: min(540px,125vw); gap:9px; padding-inline:14px; }
   .reel-story-category { display:none; }
   .editorial-masthead { align-items:flex-end; gap: 9px; flex-wrap:nowrap; margin-bottom:15px; position: relative; }
   .edition-byline { font-size:12px; gap:8px; flex-wrap:wrap; row-gap: 2px; }
@@ -312,8 +335,8 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
   .deck-lead.featured-card { border-radius:16px; }
   .magazine-cover { min-height: clamp(264px,34svh,332px); padding:16px; }
   .magazine-cover .deck-photo figcaption { top:58px; left:16px; right:auto; max-width:80%; }
-  .deck-meta { padding-bottom: 54px; }
-  .deck-meta > span { font-size:12px; }
+  .deck-meta { padding-bottom: 34px; }
+  .deck-meta > span { font-size:12px; max-width:calc(100% - 102px); }
   .deck-source { font-size:13px; }
   .deck-lead .card-headline { font-size:clamp(27px,7.4vw,36px); max-width:100%; line-height:1.12; }
   .cover-nav { margin-top:17px; }
@@ -322,13 +345,13 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
   .magazine-brief { padding: 13px 16px 16px; }
   .magazine-brief .lens-switch { width:100%; justify-content:space-between; gap:4px; }
   .magazine-brief .lens-switch button { font-size:clamp(12px,3.35vw,15px); padding:7px 0; }
-  .magazine-brief .lens-copy { font-size:15px; -webkit-line-clamp: 4; margin-block: 12px 16px; }
+  .magazine-brief .lens-copy { min-height:6.32em; font-size:15px; -webkit-line-clamp: 4; margin-block: 12px 16px; }
   .magazine-brief .deck-actions button { padding: 8px 12px; flex:1; justify-content:center; min-height:44px; }
   .magazine-side { display:flex; align-items:stretch; gap: 16px; }
-  .deck-queue { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(256px,80%); grid-template-columns:none; grid-template-rows:auto auto; overflow-x:auto; scroll-snap-type:x mandatory; padding: 0; align-items:stretch; gap: 8px; scrollbar-width:none; }
-  .queue-heading { grid-column:1; grid-row:1; justify-content:flex-start; padding:0 0 4px; }
+  .deck-queue { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(256px,80%); grid-template-columns:none; grid-template-rows:auto; overflow-x:auto; scroll-snap-type:x mandatory; padding: 0; align-items:stretch; gap: 8px; scrollbar-width:none; }
+  .queue-heading { padding:0 0 4px; }
   .queue-heading h2 { font-size:21px; }
-  .queue-item { border-radius: 10px; grid-row: 2; border:1px solid var(--border); scroll-snap-align:start; min-height:84px; background:var(--surface); }
+  .queue-item { border-radius: 10px; grid-row: 1; border:1px solid var(--border); scroll-snap-align:start; min-height:84px; background:var(--surface); }
   .queue-photo, .queue-print { width:63px; height:56px; }
   .queue-copy strong { font-size:14px; }
   .research-panel input { font-size:16px; }
@@ -353,7 +376,8 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
   .magazine-brief { padding-inline:11px; }
   .magazine-brief .deck-actions button { padding: 8px; }
   .story-segments { gap:3px; }
-  .story-segments i.current { width:16px; }
+  .story-segments i.current { width:22px; }
+  .digest-audio button { padding:8px; font-size:12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .synaptix-app *, .synaptix-app *::before, .synaptix-app *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
