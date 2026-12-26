@@ -123,8 +123,8 @@ export async function askTechAI(
     question: string,
     callbacks?: ChatCallbacks
 ): Promise<ChatResponse> {
-    const streaming = process.env.NEXT_PUBLIC_SYNAPTIX_STREAM === "1" && !!callbacks?.onDelta;
-    const response = await fetch(
+    let streaming = process.env.NEXT_PUBLIC_SYNAPTIX_STREAM !== "0" && !!callbacks?.onDelta;
+    const send = () => fetch(
         `${API_URL}/chat${streaming ? "/stream" : ""}`,
         {
             method: "POST",
@@ -135,8 +135,18 @@ export async function askTechAI(
         }
     );
 
+    let response = await send();
+    // Only fall back when routing failed before a chat lease was acquired.
+    // Never replay a partial answer, network error, quota or auth failure.
+    if (streaming && (response.status === 404 || response.status === 405 ||
+        (response.status === 409 && ["Experimental streaming is disabled.", "Streaming is disabled."]
+            .includes((await response.json().catch(() => null))?.detail)))) {
+        callbacks?.signal?.throwIfAborted();
+        streaming = false;
+        response = await send();
+    }
     if (!response.ok) throw new ChatRequestError(response.status);
-    if (!streaming) {
+    if (!streaming || response.headers.get("content-type")?.startsWith("application/json")) {
         const result: ChatResponse = await response.json();
         if (result.error) throw new Error("Chat request failed");
         return result;

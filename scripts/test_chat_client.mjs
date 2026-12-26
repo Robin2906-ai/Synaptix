@@ -58,3 +58,64 @@ globalThis.fetch = async (url, options) => {
 };
 assert.equal((await searchNews({query:"private-test-term"})).has_more, false);
 console.log("News search privacy transport test passed (mock fetch).");
+
+delete process.env.NEXT_PUBLIC_SYNAPTIX_STREAM;
+for (const status of [401, 403, 409, 429, 500, 503]) {
+  let calls = 0;
+  globalThis.fetch = async (url) => {
+    assert.ok(url.endsWith("/chat/stream"));
+    calls++;
+    return new Response("{}", {status});
+  };
+  await assert.rejects(askTechAI("test", {onDelta(){}}), e => e.status === status);
+  assert.equal(calls, 1);
+}
+const paths = [];
+globalThis.fetch = async url => {
+  paths.push(new URL(url, "http://localhost").pathname);
+  return paths.length === 1
+    ? new Response('{"detail":"Experimental streaming is disabled."}', {status:409})
+    : Response.json({answer:"ok"});
+};
+assert.equal((await askTechAI("test", {onDelta(){}})).answer, "ok");
+assert.ok(paths[0].endsWith("/chat/stream") && paths[1].endsWith("/chat"));
+
+const { answerPacer } = await import("../lib/answerPacer.ts");
+const motion = Object.assign(new EventTarget(), {matches:false});
+globalThis.window = {matchMedia: () => motion};
+globalThis.document = Object.assign(new EventTarget(), {hidden:false});
+let frame;
+globalThis.requestAnimationFrame = callback => {frame = callback; return 1;};
+globalThis.cancelAnimationFrame = () => {frame = undefined;};
+const updates = [];
+const controller = new AbortController();
+const pacer = answerPacer(text => updates.push(text), controller.signal);
+const full = "A🚀" + " longer streamed answer".repeat(100);
+pacer.update("A🚀");
+frame(performance.now());
+assert.deepEqual(updates, ["A🚀"]);
+pacer.update(full);
+const draining = pacer.finish(full);
+const start = performance.now();
+for (let t = 35; frame && t <= 525; t += 35) {
+  const next = frame;
+  frame = undefined;
+  next(start + t);
+}
+assert.equal(frame, undefined);
+await draining;
+assert.ok(updates.length > 3 && updates.every(text => full.startsWith(text)));
+assert.equal(updates.at(-1), full);
+const cancelled = answerPacer(() => assert.fail("stale render"), controller.signal);
+const pending = cancelled.finish(full);
+controller.abort();
+await assert.rejects(pending, {name:"AbortError"});
+assert.equal(frame, undefined);
+for (const hidden of [true,false]) {
+  document.hidden = hidden;
+  motion.matches = !hidden;
+  const immediate = [];
+  await answerPacer(text => immediate.push(text), new AbortController().signal).finish(full);
+  assert.deepEqual(immediate, [full]);
+}
+console.log("Default streaming, safe fallback, burst pacing, abort and reduced motion passed.");
