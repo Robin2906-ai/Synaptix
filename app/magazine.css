@@ -70,16 +70,34 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
 .magazine-header .magnetic-target { margin-left: 9px; flex-shrink: 0; }
 
 /* An inline wire, with a quiet edge as the next headline comes into view. */
-.news-reel { border-bottom-color: var(--border); background: var(--surface); height: 62px; }
-.reel-heading { padding-left: max(var(--gutter), calc((100% - var(--column)) / 2)); padding-right: 22px; color: var(--accent); white-space: nowrap; font-size: 16px; font-weight: 680; gap: 12px; }
+.news-reel {
+  --wire-size: clamp(16px, .92vw, 18px);
+  --wire-gap: 12px;
+  --wire-fade: 32px;
+  border-bottom-color: var(--border);
+  background: var(--surface);
+  height: 62px;
+}
+.reel-heading, .reel-story { font-size: var(--wire-size); line-height: 1.4; gap: var(--wire-gap); }
+.reel-heading { padding-left: max(var(--gutter), calc((100% - var(--column)) / 2)); padding-right: 22px; color: var(--accent); white-space: nowrap; font-weight: 680; }
 .reel-heading .wire-bars { transform: scale(1.18); }
-.reel-viewport { mask-image: linear-gradient(90deg, transparent, black 24px, black 94%, transparent); }
+.reel-viewport { mask-image: linear-gradient(90deg, transparent, black var(--wire-fade), black calc(100% - var(--wire-fade)), transparent); }
 .news-reel[data-moving=true] .reel-track { will-change: transform; }
-.reel-story { font-size: clamp(16px,1.05vw,18px); gap: 13px; max-width: min(920px,82vw); padding: 0 23px; border-right: 0; }
+.reel-story { width: max-content; max-width: none; padding: 0 calc(1.5 * var(--wire-gap)); border-right: 0; }
 .reel-story::before { content:""; width: 6px; height: 6px; background: var(--accent); border-radius: 50%; flex: none; }
-.reel-story-category { color: var(--accent); font-size: 14px; font-weight: 630; max-width: 190px; }
-.reel-story-source { font-size: 13px; max-width: 162px; }
-.reel-story-title { font-weight: 570; letter-spacing: -.015em; }
+/* The viewport clips the moving line. Each story keeps its full text and
+   shares one set of type metrics with the fixed label on the left. */
+.reel-story > span {
+  font-size: inherit;
+  line-height: inherit;
+  flex: none;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+.reel-story-category { color: var(--accent); font-weight: 620; }
+.reel-story-source { font-weight: 400; }
+.reel-story-title { font-weight: 560; letter-spacing: -.015em; }
 .reel-story:hover { background: var(--press); }
 .reel-story:hover .reel-story-title { text-decoration: underline; text-underline-offset: 3px; }
 
@@ -310,9 +328,8 @@ body:has(.story-focus[open]) { overflow: hidden; }
   .magazine-header .header-refresh, .magazine-header .theme-button { min-width: 36px; width: 36px; }
   .magazine-header .header-refresh .progress-track { display:block; width:24px; }
   .workspace-content { padding-block: 19px 36px; }
-  .news-reel { height:50px; }
-  .reel-heading { padding: 0 12px 0 var(--gutter); gap:8px; font-size:13px; }
-  .reel-story { font-size: 15px; max-width: min(540px,125vw); gap:9px; padding-inline:14px; }
+  .news-reel { --wire-size: 15px; --wire-gap: 9px; --wire-fade: 14px; height: 50px; }
+  .reel-heading { padding: 0 12px 0 var(--gutter); }
   .reel-story-category { display:none; }
   .editorial-masthead { align-items:flex-end; gap: 9px; flex-wrap:nowrap; margin-bottom:15px; position: relative; }
   .edition-byline { font-size:12px; gap:8px; flex-wrap:wrap; row-gap: 2px; }
