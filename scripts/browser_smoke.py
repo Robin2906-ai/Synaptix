@@ -255,6 +255,20 @@ def exercise(browser, options, name):
         page.get_by_role("button", name="AI Assistant", exact=False).click()
         expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
         expect(page.locator("#beta-access-key")).to_have_value("")
+        # Simulate missed cross-tab events while a page was suspended.
+        history = page.evaluate("""() => {
+            const saved = localStorage.getItem('synaptix-chat-v1');
+            localStorage.removeItem('synaptix-chat-v1');
+            window.dispatchEvent(new Event('pageshow'));
+            return saved;
+        }""")
+        expect(page.locator(".message")).to_have_count(0)
+        page.evaluate("""saved => {
+            localStorage.setItem('synaptix-chat-v1', saved);
+            window.dispatchEvent(new Event('pageshow'));
+        }""", history)
+        expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
+        assert len(mock_calls) == 1
         # Short release does not clear chat (confirmation is dismissed).
         reset = page.locator(".hold-confirm")
         reset.scroll_into_view_if_needed()
