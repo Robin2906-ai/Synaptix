@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const code = stripTypeScriptTypes(readFileSync(new URL("../lib/api.ts", import.meta.url), "utf8"), { mode: "transform" });
-const { askTechAI, searchNews } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+const { askTechAI, searchNews, publisherHeadlines } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 process.env.NEXT_PUBLIC_SYNAPTIX_STREAM = "1";
 const payload = new TextEncoder().encode([
   { type: "status", stage: "generating" }, { type: "delta", text: "Hé" }, { type: "delta", text: "llo" },
@@ -119,3 +119,14 @@ for (const hidden of [true,false]) {
   assert.deepEqual(immediate, [full]);
 }
 console.log("Default streaming, safe fallback, burst pacing, abort and reduced motion passed.");
+
+const headline = {title:"New release", source:"OpenAI", url:"https://openai.com/news/", published_at:"2026-01-03T00:00:00Z"};
+globalThis.fetch = async () => Response.json({headlines:[
+  null, {...headline, title:" "}, {...headline, source:"toString"},
+  {...headline, url:"https://openai.com.example.invalid/"},
+  {...headline, url:"https://user@openai.com/"},
+  {...headline, url:"https://openai.com:8888/news/"},
+  {...headline, source:"Google AI"}, headline
+]});
+assert.deepEqual(await publisherHeadlines(new AbortController().signal), [headline]);
+console.log("Direct headline links match their declared publishers.");
