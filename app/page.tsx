@@ -972,7 +972,7 @@ export default function Home() {
                       </div>
                     )}
                   </>}
-                  {featured && <SpotlightDeck articles={featuredCandidates} index={featuredIndex} select={setFeaturedId}
+                  {featured && <SpotlightDeck articles={featuredCandidates} index={featuredIndex} select={setFeaturedId} motionEnabled={motionPlaying}
                     open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
                     research={(prompt) => { openAI(); setQuestion(prompt); }}
                     reference={article => relativeDate(article.published_at, lastChecked)} />}
