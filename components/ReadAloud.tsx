@@ -33,6 +33,23 @@ export default function ReadAloud({ text, digest = false, onPlayback }: {
   const [caption, setCaption] = useState<Caption | null>(null);
   const [rate, setRate] = useState(1);
   const rateRef = useRef(1);
+  const captionBox = useRef<HTMLDivElement>(null);
+
+  // Follow long phrases inside the caption panel without moving the article.
+  useEffect(() => {
+    const box = captionBox.current;
+    const mark = box?.querySelector("mark");
+    if (!box || !mark || !caption) return;
+    if (!caption.start) {
+      box.scrollTop = 0;
+      return;
+    }
+    if (box.scrollHeight <= box.clientHeight) return;
+    const bounds = box.getBoundingClientRect();
+    const word = mark.getBoundingClientRect();
+    if (word.top < bounds.top || word.bottom > bounds.bottom)
+      box.scrollTop += word.top - bounds.top - box.clientHeight / 3;
+  }, [caption]);
 
   useEffect(() => {
     const synth = window.speechSynthesis;
@@ -115,7 +132,7 @@ export default function ReadAloud({ text, digest = false, onPlayback }: {
     next();
   }
 
-  const captions = caption && <div className="spoken-caption" aria-label="Now reading" aria-live="off">
+  const captions = caption && <div ref={captionBox} className="spoken-caption" aria-label="Now reading" aria-live="off">
     {caption.text.slice(0, caption.start)}<mark>{caption.text.slice(caption.start, caption.end)}</mark>{caption.text.slice(caption.end)}
   </div>;
   if (digest) return (
