@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Lock
 from time import monotonic
+from urllib.parse import urldefrag
 
 from article_images import publisher_for
 from news_collector import headline_values, fetch_feed, sources
@@ -26,11 +27,12 @@ def _read(name):
             item = headline_values(entry, name)
             if not item or publisher_for(item["url"]) != name:
                 continue
+            item["url"] = urldefrag(item["url"]).url
             date = item["published_at"]
             if date and now - timedelta(days=3) <= date <= now + timedelta(minutes=5):
                 result.append(dict(title=item["title"], source=name, url=item["url"],
                                    published_at=date.isoformat() + "Z"))
-        except (ValueError, TypeError, AttributeError):
+        except (ValueError, TypeError, AttributeError, KeyError):
             continue
     return result
 

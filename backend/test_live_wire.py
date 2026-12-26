@@ -90,3 +90,18 @@ class LiveTest(unittest.TestCase):
             item = news_collector.headline_values(entry, "OpenAI")
             images.assert_not_called()
             self.assertEqual(set(item), {"title", "url", "source", "published_at"})
+
+    def test_newest_fragment_wins_when_another_publisher_fails(self):
+        now = datetime.now(timezone.utc)
+        link = "https://openai.com/news/launch"
+        def fetch(url):
+            if url != live_wire.sources["OpenAI"]:
+                raise TimeoutError
+            return SimpleNamespace(entries=[
+                None,
+                {"title":"Fresh", "link":link + "#overview", "published_parsed":now.utctimetuple()},
+                {"title":"Earlier", "link":link, "published_parsed":(now-timedelta(hours=1)).utctimetuple()}])
+        with (patch.object(live_wire, "_snapshot", ()), patch.object(live_wire, "_refresh_at", 0),
+              patch.object(live_wire, "fetch_feed", side_effect=fetch)):
+            rows = live_wire.headlines()
+            self.assertEqual([(r["title"], r["url"]) for r in rows], [("Fresh", link)])
