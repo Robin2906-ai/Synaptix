@@ -26,6 +26,9 @@ def _fetch(url, limit, content_types):
 def _allows(url, policies):
     origin = "https://" + urlsplit(url).netloc
     if origin not in policies:
+        # A failed policy lookup must not trigger another request for every
+        # article from this origin during the same collection cycle.
+        policies[origin] = None
         rules = RobotFileParser()
         try:
             body = _fetch(origin + "/robots.txt", 512001, {"text/plain"})
@@ -33,11 +36,15 @@ def _allows(url, policies):
                 return False
             rules.parse(body.splitlines())
         except HTTPError as exc:
+            exc.close()
             if exc.code != 404:
                 return False
             rules.parse([])
+        except OSError:
+            return False
         policies[origin] = rules
-    return policies[origin].can_fetch(AGENT, url)
+    rules = policies[origin]
+    return rules is not None and rules.can_fetch(AGENT, url)
 
 
 class Paragraphs(HTMLParser):

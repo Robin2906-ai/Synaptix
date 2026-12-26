@@ -67,3 +67,12 @@ class LiveTest(unittest.TestCase):
             self.assertEqual(params[-1], method)
             self.assertNotIn("raw RSS", params)
             self.assertNotIn("publisher paragraph", params)
+
+    def test_policy_timeout_skips_same_origin_for_rest_of_cycle(self):
+        cache = {}
+        with patch.object(publisher_text, "_fetch", side_effect=TimeoutError) as fetch:
+            for path in ["one", "two"]:
+                self.assertEqual(publisher_text.publisher_context("https://openai.com/" + path, cache), ("", None))
+            fetch.assert_called_once()
+            self.assertFalse(publisher_text._allows("https://openai.com/three", {}))
+            self.assertEqual(fetch.call_count, 2)
