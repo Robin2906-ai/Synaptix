@@ -69,7 +69,7 @@ def exercise(browser, options, name):
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         expect(page.locator(".skeleton-handoff")).to_have_count(0)
         assert skeleton_seen
-        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(16, 18, 24)"
+        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(11, 11, 12)"
         # Accessible direct appearance choices, OS following, reload persistence.
         page.get_by_role("button", name="Appearance: dark").click()
         menu = page.locator("#appearance-panel")
@@ -78,7 +78,7 @@ def exercise(browser, options, name):
         page.emulate_media(color_scheme="dark")
         menu.get_by_role("button", name="☀ Light").click()
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
-        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(250, 251, 254)"
+        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(250, 249, 246)"
         menu.get_by_role("button", name="Follow system").click()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         page.emulate_media(color_scheme="light")

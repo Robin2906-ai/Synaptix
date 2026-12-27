@@ -87,7 +87,9 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
         onTouchEnd={event => {setHolding(false);const start=touch.current,t=event.changedTouches[0];touch.current=null;if(start && Math.abs(t.clientX-start.x)>55 && Math.abs(t.clientX-start.x)>Math.abs(t.clientY-start.y)*1.5)step(t.clientX<start.x?1:-1);}}>
         <div className="magazine-cover" ref={pointer}>
           <div className="cover-frame" key={article.id}>
+            <button type="button" className="open-cover" aria-label="Read featured article" onClick={() => open(article)}>
             <ArticleImage article={article} priority className="deck-photo" />
+            </button>
           </div>
           <div className="deck-meta"><span>{article.category ?? "Technology"}</span>
             <button type="button" ref={expandButton} className="focus-toggle" onClick={changeView}
@@ -101,8 +103,13 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
             <button aria-pressed={saved.includes(article.id)} aria-label={saved.includes(article.id) ? "Remove bookmark" : "Bookmark article"} onClick={() => bookmark(article.id)}><LiquidHeart active={saved.includes(article.id)} /></button></div>
           <div className="deck-lead-content" aria-live={playing ? "off" : "polite"} aria-atomic="true">
             <div className="deck-source" key={article.id}><b>{article.source}</b><i/>{reference(article)}</div>
-            <button className="card-headline" onClick={() => open(article)}><span key={article.id}>{article.title}</span></button>
+            <button className="card-headline" data-long={article.title.length > 70} onClick={() => open(article)}><span key={article.id}>{article.title}</span></button>
           </div>
+        <div className="magazine-brief">
+          <div className="lens-switch" role="group" aria-label="Story perspective">{LENSES.map(([label],i) => <button aria-pressed={i===lens} key={label} onClick={() => {setLens(i);}}>{label}</button>)}</div>
+          <p className="lens-copy" key={`${article.id}-${lens}`}>{text}</p>
+          <div className="deck-actions"><button className="deck-primary" onClick={() => open(article)}>Read story <Ink name="arrow" size={17} /></button><button className="deck-secondary" onClick={() => ask(article)}><Ink name="ai" size={17} /> Ask AI</button></div>
+        </div>
           {articles.length > 1 && <div className="cover-nav">
             <div className="story-segments" aria-hidden="true">
               {articles.map((item, i) => <i key={item.id} className={i===index ? "current" : ""}>
@@ -116,11 +123,6 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
               <button aria-label="Next featured story" onClick={() => step(1)}><Ink name="right" /></button>
             </div>
           </div>}
-        </div>
-        <div className="magazine-brief">
-          <div className="lens-switch" role="group" aria-label="Story perspective">{LENSES.map(([label],i) => <button aria-pressed={i===lens} key={label} onClick={() => {setLens(i);}}>{label}</button>)}</div>
-          <p className="lens-copy" key={`${article.id}-${lens}`}>{text}</p>
-          <div className="deck-actions"><button className="deck-primary" onClick={() => open(article)}>Read story <Ink name="arrow" size={17} /></button><button className="deck-secondary" onClick={() => ask(article)}><Ink name="ai" size={17} /> Ask AI</button></div>
         </div>
       </article>
   );
@@ -141,22 +143,22 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
         }}>{poster}</dialog> : poster}
       <div className="magazine-side">
       <div className="queue-heading">
-        <h2><Ink name="layers" size={20} />Top stories</h2>
+        <h2>Top stories</h2>
         <ReadAloud digest text={digest} onPlayback={setListening} />
       </div>
       <aside className="deck-queue" aria-label="Briefing story selector">
         {articles.map((item, i) => <button key={item.id} className="queue-item" aria-pressed={i===index} aria-label={`Preview ${item.title}`} onClick={() => choose(item.id)}>
+          <span className="story-rank" aria-hidden="true">{String(i+1).padStart(2, "0")}</span>
           <ArticleImage article={item} compact className="queue-photo" />
           <span className="queue-copy"><span>{item.source} · {reference(item)}</span><strong>{item.title}</strong></span>
         </button>)}
       </aside>
       <section className="research-panel" aria-label="Synaptix AI research">
-        <div className="research-title"><Ink name="ai" size={21} /> Ask Synaptix</div>
+
         <form onSubmit={event => {event.preventDefault(); if(prompt.trim()) research(prompt.trim());}}>
-          <input value={prompt} onChange={event => setPrompt(event.target.value)} maxLength={5000} placeholder="Ask about the news…" aria-label="Ask Synaptix AI" />
+          <Ink name="ai" size={18}/><input value={prompt} onChange={event => setPrompt(event.target.value)} maxLength={5000} placeholder="Ask about these stories…" aria-label="Ask Synaptix AI" />
           <button type="submit" disabled={!prompt.trim()} aria-label="Open research assistant"><Ink name="up" /></button>
         </form>
-        <button className="research-suggestion" type="button" onClick={() => research("What are the most important technology developments in the latest news, and why?")}>What matters today? <Ink name="arrow" size={15} /></button>
       </section>
       </div>
     </div>

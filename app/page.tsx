@@ -6,6 +6,8 @@ import { answerPacer } from "../lib/answerPacer";
 import { CHAT_KEY, turnExpiry, fresh, readChat, saveChat, type Message } from "../lib/chatHistory";
 import { publisherHeadlines, type WireItem } from "../lib/api";
 import Ink, { Logomark } from "../components/Ink";
+import CompanyIndex from "../components/CompanyIndex";
+import ReadingTools from "../components/ReadingTools";
 import EditionActivity from "../components/EditionActivity";
 import AnswerMarkdown from "../components/AnswerMarkdown";
 import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePreview";
@@ -156,7 +158,14 @@ export default function Home() {
   }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.defaultPrevented || event.isComposing || event.altKey) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInput.current?.focus();
+        searchInput.current?.select();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey) return;
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input,textarea,select"))) return;
       if (event.key === "/") {
         event.preventDefault();
@@ -639,7 +648,7 @@ export default function Home() {
             </nav>
           <div className="global-search" data-filled={!!search.trim()}>
             <Ink name="search" size={17} />
-            <input ref={searchInput} aria-keyshortcuts="/"
+            <input ref={searchInput} aria-keyshortcuts="/ Meta+k Control+k"
               placeholder="Search"
               onKeyDown={event => {
                 if (event.key === "Escape") {
@@ -664,7 +673,7 @@ export default function Home() {
             />
             {search
               ? <button className="search-clear" aria-label="Clear search" onClick={() => {setSearch(""); setSearchPreview(null); searchInput.current?.focus();}}><Ink name="close" size={16}/></button>
-              : <kbd aria-hidden="true">/</kbd>}
+              : <kbd aria-hidden="true">⌘ K</kbd>}
           </div>
 
           <button
@@ -920,6 +929,11 @@ export default function Home() {
                 </div>
               </section>
 
+              <button type="button" className="scenario-prompt" onClick={()=>{
+                openAI(selected);
+                setQuestion("What might have happened if the main decision or finding in this story were different? Separate evidence from assumptions.");
+              }}><Ink name="ai"/> Explore a what-if scenario <Ink name="arrow"/></button>
+              <ReadingTools article={selected} articles={articles} open={openArticle} />
               {safeLink(selected.url) && <a
                 className="original-link"
                 href={safeLink(selected.url) ?? undefined}
@@ -969,8 +983,8 @@ export default function Home() {
                   {lastChecked && articles.length > 0 && <EditionActivity reference={lastChecked} articles={articles} explore={() => navigate("Explore")} />}
                 </div>
               ) : <div className="page-heading">
-                <div className="heading-copy"><h1>{activeNav}</h1><p>{activeNav === "Saved" ? "Your personal reading collection." : activeNav === "Companies" ? "Discover companies featured in our coverage." : "Explore the world of technology."}</p></div>
-                <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>✳ Ask Synaptix</MagneticButton>
+                <div className="heading-copy"><h1>{activeNav}</h1><p>{activeNav === "Saved" ? "Your personal reading collection." : activeNav === "Companies" ? "Track the companies and organizations behind the news." : "Explore the world of technology."}</p></div>
+
               </div>}
 
               {activeNav !== "Home" && refreshError && <p className="feed-freshness" role="status">{refreshError}</p>}
@@ -1029,26 +1043,9 @@ export default function Home() {
                       />
                     )}
                     {directory ? (
-                      <div className="company-grid">
-                        {!companies.length && <div className="empty-state">No companies in this edition yet.</div>}
-                        {companies.map(([name, count]) => (
-                          <button
-                            className="company-card"
-                            key={name}
-                            onClick={() => {
-                              navigate("Explore");
-                              setCompany(name);
-                            }}
-                          >
-                            <span className="company-logo">
-                              {name.slice(0, 2).toUpperCase()}
-                            </span>
-                            <strong>{name}</strong>
-                            <small>{count} featured {count === 1 ? "article" : "articles"}</small>
-                            <span>Explore company →</span>
-                          </button>
-                        ))}
-                      </div>
+                      <CompanyIndex open={openArticle} companies={companies} articles={articles} sample={sampleMode}
+                        reference={article => relativeDate(article.published_at, lastChecked)}
+                        onSelect={name => { navigate("Explore"); setCompany(name); }} />
                     ) : (
                       <section className="feed">
 
