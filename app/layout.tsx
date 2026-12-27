@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "katex/dist/katex.min.css";
 import "./editorial.css";
 import "./spotlight.css";
 import "./magazine.css";
