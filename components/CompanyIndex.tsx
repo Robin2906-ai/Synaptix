@@ -1,6 +1,7 @@
 "use client";
 
 import {useEffect, useState} from "react";
+import { readTime } from "../lib/readTime";
 import type {Article} from "../lib/api";
 import Ink from "./Ink";
 import ArticleImage from "./ArticleImage";
@@ -64,7 +65,7 @@ export default function CompanyIndex({companies, articles, sample, onSelect, ref
       <span>
         <small>{only?"From your watchlist":"In focus"} · {lead.companies.filter(c=>names.has(c)).slice(0,2).join(" + ")}</small>
         <strong>{lead.title}</strong>
-        <span>{lead.source} · {reference(lead)} <Ink name="arrow" size={16}/></span>
+        <span>{lead.source} · {reference(lead)} · {readTime(lead)} <Ink name="arrow" size={16}/></span>
       </span>
     </button>}
     {visible.map(([name,count])=>{
