@@ -56,3 +56,11 @@ for (const call of [
   () => demo.getNewsHealth(stopped),
 ]) await assert.rejects(call, { name: "AbortError" });
 console.log("Combined filters, page boundaries, stable ranking and missing evidence passed.");
+
+const {readTime} = await import("../lib/readTime.ts");
+assert.equal(readTime({title:""}),"");
+assert.equal(readTime({title:"One word"}),"5 sec read");
+assert.equal(readTime({title:"word ".repeat(110)}),"30 sec read");
+assert.equal(readTime({title:"word ".repeat(220)}),"1 min read");
+assert.equal(readTime({title:"word ".repeat(110),ai_summary:"word ".repeat(110), beginner_explanation:"word ".repeat(220),why_it_matters:"word ".repeat(220)}),"3 min read");
+console.log("Reading times for short and long briefings passed.");

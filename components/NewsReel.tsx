@@ -15,12 +15,17 @@ function subscribeMotion(listener: () => void) {
 function reducedMotion() { return window.matchMedia(MOTION).matches; }
 function serverMotion() { return false; }
 
+// Sample and offline editions do not have canonical URLs.
+function storyKey(story: Story) {
+  return story.url || ("id" in story ? "edition-" + story.id : story.source + "/" + story.title);
+}
+
 function newestStories(articles: Story[]) {
   const seen = new Set<string>();
   const newest = [...articles].sort((a, b) =>
     (Date.parse(b.published_at ?? "") || 0) - (Date.parse(a.published_at ?? "") || 0));
   return newest.filter(article => {
-    const key = article.url;
+    const key = storyKey(article);
     if (!article.title.trim() || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -54,7 +59,7 @@ export default function NewsReel({ articles, wire, sourceActive, onOpen, playing
   const moving = playing && overflow && !focused && !held && !reduce;
 
   function openStory(story: Story) {
-    const indexed = articles.find(item => item.url === story.url);
+    const indexed = "id" in story ? story : articles.find(item => item.url === story.url);
     if (indexed) onOpen(indexed);
     else if (story.url.startsWith("https://")) window.open(story.url, "_blank", "noopener,noreferrer");
   }
@@ -146,7 +151,7 @@ export default function NewsReel({ articles, wire, sourceActive, onOpen, playing
         <div className="reel-track" ref={track}>
           <div className="reel-group" ref={primary}>
             {stories.map(article => (
-              <button type="button" className="reel-story" key={article.url}
+              <button type="button" className="reel-story" key={storyKey(article)}
                 title={article.title}
                 aria-label={`Open news reel story: ${article.title}`} onClick={() => openStory(article)}>
                 {storyLabel(article)}
@@ -155,7 +160,7 @@ export default function NewsReel({ articles, wire, sourceActive, onOpen, playing
           </div>
           {playing && overflow && !reduce && <div className="reel-group reel-repeat" aria-hidden="true">
             {stories.map(article => (
-              <button type="button" className="reel-story" key={article.url}
+              <button type="button" className="reel-story" key={storyKey(article)}
                 tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => openStory(article)}>
                 {storyLabel(article)}
               </button>

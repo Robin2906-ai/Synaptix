@@ -3,6 +3,7 @@ import "./globals.css";
 import "./editorial.css";
 import "./spotlight.css";
 import "./magazine.css";
+import "./press.css";
 import { THEME_BOOTSTRAP } from "../lib/theme";
 
 export const metadata: Metadata = {

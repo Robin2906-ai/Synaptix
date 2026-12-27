@@ -31,6 +31,8 @@ def exercise(browser, options, name):
             route.fulfill(status=200, json={"headlines":[]})
         elif url.scheme != "http" or url.netloc != "127.0.0.1:3000":
             route.abort()
+        elif url.path.startswith("/api/articles/") and url.path.endswith("/original"):
+            route.fulfill(status=200, json={"publisher":"CI fixture", "excerpt":"A passage from the publisher."})
         elif url.path.startswith("/api/chat"):
             # Never allow an actual provider call from this test.
             assert request.headers.get("authorization") == "Bearer " + KEY
@@ -69,7 +71,7 @@ def exercise(browser, options, name):
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         expect(page.locator(".skeleton-handoff")).to_have_count(0)
         assert skeleton_seen
-        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(16, 18, 24)"
+        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(11, 11, 12)"
         # Accessible direct appearance choices, OS following, reload persistence.
         page.get_by_role("button", name="Appearance: dark").click()
         menu = page.locator("#appearance-panel")
@@ -78,7 +80,7 @@ def exercise(browser, options, name):
         page.emulate_media(color_scheme="dark")
         menu.get_by_role("button", name="☀ Light").click()
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
-        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(250, 251, 254)"
+        assert page.locator("body").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(250, 249, 246)"
         menu.get_by_role("button", name="Follow system").click()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         page.emulate_media(color_scheme="light")
@@ -138,6 +140,11 @@ def exercise(browser, options, name):
         expect(page.locator(".lens-copy")).to_contain_text("This fixture verifies search.")
         featured.click()
         expect(page.locator(".reader")).to_be_visible()
+        expect(page.locator(".reader .card-meta")).to_contain_text("sec read")
+        original = page.get_by_role("region", name="Original source", exact=True)
+        expect(original.locator("a")).to_have_attribute("href", "https://example.invalid/cedar")
+        original.get_by_role("button", name="Fetch original excerpt").click()
+        expect(original.locator("blockquote")).to_contain_text("A passage from the publisher.")
         page.get_by_role("button", name="Back to feed", exact=False).click()
         expect(coverage).to_be_visible()
         # The desktop coverage rail opens the same category in Explore.
@@ -156,7 +163,11 @@ def exercise(browser, options, name):
         page.wait_for_timeout(450)
         assert category.evaluate("(b) => Math.abs(b.getBoundingClientRect().left-b.parentElement.querySelector('.tab-pill').getBoundingClientRect().left)<2")
         page.locator(".category-tabs").get_by_role("button", name="All", exact=True).click()
-        expect(page.get_by_role("button", name="Preview " + OTHER, exact=True)).to_be_visible()
+        # Desktop returned through Explore, while mobile kept the chosen lead.
+        lead, teaser = (TITLE, OTHER) if name == "desktop" else (OTHER, TITLE)
+        expect(featured).to_have_text(lead)
+        expect(page.get_by_role("button", name="Preview " + teaser, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Preview " + lead, exact=True)).to_have_count(0)
         heart = page.locator(".featured-card").get_by_role("button", name="Bookmark article")
         heart.click()
         expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "true")
@@ -352,6 +363,14 @@ def exercise_reel(browser, options, name):
             route.fulfill(status=200, json={"headlines":[]})
         elif url.path == "/api/articles":
             route.fulfill(status=200, json={"count": len(fixture), "articles": fixture})
+        elif url.path == "/api/articles/search":
+            # Explore uses search even for an empty query. Keep this reel
+            # scenario separate from the real database tests in exercise().
+            assert route.request.method == "POST"
+            assert route.request.post_data_json["query"] == ""
+            route.fulfill(status=200, json={
+                "count": len(fixture), "articles": fixture[::-1], "has_more": False,
+            })
         else:
             route.continue_()
 
@@ -392,6 +411,10 @@ def exercise_reel(browser, options, name):
         expect(page.locator(".deck-photo img")).to_have_attribute("referrerpolicy", "no-referrer")
         expect(page.locator(".deck-print")).to_have_count(0)
         poster = page.locator(".deck-lead")
+        expect(page.locator(".paper-pair article")).to_have_count(2)
+        expect(page.locator(".paper-strip article")).to_have_count(3)
+        expect(page.locator(".spotlight-deck .paper-time")).to_have_count(6)
+        expect(page.locator(".spotlight-deck .deck-queue")).to_have_count(0)
         play = page.get_by_role("button", name="Automatic story rotation")
         expect(play).to_have_count(0)
         if name == "desktop":
@@ -402,8 +425,9 @@ def exercise_reel(browser, options, name):
             expect(poster.locator(".story-segments b")).to_have_css("animation-play-state", "paused")
             page.mouse.move(2, 2)
             expect(poster.locator(".card-headline")).to_have_text("Reel fixture 6", timeout=16000)
-            expect(page.locator(".featured-position")).to_have_text("2 / 5")
-        page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
+            expect(page.locator(".featured-position")).to_have_text("2 / 6")
+        else:
+            page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
         expect(play).to_have_count(0)
         expect(page.locator(".deck-photo")).to_have_count(0)
         expect(page.locator(".deck-print canvas")).to_be_visible()
@@ -529,7 +553,15 @@ def exercise_reel(browser, options, name):
         expect(reel).to_have_count(0)
         page.get_by_role("button", name="Back to feed", exact=False).click()
         index = page.get_by_role("complementary", name="Headline shortcuts")
+        expect(index).to_have_count(0)
+        expect(page.locator(".front-feed .right-rail")).to_have_count(0)
+        expect(page.locator(".front-feed .news-card")).to_have_count(2)
+        expect(page.locator(".spotlight-deck input")).to_have_count(1)
+        expect(page.locator(".spotlight-deck + .daily-insights + .front-feed")).to_have_count(1)
+        expect(page.get_by_role("heading", name="Top covered topics", exact=True)).to_have_count(1)
         if name == "desktop":
+            # The shortcut rail and impact ranking belong to Explore.
+            page.locator(".magazine-nav").get_by_role("button", name="Explore", exact=True).click()
             expect(index).to_be_visible()
             expect(index.locator("li").first).to_contain_text("Reel fixture 7")
             index.get_by_role("button", name="Impact", exact=True).click()

@@ -6,9 +6,13 @@ import { answerPacer } from "../lib/answerPacer";
 import { CHAT_KEY, turnExpiry, fresh, readChat, saveChat, type Message } from "../lib/chatHistory";
 import { publisherHeadlines, type WireItem } from "../lib/api";
 import Ink, { Logomark } from "../components/Ink";
+import CompanyIndex from "../components/CompanyIndex";
+import { readTime } from "../lib/readTime";
+import OriginalSource from "../components/OriginalSource";
+import ReadingTools from "../components/ReadingTools";
 import EditionActivity from "../components/EditionActivity";
 import AnswerMarkdown from "../components/AnswerMarkdown";
-import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePreview";
+import ArticlePreview, { briefingText } from "../components/ArticlePreview";
 import ReadAloud from "../components/ReadAloud";
 import ThemeControl from "../components/ThemeControl";
 import NewsReel from "../components/NewsReel";
@@ -125,7 +129,7 @@ function NewsCard({ article, reference, previewed, bookmarked, onBookmark, onHea
       <button className="card-headline" aria-pressed={previewed} aria-controls={previewed === undefined ? undefined : "search-preview"} onClick={onHeadline}>{article.title}</button>
       <p className="card-summary">{article.ai_summary ?? article.beginner_explanation ?? "Read the story for more information."}</p>
       <div className="card-tags">{article.companies.slice(0, 3).map(name => <button key={name} onClick={() => onCompany(name)}>{name}</button>)}</div>
-      <div className="story-source"><span>{article.source}</span><span className="source-separator" aria-hidden="true">·</span><time title={formatDate(article.published_at)} dateTime={article.published_at ?? undefined}>{relativeDate(article.published_at, reference)}</time></div>
+      <div className="story-source"><span>{article.source}</span><span className="source-separator" aria-hidden="true">·</span><time title={formatDate(article.published_at)} dateTime={article.published_at ?? undefined}>{relativeDate(article.published_at, reference)}</time><span>· {readTime(article)}</span></div>
       <div className="card-footer">
         <button className="story-read" onClick={onOpen}>Read briefing <span aria-hidden="true">↗</span></button>
         <button className="story-ask" onClick={onAsk}><Ink name="ai" size={16} /> Ask AI</button>
@@ -156,7 +160,14 @@ export default function Home() {
   }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.defaultPrevented || event.isComposing || event.altKey) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInput.current?.focus();
+        searchInput.current?.select();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey) return;
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input,textarea,select"))) return;
       if (event.key === "/") {
         event.preventDefault();
@@ -473,12 +484,12 @@ export default function Home() {
 
   const featuredCandidates = activeNav === "Home" && category === "All" && !search && !company
     ? (() => {
-        const newest = filtered.slice(0, 5);
+        const newest = filtered.slice(0, 6);
         // Prefer a real publisher photograph in the opening edition, while
-        // retaining the four newest stories and keeping all others in the feed.
+        // retaining the five newest stories and keeping all others in the feed.
         if (!newest.some(article => article.image_url)) {
-          const photographed = filtered.slice(5, 15).find(article => article.image_url);
-          if (photographed) return [...newest.slice(0, 4), photographed];
+          const photographed = filtered.slice(6, 15).find(article => article.image_url);
+          if (photographed) return [...newest.slice(0, 5), photographed];
         }
         return newest;
       })()
@@ -620,6 +631,51 @@ export default function Home() {
   }
 
 
+  const coveragePanels = (
+    <>
+      <section className="rail-card">
+        <div className="section-heading">
+          <h2>Coverage overview</h2>
+        </div>
+
+        <div className="stat">
+          <strong>{articles.length}</strong>
+          <span>Loaded stories</span>
+        </div>
+        <div className="stat">
+          <strong>{companies.length}</strong>
+          <span>Companies</span>
+        </div>
+        <div className="stat">
+          <strong>{categories.length - 1}</strong>
+          <span>Topics</span>
+        </div>
+      </section>
+
+      <section className="rail-card">
+        <div className="section-heading">
+          <h2>Top covered topics</h2>
+        </div>
+
+        {topics.slice(0, 5).map(([name, count]) => (
+          <CoverageRow key={name} name={name} count={count} maximum={topics[0]?.[1] ?? 1}
+            onSelect={() => { navigate("Explore"); setCategory(name); }} />
+        ))}
+      </section>
+
+      <section className="rail-card company-coverage">
+        <div className="section-heading">
+          <h2>Featured companies</h2>
+        </div>
+
+        {companies.slice(0, 5).map(([name, count]) => (
+          <CoverageRow key={name} name={name} count={count} maximum={companies[0]?.[1] ?? 1}
+            onSelect={() => { navigate("Explore"); setCompany(name); }} />
+        ))}
+      </section>
+    </>
+  );
+
   const showTicker = activeNav === "Home" && !selected && category === "All" && (wire.length > 0 || (!loading && !error && articles.length > 0));
 
   return (
@@ -639,7 +695,7 @@ export default function Home() {
             </nav>
           <div className="global-search" data-filled={!!search.trim()}>
             <Ink name="search" size={17} />
-            <input ref={searchInput} aria-keyshortcuts="/"
+            <input ref={searchInput} aria-keyshortcuts="/ Meta+k Control+k"
               placeholder="Search"
               onKeyDown={event => {
                 if (event.key === "Escape") {
@@ -664,7 +720,7 @@ export default function Home() {
             />
             {search
               ? <button className="search-clear" aria-label="Clear search" onClick={() => {setSearch(""); setSearchPreview(null); searchInput.current?.focus();}}><Ink name="close" size={16}/></button>
-              : <kbd aria-hidden="true">/</kbd>}
+              : <kbd aria-hidden="true">⌘ K</kbd>}
           </div>
 
           <button
@@ -867,7 +923,7 @@ export default function Home() {
                   {selected.category ?? "Technology"}
                 </span>
                 <span className="muted">
-                  {selected.source} · {formatDate(selected.published_at)}
+                  {selected.source} · {formatDate(selected.published_at)} · {readTime(selected)}
                 </span>
               </div>
 
@@ -910,6 +966,7 @@ export default function Home() {
                 </section>
               ))}
 
+              <OriginalSource key={selected.id} article={selected} sample={sampleMode} />
               <section className="reader-section">
                 <h2>Companies and technologies</h2>
                 <div className="card-tags">
@@ -920,14 +977,12 @@ export default function Home() {
                 </div>
               </section>
 
-              {safeLink(selected.url) && <a
-                className="original-link"
-                href={safeLink(selected.url) ?? undefined}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Read original article at {selected.source} ↗
-              </a>}
+              <button type="button" className="scenario-prompt" onClick={()=>{
+                openAI(selected);
+                setQuestion("What might have happened if the main decision or finding in this story were different? Separate evidence from assumptions.");
+              }}><Ink name="ai"/> Explore a what-if scenario <Ink name="arrow"/></button>
+              <ReadingTools sample={sampleMode} article={selected} articles={articles} open={openArticle} />
+
             </section>
           ) : (
             <>
@@ -969,8 +1024,8 @@ export default function Home() {
                   {lastChecked && articles.length > 0 && <EditionActivity reference={lastChecked} articles={articles} explore={() => navigate("Explore")} />}
                 </div>
               ) : <div className="page-heading">
-                <div className="heading-copy"><h1>{activeNav}</h1><p>{activeNav === "Saved" ? "Your personal reading collection." : activeNav === "Companies" ? "Discover companies featured in our coverage." : "Explore the world of technology."}</p></div>
-                <MagneticButton className="primary-button" type="button" onClick={() => openAI()}>✳ Ask Synaptix</MagneticButton>
+                <div className="heading-copy"><h1>{activeNav}</h1><p>{activeNav === "Saved" ? "Your personal reading collection." : activeNav === "Companies" ? "Track the companies and organizations behind the news." : "Explore the world of technology."}</p></div>
+
               </div>}
 
               {activeNav !== "Home" && refreshError && <p className="feed-freshness" role="status">{refreshError}</p>}
@@ -1018,46 +1073,24 @@ export default function Home() {
                     research={(prompt) => { openAI(); setQuestion(prompt); }}
                     reference={article => relativeDate(article.published_at, lastChecked)} />}
                   {activeNav === "Home" && (
-                    <section aria-label="Daily briefing insights" style={{ marginBlock: "24px 32px" }}>
-                      <form style={{ display: "flex", gap: 12, maxWidth: 850, margin: "0 auto 24px", alignItems: "center" }}
-                        onSubmit={event => {
+                    <section aria-label="Daily briefing insights" className="daily-insights">
+                      {!featured && <div className="research-panel">
+                        <form onSubmit={event => {
                           event.preventDefault();
-                          const prompt = question.trim();
+                          const prompt = String(new FormData(event.currentTarget).get("research") ?? "").trim();
                           if (prompt) { openAI(); setQuestion(prompt); }
                         }}>
-                        <input aria-label="Ask about these stories" placeholder="Ask about these stories..." value={question}
-                          onChange={event => setQuestion(event.target.value)}
-                          style={{ flex: 1, minWidth: 0, padding: "14px 16px", border: "1px solid #444", borderRadius: 10, background: "transparent", color: "inherit", font: "inherit" }} />
-                        <button type="submit" className="primary-button" disabled={!question.trim()} aria-label="Open question in AI assistant">↑</button>
-                      </form>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 24 }}>
-                      <section className="rail-card">
-                        <div className="section-heading">
-                          <h2>Top covered topics</h2>
-                        </div>
-
-                        {topics.slice(0, 5).map(([name, count]) => (
-                          <CoverageRow key={name} name={name} count={count} maximum={topics[0]?.[1] ?? 1}
-                            onSelect={() => { navigate("Explore"); setCategory(name); }} />
-                        ))}
-                      </section>
-
-                      <section className="rail-card company-coverage">
-                        <div className="section-heading">
-                          <h2>Featured companies</h2>
-                        </div>
-
-                        {companies.slice(0, 5).map(([name, count]) => (
-                          <CoverageRow key={name} name={name} count={count} maximum={companies[0]?.[1] ?? 1}
-                            onSelect={() => { navigate("Explore"); setCompany(name); }} />
-                        ))}
-                      </section>
-
-                      </div>
+                          <Ink name="ai" size={18} />
+                          <input aria-label="Ask about these stories" placeholder="Ask about these stories…"
+                            name="research" required maxLength={5000} />
+                          <button type="submit" aria-label="Open research assistant"><Ink name="up" /></button>
+                        </form>
+                      </div>}
+                      {coveragePanels}
                     </section>
                   )}
-                  <div className={`dashboard${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
-                    {(activeNav !== "Home" || feed.length > 0) && (
+                  <div className={`dashboard${activeNav === "Home" ? " front-feed" : ""}${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
+                    {activeNav !== "Home" && (
                       <HeadlineRail
                         articles={shortcuts}
                         pending={remotePending}
@@ -1068,26 +1101,9 @@ export default function Home() {
                       />
                     )}
                     {directory ? (
-                      <div className="company-grid">
-                        {!companies.length && <div className="empty-state">No companies in this edition yet.</div>}
-                        {companies.map(([name, count]) => (
-                          <button
-                            className="company-card"
-                            key={name}
-                            onClick={() => {
-                              navigate("Explore");
-                              setCompany(name);
-                            }}
-                          >
-                            <span className="company-logo">
-                              {name.slice(0, 2).toUpperCase()}
-                            </span>
-                            <strong>{name}</strong>
-                            <small>{count} featured {count === 1 ? "article" : "articles"}</small>
-                            <span>Explore company →</span>
-                          </button>
-                        ))}
-                      </div>
+                      <CompanyIndex open={openArticle} companies={companies} articles={articles} sample={sampleMode}
+                        reference={article => relativeDate(article.published_at, lastChecked)}
+                        onSelect={name => { navigate("Explore"); setCompany(name); }} />
                     ) : (
                       <section className="feed">
 
@@ -1143,7 +1159,7 @@ export default function Home() {
                       </section>
                     )}
 
-                    <aside ref={searchPanel} id={filteredPreview ? "search-preview" : undefined}
+                    {activeNav !== "Home" && <aside ref={searchPanel} id={filteredPreview ? "search-preview" : undefined}
                       aria-label={filteredPreview ? "Search preview" : "Related coverage"}
                       className={`right-rail ${filteredPreview ? "has-search-preview" : ""}`}>
                       {company && activeNav === "Explore" && <section className="rail-card">
@@ -1161,49 +1177,7 @@ export default function Home() {
                           onRead={() => openArticle(filteredPreview)}
                           onAsk={() => openAI(filteredPreview)} />
                       )}
-                      <section className="rail-card">
-                        <div className="section-heading">
-                          <h2>Coverage overview</h2>
-                        </div>
-
-                        <div className="stat">
-                          <strong>{articles.length}</strong>
-                          <span>Loaded stories</span>
-                        </div>
-                        <div className="stat">
-                          <strong>{companies.length}</strong>
-                          <span>Companies</span>
-                        </div>
-                        <div className="stat">
-                          <strong>{categories.length - 1}</strong>
-                          <span>Topics</span>
-                        </div>
-                      </section>
-
-                      {activeNav !== "Home" && <>
-                      <section className="rail-card">
-                        <div className="section-heading">
-                          <h2>Top covered topics</h2>
-                        </div>
-
-                        {topics.slice(0, 5).map(([name, count]) => (
-                          <CoverageRow key={name} name={name} count={count} maximum={topics[0]?.[1] ?? 1}
-                            onSelect={() => { navigate("Explore"); setCategory(name); }} />
-                        ))}
-                      </section>
-
-                      <section className="rail-card company-coverage">
-                        <div className="section-heading">
-                          <h2>Featured companies</h2>
-                        </div>
-
-                        {companies.slice(0, 5).map(([name, count]) => (
-                          <CoverageRow key={name} name={name} count={count} maximum={companies[0]?.[1] ?? 1}
-                            onSelect={() => { navigate("Explore"); setCompany(name); }} />
-                        ))}
-                      </section>
-
-                      </>}
+                      {coveragePanels}
 
                       {!featured && <section className="rail-card ai-promo">
                         <span className="eyebrow">✳ SYNAPTIX AI</span>
@@ -1216,7 +1190,7 @@ export default function Home() {
                           Start researching ↗
                         </button>
                       </section>}
-                    </aside>
+                    </aside>}
                   </div>
                 </>
               )}
