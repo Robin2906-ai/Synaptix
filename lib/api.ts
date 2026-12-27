@@ -14,6 +14,7 @@ export interface Article {
     why_it_matters: string | null;
     published_at: string | null;
     image_url?: string | null;
+    samplePassage?: string;
 }
 
 export interface ArticlesResponse {
@@ -245,4 +246,13 @@ export async function publisherHeadlines(signal: AbortSignal): Promise<WireItem[
         clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
     }
+}
+
+export async function fetchOriginal(id: number, signal: AbortSignal) {
+    const response = await fetch(`${API_URL}/articles/${id}/original`, { cache: "no-store", signal });
+    if (response.status === 429) throw new Error("busy");
+    if (!response.ok) throw new Error("unavailable");
+    const data = await response.json();
+    if (typeof data.excerpt !== "string" || !data.excerpt.trim() || typeof data.publisher !== "string") return null;
+    return { publisher: data.publisher as string, excerpt: data.excerpt as string };
 }

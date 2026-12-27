@@ -31,6 +31,8 @@ def exercise(browser, options, name):
             route.fulfill(status=200, json={"headlines":[]})
         elif url.scheme != "http" or url.netloc != "127.0.0.1:3000":
             route.abort()
+        elif url.path.startswith("/api/articles/") and url.path.endswith("/original"):
+            route.fulfill(status=200, json={"publisher":"CI fixture", "excerpt":"A passage from the publisher."})
         elif url.path.startswith("/api/chat"):
             # Never allow an actual provider call from this test.
             assert request.headers.get("authorization") == "Bearer " + KEY
@@ -138,6 +140,11 @@ def exercise(browser, options, name):
         expect(page.locator(".lens-copy")).to_contain_text("This fixture verifies search.")
         featured.click()
         expect(page.locator(".reader")).to_be_visible()
+        expect(page.locator(".reader .card-meta")).to_contain_text("sec read")
+        original = page.get_by_role("region", name="Original source", exact=True)
+        expect(original.locator("a")).to_have_attribute("href", "https://example.invalid/cedar")
+        original.get_by_role("button", name="Fetch original excerpt").click()
+        expect(original.locator("blockquote")).to_contain_text("A passage from the publisher.")
         page.get_by_role("button", name="Back to feed", exact=False).click()
         expect(coverage).to_be_visible()
         # The desktop coverage rail opens the same category in Explore.
@@ -392,6 +399,10 @@ def exercise_reel(browser, options, name):
         expect(page.locator(".deck-photo img")).to_have_attribute("referrerpolicy", "no-referrer")
         expect(page.locator(".deck-print")).to_have_count(0)
         poster = page.locator(".deck-lead")
+        expect(page.locator(".paper-pair article")).to_have_count(2)
+        expect(page.locator(".paper-strip article")).to_have_count(3)
+        expect(page.locator(".spotlight-deck .paper-time")).to_have_count(6)
+        expect(page.locator(".spotlight-deck .deck-queue")).to_have_count(0)
         play = page.get_by_role("button", name="Automatic story rotation")
         expect(play).to_have_count(0)
         if name == "desktop":
@@ -402,8 +413,9 @@ def exercise_reel(browser, options, name):
             expect(poster.locator(".story-segments b")).to_have_css("animation-play-state", "paused")
             page.mouse.move(2, 2)
             expect(poster.locator(".card-headline")).to_have_text("Reel fixture 6", timeout=16000)
-            expect(page.locator(".featured-position")).to_have_text("2 / 5")
-        page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
+            expect(page.locator(".featured-position")).to_have_text("2 / 6")
+        else:
+            page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
         expect(play).to_have_count(0)
         expect(page.locator(".deck-photo")).to_have_count(0)
         expect(page.locator(".deck-print canvas")).to_be_visible()

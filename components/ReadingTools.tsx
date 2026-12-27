@@ -1,10 +1,12 @@
 "use client";
 
 import {useEffect, useRef} from "react";
+import OriginalSource from "./OriginalSource";
+import { readTime } from "../lib/readTime";
 import type {Article} from "../lib/api";
 
-export default function ReadingTools({article,articles,open}:{
-  article:Article; articles:Article[]; open:(article:Article)=>void;
+export default function ReadingTools({article,articles,open,sample}:{
+  sample:boolean; article:Article; articles:Article[]; open:(article:Article)=>void;
 }) {
   const bar=useRef<HTMLSpanElement>(null);
   useEffect(()=>{
@@ -31,11 +33,16 @@ export default function ReadingTools({article,articles,open}:{
     <span ref={bar} className="read-progress" aria-hidden="true"/>
     {related.length>0 && <details key={article.id} className="related-stories">
       <summary>Related coverage ({related.length})</summary>
-      {related.map(a=><button key={a.id} onClick={()=>open(a)}>
-        <small>{a.source} · {a.companies.find(c=>article.companies.includes(c)) || a.category}</small>
-        <strong>{a.title} ↗</strong>
-        <span>{a.ai_summary}</span>
-      </button>)}
+      {related.map(a=>{
+        return <div key={a.id} className="related-row">
+          <button onClick={()=>open(a)}>
+            <small>{a.source} · {a.companies.find(c=>article.companies.includes(c)) || a.category} · {readTime(a)}</small>
+            <strong>{a.title} ↗</strong>
+            <span>{a.ai_summary}</span>
+          </button>
+          <OriginalSource article={a} sample={sample} compact/>
+        </div>;
+      })}
     </details>}
   </>;
 }

@@ -26,11 +26,21 @@ const examples: Story[] = [
   ["Why developers keep small test cases around", "Programming", "Developer Weekly", "GitHub", "A small reproducible test case can preserve the circumstances behind a tricky bug.", "It is a short program that reliably shows a problem.", "Rerunning it after each change helps prevent a bug from returning.", 1332],
 ];
 
+// Original demonstration copy for the six sample leads. Never attributed to a real publisher.
+const passages = [
+  "Put the phone in airplane mode. Can it still clean up a photo, or turn a page of notes into three bullet points?",
+  "An eruption can leave the Sun long before its effects reach Earth. The hard part is predicting which way the cloud will travel.",
+  "A chip can finish a calculation and then spend the next few cycles waiting for the numbers it needs for the next one.",
+  "The editor changed five lines, ran the tests and found a broken assumption in a different file.",
+  "A sign-in screen that once asked for a password can now ask you to unlock your phone.",
+  "Picking up a mug is simple until someone turns the handle. A robot has to distinguish the goal from the movement it saw.",
+];
+
 const now = Date.now();
 const articles: Article[] = examples.map((row, i) => {
   const [title, category, source, names, ai_summary, beginner_explanation, why_it_matters, age] = row;
   return {
-    id: 11 + i, title, category, source, ai_summary, beginner_explanation, why_it_matters,
+    id: 11 + i, samplePassage: passages[i], title, category, source, ai_summary, beginner_explanation, why_it_matters,
     companies: names ? names.split(",") : [], technologies: [category],
     importance: (i * 7 + 6) % 10 + 1, url: "",
     published_at: new Date(now - age * 60000).toISOString(),

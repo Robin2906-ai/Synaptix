@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { readTime } from "../lib/readTime";
 import type { Article } from "../lib/api";
 import ReadAloud from "./ReadAloud";
 import Ink from "./Ink";
@@ -69,7 +70,26 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
     const next = articles[(index + direction + articles.length) % articles.length];
     if (next) select(next.id);
   }
-  function choose(id: number) { select(id); }
+  // Only render each story once, keeping the other headlines in edition order.
+  const others = articles.filter(item => item.id !== article.id);
+  function teaser(item: Article, compact = false) {
+    return <article className="paper-teaser" key={item.id}>
+      <div className="paper-copy">
+        <span className="paper-topic">{item.category || "Technology"}</span>
+        <h3><button type="button" onClick={()=>open(item)}>{item.title}</button></h3>
+        {!compact && <p>{item.ai_summary || item.beginner_explanation}</p>}
+        <div className="paper-time"><b>{readTime(item)}</b><span>{item.source}</span></div>
+      </div>
+      <button type="button" className="paper-art" aria-label={`Preview ${item.title}`}
+        title="Preview as lead story" onClick={()=>{
+          select(item.id);
+          if (pointer.current && pointer.current.getBoundingClientRect().top < 0)
+            pointer.current.scrollIntoView({block:"start",behavior:motion?"smooth":"instant"});
+        }}>
+        <ArticleImage article={item} compact className="queue-photo"/>
+      </button>
+    </article>;
+  }
   const text = article[LENSES[lens][1]] ?? "This context is not yet available. Open the full story for more information.";
   const digest = articles.map((item, i) =>
     `Story ${i + 1} from ${item.source} — ${item.title}. ${item.ai_summary ?? ""}`
@@ -102,12 +122,12 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
             </button>
             <button aria-pressed={saved.includes(article.id)} aria-label={saved.includes(article.id) ? "Remove bookmark" : "Bookmark article"} onClick={() => bookmark(article.id)}><LiquidHeart active={saved.includes(article.id)} /></button></div>
           <div className="deck-lead-content" aria-live={playing ? "off" : "polite"} aria-atomic="true">
-            <div className="deck-source" key={article.id}><b>{article.source}</b><i/>{reference(article)}</div>
             <button className="card-headline" data-long={article.title.length > 70} onClick={() => open(article)}><span key={article.id}>{article.title}</span></button>
           </div>
         <div className="magazine-brief">
           <div className="lens-switch" role="group" aria-label="Story perspective">{LENSES.map(([label],i) => <button aria-pressed={i===lens} key={label} onClick={() => {setLens(i);}}>{label}</button>)}</div>
           <p className="lens-copy" key={`${article.id}-${lens}`}>{text}</p>
+          <div className="paper-time"><b>{readTime(article)}</b><span>{article.source} · {reference(article)}</span></div>
           <div className="deck-actions"><button className="deck-primary" onClick={() => open(article)}>Read story <Ink name="arrow" size={17} /></button><button className="deck-secondary" onClick={() => ask(article)}><Ink name="ai" size={17} /> Ask AI</button></div>
         </div>
           {articles.length > 1 && <div className="cover-nav">
@@ -132,7 +152,11 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
     onPointerEnter={e => { if (e.pointerType === "mouse") setHover(true); }}
     onPointerLeave={() => setHover(false)}
     onFocusCapture={event => setFocus(event.target.matches(":focus-visible") && !event.target.matches(".focus-toggle, dialog"))} onBlurCapture={e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setFocus(false); }}>
-    <div className="deck-layout">
+    <div className="section-rule queue-heading">
+      <h2>Headlines</h2>
+      <ReadAloud digest text={digest} onPlayback={setListening} />
+    </div>
+    <div className="paper-layout">
       {expanded ? <dialog className="story-focus" ref={dialog} aria-label="Featured story focus view"
         onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
         onClose={() => {
@@ -141,18 +165,13 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
           setFocus(false);
           requestAnimationFrame(() => expandButton.current?.focus({preventScroll:true}));
         }}>{poster}</dialog> : poster}
-      <div className="magazine-side">
-      <div className="queue-heading">
-        <h2>Top stories</h2>
-        <ReadAloud digest text={digest} onPlayback={setListening} />
-      </div>
-      <aside className="deck-queue" aria-label="Briefing story selector">
-        {articles.map((item, i) => <button key={item.id} className="queue-item" aria-pressed={i===index} aria-label={`Preview ${item.title}`} onClick={() => choose(item.id)}>
-          <span className="story-rank" aria-hidden="true">{String(i+1).padStart(2, "0")}</span>
-          <ArticleImage article={item} compact className="queue-photo" />
-          <span className="queue-copy"><span>{item.source} · {reference(item)}</span><strong>{item.title}</strong></span>
-        </button>)}
-      </aside>
+      {others.length > 0 && <div className="paper-pair">
+        {others.slice(0,2).map(item=>teaser(item))}
+      </div>}
+    </div>
+    {others.length > 2 && <div className="paper-strip">
+      {others.slice(2).map(item=>teaser(item,true))}
+    </div>}
       <section className="research-panel" aria-label="Synaptix AI research">
 
         <form onSubmit={event => {event.preventDefault(); if(prompt.trim()) research(prompt.trim());}}>
@@ -160,7 +179,5 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
           <button type="submit" disabled={!prompt.trim()} aria-label="Open research assistant"><Ink name="up" /></button>
         </form>
       </section>
-      </div>
-    </div>
   </section>;
 }

@@ -7,10 +7,12 @@ import { CHAT_KEY, turnExpiry, fresh, readChat, saveChat, type Message } from ".
 import { publisherHeadlines, type WireItem } from "../lib/api";
 import Ink, { Logomark } from "../components/Ink";
 import CompanyIndex from "../components/CompanyIndex";
+import { readTime } from "../lib/readTime";
+import OriginalSource from "../components/OriginalSource";
 import ReadingTools from "../components/ReadingTools";
 import EditionActivity from "../components/EditionActivity";
 import AnswerMarkdown from "../components/AnswerMarkdown";
-import ArticlePreview, { briefingText, safeLink } from "../components/ArticlePreview";
+import ArticlePreview, { briefingText } from "../components/ArticlePreview";
 import ReadAloud from "../components/ReadAloud";
 import ThemeControl from "../components/ThemeControl";
 import NewsReel from "../components/NewsReel";
@@ -127,7 +129,7 @@ function NewsCard({ article, reference, previewed, bookmarked, onBookmark, onHea
       <button className="card-headline" aria-pressed={previewed} aria-controls={previewed === undefined ? undefined : "search-preview"} onClick={onHeadline}>{article.title}</button>
       <p className="card-summary">{article.ai_summary ?? article.beginner_explanation ?? "Read the story for more information."}</p>
       <div className="card-tags">{article.companies.slice(0, 3).map(name => <button key={name} onClick={() => onCompany(name)}>{name}</button>)}</div>
-      <div className="story-source"><span>{article.source}</span><span className="source-separator" aria-hidden="true">·</span><time title={formatDate(article.published_at)} dateTime={article.published_at ?? undefined}>{relativeDate(article.published_at, reference)}</time></div>
+      <div className="story-source"><span>{article.source}</span><span className="source-separator" aria-hidden="true">·</span><time title={formatDate(article.published_at)} dateTime={article.published_at ?? undefined}>{relativeDate(article.published_at, reference)}</time><span>· {readTime(article)}</span></div>
       <div className="card-footer">
         <button className="story-read" onClick={onOpen}>Read briefing <span aria-hidden="true">↗</span></button>
         <button className="story-ask" onClick={onAsk}><Ink name="ai" size={16} /> Ask AI</button>
@@ -482,12 +484,12 @@ export default function Home() {
 
   const featuredCandidates = activeNav === "Home" && category === "All" && !search && !company
     ? (() => {
-        const newest = filtered.slice(0, 5);
+        const newest = filtered.slice(0, 6);
         // Prefer a real publisher photograph in the opening edition, while
-        // retaining the four newest stories and keeping all others in the feed.
+        // retaining the five newest stories and keeping all others in the feed.
         if (!newest.some(article => article.image_url)) {
-          const photographed = filtered.slice(5, 15).find(article => article.image_url);
-          if (photographed) return [...newest.slice(0, 4), photographed];
+          const photographed = filtered.slice(6, 15).find(article => article.image_url);
+          if (photographed) return [...newest.slice(0, 5), photographed];
         }
         return newest;
       })()
@@ -876,7 +878,7 @@ export default function Home() {
                   {selected.category ?? "Technology"}
                 </span>
                 <span className="muted">
-                  {selected.source} · {formatDate(selected.published_at)}
+                  {selected.source} · {formatDate(selected.published_at)} · {readTime(selected)}
                 </span>
               </div>
 
@@ -919,6 +921,7 @@ export default function Home() {
                 </section>
               ))}
 
+              <OriginalSource key={selected.id} article={selected} sample={sampleMode} />
               <section className="reader-section">
                 <h2>Companies and technologies</h2>
                 <div className="card-tags">
@@ -933,15 +936,8 @@ export default function Home() {
                 openAI(selected);
                 setQuestion("What might have happened if the main decision or finding in this story were different? Separate evidence from assumptions.");
               }}><Ink name="ai"/> Explore a what-if scenario <Ink name="arrow"/></button>
-              <ReadingTools article={selected} articles={articles} open={openArticle} />
-              {safeLink(selected.url) && <a
-                className="original-link"
-                href={safeLink(selected.url) ?? undefined}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Read original article at {selected.source} ↗
-              </a>}
+              <ReadingTools sample={sampleMode} article={selected} articles={articles} open={openArticle} />
+
             </section>
           ) : (
             <>
@@ -1031,8 +1027,8 @@ export default function Home() {
                     open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
                     research={(prompt) => { openAI(); setQuestion(prompt); }}
                     reference={article => relativeDate(article.published_at, lastChecked)} />}
-                  <div className={`dashboard${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
-                    {(activeNav !== "Home" || feed.length > 0) && (
+                  <div className={`dashboard${activeNav === "Home" ? " front-feed" : ""}${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
+                    {activeNav !== "Home" && (
                       <HeadlineRail
                         articles={shortcuts}
                         pending={remotePending}
