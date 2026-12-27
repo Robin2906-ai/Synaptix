@@ -42,7 +42,9 @@ def exercise(browser, options, name):
             expect(page.get_by_role("progressbar", name="Generating response")).to_be_visible(timeout=5000)
             progress_seen.append(1)
             route.fulfill(status=200, json={"answer": [
-                "**" + MARKER + "** [Article 1]",
+                "**" + MARKER + "** [Article 1]\n\n"
+                r"**`cbrt`** gives \(f(x_1) \le f(x_2)\)." "\n\n"
+                r"\[\sqrt[3]{8}=2 \times 1\]",
                 [{"number": 1, "article_id": 1, "title": TITLE, "source": "CI fixture",
                   "url": "https://example.invalid/aurora", "category": "Semiconductors", "distance": 0.1}],
             ]})
@@ -248,6 +250,11 @@ def exercise(browser, options, name):
         page.locator("#beta-access-key").fill(KEY)
         page.get_by_placeholder("Ask a technology question...").fill(QUESTION)
         page.get_by_role("button", name="Send question").click()
+        answer = page.locator(".message.assistant .answer-markdown")
+        expect(answer.locator(".answer-equation math")).to_have_count(2)
+        expect(answer.locator("math msub")).to_have_count(2)
+        expect(answer.locator(".block-math math mroot")).to_have_count(1)
+        expect(answer.locator("b code")).to_have_text("cbrt")
         expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
         expect(page.locator(".source-list").get_by_role("button", name=TITLE, exact=False)).to_be_visible()
         assert len(mock_calls) == 1 and progress_seen

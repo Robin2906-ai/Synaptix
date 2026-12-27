@@ -1962,3 +1962,15 @@ input, select, button { accent-color: var(--accent); }
   .home-hero::after { opacity: .18; }
   .home-hero .hero-motion-art { opacity: .35; }
 }
+
+.answer-markdown > * { min-width: 0; }
+.answer-markdown .answer-equation {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow-x: auto;
+  padding-block: .12em;
+}
+.answer-markdown .answer-equation.block-math { display: block; margin-block: .65em; }
+.answer-equation .katex { font-size: 1.12em; }
+.answer-equation .katex-display { margin: 0; width: max-content; min-width: 100%; }

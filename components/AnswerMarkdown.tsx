@@ -1,17 +1,47 @@
-import type { ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import type { SourceArticle } from "../lib/api";
 
-/** Small, deliberately limited Markdown renderer; never injects raw HTML. */
+// Load math only for answers that contain it. React never interprets model HTML.
+const Equation = memo(function Equation({tex, display}: {tex: string; display: boolean}) {
+  const target = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const node = target.current;
+    if (!node) return;
+    let active = true;
+    const fallback = () => { if (active) node.textContent = tex; };
+    if (tex.length > 4096) { fallback(); return; }
+    void import("katex").then(({default: katex}) => {
+      if (!active) return;
+      katex.render(tex, node, {
+        displayMode: display, trust: false, throwOnError: true, strict: "error",
+        maxExpand: 500, maxSize: 12, output: "htmlAndMathml",
+      });
+    }).catch(fallback);
+    return () => { active = false; node.replaceChildren(); };
+  }, [tex, display]);
+  return <span ref={target} className={display ? "answer-equation block-math" : "answer-equation"} />;
+});
+
+// Match code and complete formulas before processing Markdown within the prose.
+// Single dollar delimiters require non-space edges so "$5 and $10" stays literal.
+const token = /(`[^`]+`|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|(?<![\\$])\$(?![\s$])(?:\\.|[^$\\\n])+(?<!\s)\$(?![\d$])|\[Article\s+\d+\]|\*\*[^*]+\*\*|\*[^*]+\*)/gi;
+
 function inline(text: string, sources: SourceArticle[], onSource: (s: SourceArticle) => void): ReactNode[] {
-  return text.split(/(\[Article\s+\d+\]|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/gi).map((part, i) => {
+  return text.split(token).map((part, i) => {
+    if (i % 2 === 0) return part;
+    if (part.startsWith("\\") || part.startsWith("$")) {
+      const display = part.startsWith("\\[") || part.startsWith("$$");
+      const edge = !display && part.startsWith("$") ? 1 : 2;
+      return <Equation key={i} tex={part.slice(edge, -edge).trim()} display={display} />;
+    }
     const citation = /^\[Article\s+(\d+)\]$/i.exec(part);
     if (citation) {
       const source = sources.find((s) => s.number === Number(citation[1]));
       if (source) return <button key={i} type="button" className="citation-button" onClick={() => onSource(source)} aria-label={`Preview source ${source.number}: ${source.title}`}>[{source.number}]</button>;
     }
-    if (/^\*\*[^*]+\*\*$/.test(part)) return <b key={i}>{part.slice(2, -2)}</b>;
+    if (/^\*\*[^*]+\*\*$/.test(part)) return <b key={i}>{inline(part.slice(2, -2), sources, onSource)}</b>;
     if (/^`[^`]+`$/.test(part)) return <code key={i}>{part.slice(1, -1)}</code>;
-    if (/^\*[^*]+\*$/.test(part)) return <em key={i}>{part.slice(1, -1)}</em>;
+    if (/^\*[^*]+\*$/.test(part)) return <em key={i}>{inline(part.slice(1, -1), sources, onSource)}</em>;
     return part;
   });
 }
