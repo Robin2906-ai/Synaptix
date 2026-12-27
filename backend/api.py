@@ -348,3 +348,22 @@ def publisher_wire(response: Response):
     from live_wire import headlines
     response.headers["Cache-Control"] = "no-store"
     return {"headlines": headlines()}
+
+
+@app.get("/articles/{article_id}/original")
+def original_excerpt(article_id: int, response: Response):
+    from original_excerpt import ExcerptBusy, fetch_excerpt
+
+    response.headers["Cache-Control"] = "no-store"
+    if article_id < 1:
+        raise HTTPException(404, "Article not found.")
+    # Release the database connection before any outbound request.
+    with get_connection() as conn, conn.cursor() as cursor:
+        cursor.execute("SELECT url FROM articles WHERE id = %s AND is_tech = TRUE", (article_id,))
+        row = cursor.fetchone()
+    if not row:
+        raise HTTPException(404, "Article not found.")
+    try:
+        return fetch_excerpt(row[0]) or {"excerpt": None}
+    except ExcerptBusy:
+        raise HTTPException(429, "Please try again shortly.", headers={"Retry-After": "60"})

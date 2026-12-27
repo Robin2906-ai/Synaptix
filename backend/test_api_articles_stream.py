@@ -133,5 +133,21 @@ class WireEndpointTests(unittest.TestCase):
         self.assertEqual(response.json(), {"headlines":[headline]})
 
 
+class OriginalSourceApiTests(unittest.TestCase):
+    def test_only_uses_indexed_article_url(self):
+        client = TestClient(api.app)
+        url = "https://openai.com/news/story/"
+        with patch.object(api, "get_connection") as connect, patch("original_excerpt.fetch_excerpt") as fetch:
+            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            cursor.fetchone.side_effect = [(url,), None]
+            fetch.return_value = {"publisher": "OpenAI", "excerpt": "Example paragraph."}
+            response = client.get("/articles/4/original")
+            self.assertEqual(response.json(), fetch.return_value)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(cursor.execute.call_args.args[1], (4,))
+            self.assertEqual(client.get("/articles/5/original").status_code, 404)
+            fetch.assert_called_once_with(url)
+
+
 if __name__ == "__main__":
     unittest.main()
