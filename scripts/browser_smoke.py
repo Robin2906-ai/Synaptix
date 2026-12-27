@@ -363,6 +363,14 @@ def exercise_reel(browser, options, name):
             route.fulfill(status=200, json={"headlines":[]})
         elif url.path == "/api/articles":
             route.fulfill(status=200, json={"count": len(fixture), "articles": fixture})
+        elif url.path == "/api/articles/search":
+            # Explore uses search even for an empty query. Keep this reel
+            # scenario separate from the real database tests in exercise().
+            assert route.request.method == "POST"
+            assert route.request.post_data_json["query"] == ""
+            route.fulfill(status=200, json={
+                "count": len(fixture), "articles": fixture[::-1], "has_more": False,
+            })
         else:
             route.continue_()
 
