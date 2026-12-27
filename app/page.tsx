@@ -1017,6 +1017,45 @@ export default function Home() {
                     open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
                     research={(prompt) => { openAI(); setQuestion(prompt); }}
                     reference={article => relativeDate(article.published_at, lastChecked)} />}
+                  {activeNav === "Home" && (
+                    <section aria-label="Daily briefing insights" style={{ marginBlock: "24px 32px" }}>
+                      <form style={{ display: "flex", gap: 12, maxWidth: 850, margin: "0 auto 24px", alignItems: "center" }}
+                        onSubmit={event => {
+                          event.preventDefault();
+                          const prompt = question.trim();
+                          if (prompt) { openAI(); setQuestion(prompt); }
+                        }}>
+                        <input aria-label="Ask about these stories" placeholder="Ask about these stories..." value={question}
+                          onChange={event => setQuestion(event.target.value)}
+                          style={{ flex: 1, minWidth: 0, padding: "14px 16px", border: "1px solid #444", borderRadius: 10, background: "transparent", color: "inherit", font: "inherit" }} />
+                        <button type="submit" className="primary-button" disabled={!question.trim()} aria-label="Open question in AI assistant">↑</button>
+                      </form>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 24 }}>
+                      <section className="rail-card">
+                        <div className="section-heading">
+                          <h2>Top covered topics</h2>
+                        </div>
+
+                        {topics.slice(0, 5).map(([name, count]) => (
+                          <CoverageRow key={name} name={name} count={count} maximum={topics[0]?.[1] ?? 1}
+                            onSelect={() => { navigate("Explore"); setCategory(name); }} />
+                        ))}
+                      </section>
+
+                      <section className="rail-card company-coverage">
+                        <div className="section-heading">
+                          <h2>Featured companies</h2>
+                        </div>
+
+                        {companies.slice(0, 5).map(([name, count]) => (
+                          <CoverageRow key={name} name={name} count={count} maximum={companies[0]?.[1] ?? 1}
+                            onSelect={() => { navigate("Explore"); setCompany(name); }} />
+                        ))}
+                      </section>
+
+                      </div>
+                    </section>
+                  )}
                   <div className={`dashboard${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
                     {(activeNav !== "Home" || feed.length > 0) && (
                       <HeadlineRail
@@ -1141,6 +1180,7 @@ export default function Home() {
                         </div>
                       </section>
 
+                      {activeNav !== "Home" && <>
                       <section className="rail-card">
                         <div className="section-heading">
                           <h2>Top covered topics</h2>
@@ -1162,6 +1202,8 @@ export default function Home() {
                             onSelect={() => { navigate("Explore"); setCompany(name); }} />
                         ))}
                       </section>
+
+                      </>}
 
                       {!featured && <section className="rail-card ai-promo">
                         <span className="eyebrow">✳ SYNAPTIX AI</span>
