@@ -163,7 +163,11 @@ def exercise(browser, options, name):
         page.wait_for_timeout(450)
         assert category.evaluate("(b) => Math.abs(b.getBoundingClientRect().left-b.parentElement.querySelector('.tab-pill').getBoundingClientRect().left)<2")
         page.locator(".category-tabs").get_by_role("button", name="All", exact=True).click()
-        expect(page.get_by_role("button", name="Preview " + OTHER, exact=True)).to_be_visible()
+        # Desktop returned through Explore, while mobile kept the chosen lead.
+        lead, teaser = (TITLE, OTHER) if name == "desktop" else (OTHER, TITLE)
+        expect(featured).to_have_text(lead)
+        expect(page.get_by_role("button", name="Preview " + teaser, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Preview " + lead, exact=True)).to_have_count(0)
         heart = page.locator(".featured-card").get_by_role("button", name="Bookmark article")
         heart.click()
         expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "true")
@@ -541,7 +545,15 @@ def exercise_reel(browser, options, name):
         expect(reel).to_have_count(0)
         page.get_by_role("button", name="Back to feed", exact=False).click()
         index = page.get_by_role("complementary", name="Headline shortcuts")
+        expect(index).to_have_count(0)
+        expect(page.locator(".front-feed .right-rail")).to_have_count(0)
+        expect(page.locator(".front-feed .news-card")).to_have_count(2)
+        expect(page.locator(".spotlight-deck input")).to_have_count(1)
+        expect(page.locator(".spotlight-deck + .daily-insights + .front-feed")).to_have_count(1)
+        expect(page.get_by_role("heading", name="Top covered topics", exact=True)).to_have_count(1)
         if name == "desktop":
+            # The shortcut rail and impact ranking belong to Explore.
+            page.locator(".magazine-nav").get_by_role("button", name="Explore", exact=True).click()
             expect(index).to_be_visible()
             expect(index.locator("li").first).to_contain_text("Reel fixture 7")
             index.get_by_role("button", name="Impact", exact=True).click()
