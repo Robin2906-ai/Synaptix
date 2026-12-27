@@ -147,6 +147,13 @@ def exercise(browser, options, name):
         expect(original.locator("a")).to_have_attribute("href", "https://example.invalid/cedar")
         original.get_by_role("button", name="Fetch original excerpt").click()
         expect(original.locator("blockquote")).to_contain_text("A passage from the publisher.")
+        page.get_by_role("button", name="Watch ·", exact=False).click()
+        clip = page.get_by_role("dialog", name="Video briefing")
+        clip.get_by_role("button", name="Pause", exact=True).click()
+        clip.get_by_role("button", name="Next scene").click()
+        expect(clip.locator("canvas")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(clip).not_to_be_visible()
         page.get_by_role("button", name="Back to feed", exact=False).click()
         expect(coverage).to_be_visible()
         # The desktop coverage rail opens the same category in Explore.

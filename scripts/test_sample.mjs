@@ -64,3 +64,17 @@ assert.equal(readTime({title:"word ".repeat(110)}),"30 sec read");
 assert.equal(readTime({title:"word ".repeat(220)}),"1 min read");
 assert.equal(readTime({title:"word ".repeat(110),ai_summary:"word ".repeat(110), beginner_explanation:"word ".repeat(220),why_it_matters:"word ".repeat(220)}),"3 min read");
 console.log("Reading times for short and long briefings passed.");
+
+const videoCode = stripTypeScriptTypes(readFileSync(new URL("../lib/video.ts", import.meta.url), "utf8"), {mode:"transform"});
+const {storyboard, lengthOf} = await import("data:text/javascript;base64,"+Buffer.from(videoCode).toString("base64"));
+for(const a of feed.articles.slice(0,5)) {
+  const scenes = storyboard(a);
+  assert.ok(lengthOf(scenes)>=30 && lengthOf(scenes)<=45);
+  assert.equal(scenes.at(-1).text,a.source);
+  assert.ok(scenes.every(s=>s.seconds>0 && s.text.trim()));
+}
+const empty = {...passkeys,ai_summary:null,beginner_explanation:null,why_it_matters:null};
+assert.deepEqual(storyboard(empty),[]);
+assert.deepEqual(storyboard({...empty,ai_summary:"word ".repeat(120)}),[]);
+assert.equal(storyboard({...empty,ai_summary:"One thing.",why_it_matters:"One thing."}).length,3);
+console.log("Offline video scripts, duration, attribution and missing evidence passed.");

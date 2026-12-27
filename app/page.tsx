@@ -13,7 +13,7 @@ import ReadingTools from "../components/ReadingTools";
 import EditionActivity from "../components/EditionActivity";
 import AnswerMarkdown from "../components/AnswerMarkdown";
 import ArticlePreview, { briefingText } from "../components/ArticlePreview";
-import ReadAloud from "../components/ReadAloud";
+import VideoBrief from "../components/VideoBrief";
 import ThemeControl from "../components/ThemeControl";
 import NewsReel from "../components/NewsReel";
 import { CoverageRow } from "../components/SignalAtlas";
@@ -943,7 +943,7 @@ export default function Home() {
                 >
                   <LiquidHeart active={saved.includes(selected.id)} /> {saved.includes(selected.id) ? "Saved" : "Save"}
                 </button>
-                <ReadAloud key={selected.id} text={briefingText(selected)} />
+                <VideoBrief key={selected.id} article={selected} text={briefingText(selected)} sample={sampleMode} onAsk={excerpt => openAI(selected, excerpt)} />
               </div>
 
               {selectedText && <div className="selection-ask">
