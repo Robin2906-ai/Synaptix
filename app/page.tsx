@@ -631,6 +631,51 @@ export default function Home() {
   }
 
 
+  const coveragePanels = (
+    <>
+      <section className="rail-card">
+        <div className="section-heading">
+          <h2>Coverage overview</h2>
+        </div>
+
+        <div className="stat">
+          <strong>{articles.length}</strong>
+          <span>Loaded stories</span>
+        </div>
+        <div className="stat">
+          <strong>{companies.length}</strong>
+          <span>Companies</span>
+        </div>
+        <div className="stat">
+          <strong>{categories.length - 1}</strong>
+          <span>Topics</span>
+        </div>
+      </section>
+
+      <section className="rail-card">
+        <div className="section-heading">
+          <h2>Top covered topics</h2>
+        </div>
+
+        {topics.slice(0, 5).map(([name, count]) => (
+          <CoverageRow key={name} name={name} count={count} maximum={topics[0]?.[1] ?? 1}
+            onSelect={() => { navigate("Explore"); setCategory(name); }} />
+        ))}
+      </section>
+
+      <section className="rail-card company-coverage">
+        <div className="section-heading">
+          <h2>Featured companies</h2>
+        </div>
+
+        {companies.slice(0, 5).map(([name, count]) => (
+          <CoverageRow key={name} name={name} count={count} maximum={companies[0]?.[1] ?? 1}
+            onSelect={() => { navigate("Explore"); setCompany(name); }} />
+        ))}
+      </section>
+    </>
+  );
+
   const showTicker = activeNav === "Home" && !selected && category === "All" && (wire.length > 0 || (!loading && !error && articles.length > 0));
 
   return (
@@ -1027,6 +1072,23 @@ export default function Home() {
                     open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
                     research={(prompt) => { openAI(); setQuestion(prompt); }}
                     reference={article => relativeDate(article.published_at, lastChecked)} />}
+                  {activeNav === "Home" && (
+                    <section aria-label="Daily briefing insights" className="daily-insights">
+                      {!featured && <div className="research-panel">
+                        <form onSubmit={event => {
+                          event.preventDefault();
+                          const prompt = String(new FormData(event.currentTarget).get("research") ?? "").trim();
+                          if (prompt) { openAI(); setQuestion(prompt); }
+                        }}>
+                          <Ink name="ai" size={18} />
+                          <input aria-label="Ask about these stories" placeholder="Ask about these stories…"
+                            name="research" required maxLength={5000} />
+                          <button type="submit" aria-label="Open research assistant"><Ink name="up" /></button>
+                        </form>
+                      </div>}
+                      {coveragePanels}
+                    </section>
+                  )}
                   <div className={`dashboard${activeNav === "Home" ? " front-feed" : ""}${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
                     {activeNav !== "Home" && (
                       <HeadlineRail
@@ -1097,7 +1159,7 @@ export default function Home() {
                       </section>
                     )}
 
-                    <aside ref={searchPanel} id={filteredPreview ? "search-preview" : undefined}
+                    {activeNav !== "Home" && <aside ref={searchPanel} id={filteredPreview ? "search-preview" : undefined}
                       aria-label={filteredPreview ? "Search preview" : "Related coverage"}
                       className={`right-rail ${filteredPreview ? "has-search-preview" : ""}`}>
                       {company && activeNav === "Explore" && <section className="rail-card">
@@ -1115,46 +1177,7 @@ export default function Home() {
                           onRead={() => openArticle(filteredPreview)}
                           onAsk={() => openAI(filteredPreview)} />
                       )}
-                      <section className="rail-card">
-                        <div className="section-heading">
-                          <h2>Coverage overview</h2>
-                        </div>
-
-                        <div className="stat">
-                          <strong>{articles.length}</strong>
-                          <span>Loaded stories</span>
-                        </div>
-                        <div className="stat">
-                          <strong>{companies.length}</strong>
-                          <span>Companies</span>
-                        </div>
-                        <div className="stat">
-                          <strong>{categories.length - 1}</strong>
-                          <span>Topics</span>
-                        </div>
-                      </section>
-
-                      <section className="rail-card">
-                        <div className="section-heading">
-                          <h2>Top covered topics</h2>
-                        </div>
-
-                        {topics.slice(0, 5).map(([name, count]) => (
-                          <CoverageRow key={name} name={name} count={count} maximum={topics[0]?.[1] ?? 1}
-                            onSelect={() => { navigate("Explore"); setCategory(name); }} />
-                        ))}
-                      </section>
-
-                      <section className="rail-card company-coverage">
-                        <div className="section-heading">
-                          <h2>Featured companies</h2>
-                        </div>
-
-                        {companies.slice(0, 5).map(([name, count]) => (
-                          <CoverageRow key={name} name={name} count={count} maximum={companies[0]?.[1] ?? 1}
-                            onSelect={() => { navigate("Explore"); setCompany(name); }} />
-                        ))}
-                      </section>
+                      {coveragePanels}
 
                       {!featured && <section className="rail-card ai-promo">
                         <span className="eyebrow">✳ SYNAPTIX AI</span>
@@ -1167,7 +1190,7 @@ export default function Home() {
                           Start researching ↗
                         </button>
                       </section>}
-                    </aside>
+                    </aside>}
                   </div>
                 </>
               )}

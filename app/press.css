@@ -304,9 +304,10 @@
 .spotlight-deck > .research-panel {max-width:680px;margin:22px auto 0}
 .wide-edition .dashboard.front-feed {display:block}
 .front-feed .story-source {flex-wrap:wrap}
-.front-feed .right-rail {position:static;max-height:none}
+.daily-insights {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px 26px;margin-block:24px 32px}
+.daily-insights .research-panel {grid-column:1 / -1;width:100%;max-width:680px;margin-inline:auto}
+.daily-insights .rail-card {min-width:0}
 @media(min-width:971px){
-  .wide-edition .dashboard.front-feed > .right-rail {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin-top:36px;border-top:var(--rule,1px solid var(--border));padding-top:25px}
   .front-feed .editorial-feed {grid-template-columns:repeat(3,minmax(0,1fr))}
   .front-feed .ai-promo {display:none}
 }
