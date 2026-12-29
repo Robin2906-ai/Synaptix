@@ -49,6 +49,7 @@ The indexed feed polls every 60 seconds; RSS collection is a separate, explicitl
 - The front page opens with important recent stories rather than the newest one (`lib/frontPage.ts`). A story loses one point of its 1–10 importance for every 12 hours behind the newest story, a briefing written from a headline alone loses half a point, and no topic takes more than two of the six places while others are available. The list below stays newest first.
 - Nearby stories without a publisher photograph get different illustrations (`lib/storyPrints.ts`).
 - On a story, choose small, normal or large text next to the reading level. The choice stays on this device.
+- Print a story, or save it as a PDF, from the browser's own print command. Buttons and menus are left out and the text is always dark on white.
 - Press `/` to focus search. Escape clears a query or leaves an empty search. Use the topic controls to browse more categories.
 - Select a top story, swipe the cover, use its previous and next buttons, or focus the spotlight and use the arrow keys. Automatic rotation is opt-in. The three perspectives display fields from the indexed article. Switching between them makes no AI calls.
 - Inspect the desktop publication chart by hovering over an hour or using the arrow keys. It covers the last 24 hours within the loaded articles only. Open the check time to inspect source freshness and worker status. The wire uses the ten newest distinct indexed stories in the loaded feed.

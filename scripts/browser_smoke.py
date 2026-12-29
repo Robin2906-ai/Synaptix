@@ -809,6 +809,12 @@ def exercise_navigation(browser, options, name):
         assert words.evaluate(measure) > normal
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.get_by_role("button", name="Normal text", exact=True).click()
+        # A printed story leaves out the menus and buttons.
+        page.emulate_media(media="print")
+        expect(words).to_be_visible()
+        for hidden in (".magazine-header", ".mobile-nav", ".reader-actions", ".reading-options", ".site-footer"):
+            expect(page.locator(hidden)).to_be_hidden()
+        page.emulate_media(media="screen")
 
         # The same holds for a visit that starts on another page.
         page.goto(BASE + "/privacy", wait_until="load")
