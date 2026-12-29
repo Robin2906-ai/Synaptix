@@ -23,6 +23,20 @@ PUBLISHERS = {
     "IEEE Spectrum": ("spectrum.ieee.org",),
     "Semiconductor Engineering": ("semiengineering.com", "www.semiengineering.com"),
     "NASA": ("www.nasa.gov", "science.nasa.gov"),
+    "Engadget": ("www.engadget.com",),
+    "MIT Technology Review": ("www.technologyreview.com",),
+    "Google DeepMind": ("deepmind.google",),
+    "Google Research": ("research.google",),
+    "MIT News": ("news.mit.edu",),
+    "AWS Machine Learning": ("aws.amazon.com",),
+    "Meta Engineering": ("engineering.fb.com",),
+    "Stack Overflow": ("stackoverflow.blog",),
+    "Cloudflare": ("blog.cloudflare.com",),
+    "Tom's Hardware": ("www.tomshardware.com",),
+    "ServeTheHome": ("www.servethehome.com",),
+    "The Robot Report": ("www.therobotreport.com",),
+    "Quanta Magazine": ("www.quantamagazine.org",),
+    "Hugging Face": ("huggingface.co",),
 }
 MEDIA_HOSTS = {
     "Ars Technica": (*PUBLISHERS["Ars Technica"], "cdn.arstechnica.net", "images.arstechnica.net"),
@@ -40,6 +54,20 @@ MEDIA_HOSTS = {
     "IEEE Spectrum": PUBLISHERS["IEEE Spectrum"],
     "Semiconductor Engineering": PUBLISHERS["Semiconductor Engineering"],
     "NASA": PUBLISHERS["NASA"],
+    "Engadget": PUBLISHERS["Engadget"],
+    "MIT Technology Review": (*PUBLISHERS["MIT Technology Review"], "wp.technologyreview.com"),
+    "Google DeepMind": (*PUBLISHERS["Google DeepMind"], "lh3.googleusercontent.com"),
+    "Google Research": (*PUBLISHERS["Google Research"], "storage.googleapis.com"),
+    "MIT News": PUBLISHERS["MIT News"],
+    "AWS Machine Learning": (*PUBLISHERS["AWS Machine Learning"], "d2908q01vomqb2.cloudfront.net"),
+    "Meta Engineering": PUBLISHERS["Meta Engineering"],
+    "Stack Overflow": (*PUBLISHERS["Stack Overflow"], "cdn.stackoverflow.co"),
+    "Cloudflare": PUBLISHERS["Cloudflare"],
+    "Tom's Hardware": (*PUBLISHERS["Tom's Hardware"], "cdn.mos.cms.futurecdn.net"),
+    "ServeTheHome": PUBLISHERS["ServeTheHome"],
+    "The Robot Report": PUBLISHERS["The Robot Report"],
+    "Quanta Magazine": PUBLISHERS["Quanta Magazine"],
+    "Hugging Face": (*PUBLISHERS["Hugging Face"], "cdn-uploads.huggingface.co"),
 }
 
 
@@ -78,7 +106,7 @@ def safe_image_url(value, article_url):
     path = parsed.path.lower()
     if not path or path == "/" or any(x in path for x in ("pixel", "tracking", "favicon", "logo", "avatar", ".svg")):
         return None
-    if parsed.hostname == "storage.googleapis.com" and not path.startswith("/gweb-uniblog-publish-prod/"):
+    if parsed.hostname == "storage.googleapis.com" and not path.startswith(("/gweb-uniblog-publish-prod/", "/gweb-research2023-media/")):
         return None
     return resolved
 

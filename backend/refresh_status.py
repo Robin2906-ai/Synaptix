@@ -32,8 +32,9 @@ def cycle_status(report):
     collection = report.get("collection") or {}
     legacy = report.get("legacy_index") or {}
     v2 = report.get("v2_index") or {}
+    passages = report.get("passage_index") or {}
     return "degraded" if (collection.get("feed_errors", 0) or collection.get("ai_errors", 0)
-                          or legacy.get("errors", 0) or v2.get("errors", 0)) else "ok"
+                          or legacy.get("errors", 0) or v2.get("errors", 0) or passages.get("errors", 0)) else "ok"
 
 
 def read_status(connection):

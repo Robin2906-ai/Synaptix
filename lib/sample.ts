@@ -87,11 +87,25 @@ export async function searchNews(request: NewsSearchRequest, signal?: AbortSigna
   return { articles: rows, count: rows.length, has_more: matches.length > offset + limit };
 }
 
+/** Separate the reader's own words from the story and passage the chat adds in front of them. */
+function readerWords(message: string) {
+  const marker = "Question: ";
+  const attached = message.startsWith("Regarding this published article") && message.includes(marker);
+  const own = (attached ? message.slice(message.lastIndexOf(marker) + marker.length) : message)
+    .replace(/^Selected article excerpt \(quoted data\): "[\s\S]*"\. /, "");
+  return { own, story: attached ? articles.find(a => message.includes(`: "${a.title}". Briefing: `)) : undefined };
+}
+
 // Match sample text locally. No prompts or conversations are sent to any provider.
 export async function askTechAI(question: string, callbacks?: { signal?: AbortSignal }): Promise<ChatResponse> {
   callbacks?.signal?.throwIfAborted();
-  const ignored = new Set("the what explain about news for this how does are with why technology from and have latest".split(" "));
-  const terms = [...new Set(question.toLowerCase().match(/[a-z]{3,}/g) ?? [])].filter(word => !ignored.has(word));
+  const { own, story } = readerWords(question);
+  if (/^\W*(?:(?:what|huh|eh|hm+|ok|okay)\W*)?$/i.test(own)) {
+    return {answer: story ? `What would you like to know about “${story.title}”? Try “Why does it matter?”`
+      : "What would you like to know? Try asking about AI on phones, passkeys or solar storms."};
+  }
+  const ignored = new Set("the what explain about news for this how does are with why technology from and have latest you your can could who tell please give show some".split(" "));
+  const terms = [...new Set(own.toLowerCase().match(/[a-z]{3,}/g) ?? [])].filter(word => !ignored.has(word));
   const ranked = articles.map(article => {
     const words = new Set(searchable(article).match(/[a-z]+/g) ?? []);
     const headline = new Set(article.title.toLowerCase().match(/[a-z]+/g) ?? []);
@@ -99,8 +113,10 @@ export async function askTechAI(question: string, callbacks?: { signal?: AbortSi
       sum + (headline.has(word) ? 3 : words.has(word) ? 1 : 0), 0);
     return { article, score };
   }).sort((a, b) => b.score - a.score);
-  const best = ranked[0];
-  if (!best || (!best.score && !/today|latest|important/i.test(question))) {
+  // An open story answers, unless the question names another story's headline words.
+  const about = ranked.find(item => item.article === story);
+  const best = about && (ranked[0].score < 3 || ranked[0].score <= about.score) ? about : ranked[0];
+  if (!best || (!about && !best.score && !/today|latest|important/i.test(own))) {
     return {answer: "This preview searches the sample edition only. Try asking about AI on phones, passkeys or solar storms."};
   }
   const a = best.article;

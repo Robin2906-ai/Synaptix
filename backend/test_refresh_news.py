@@ -12,12 +12,13 @@ class RefreshTests(unittest.TestCase):
         self.assertIn("Dry run", result.stdout)
 
     def test_cycle_injected_workers(self):
-        collector, legacy, v2 = Mock(), Mock(), Mock()
+        collector, legacy, v2, passages = Mock(), Mock(), Mock(), Mock()
         collector.return_value = {"new_articles": 1}
         legacy.return_value = {"processed": 1, "errors": 0}
         v2.return_value = {"processed": 1, "chunks": 2, "errors": 0}
         report = run_cycle(feed_limit=10, max_ai_calls=3, max_age_hours=72,
-                           collector=collector, legacy_index=legacy, v2_index=v2)
+                           collector=collector, legacy_index=legacy, v2_index=v2, passage_index=passages)
+        passages.assert_called_once_with(apply=True, limit=100)
         collector.assert_called_once_with(limit=10, max_ai_calls=3, max_age_hours=72)
         legacy.assert_called_once_with()
         v2.assert_called_once_with(apply=True, limit=100)

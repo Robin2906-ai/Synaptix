@@ -826,6 +826,17 @@ def exercise_navigation(browser, options, name):
         expect(top).to_have_count(0)
         assert page.evaluate("document.activeElement.id") == "content"
 
+        # A greeting is answered on the page, without a chat request.
+        sent = []
+        page.on("request", lambda request: sent.append(request.url)
+                if urlsplit(request.url).path.startswith("/api/chat") else None)
+        page.goto(BASE + "/?view=ask", wait_until="load")
+        page.locator("#beta-access-key").fill(KEY)
+        page.get_by_placeholder("Ask a technology question...").fill("hey")
+        page.get_by_role("button", name="Send question").click()
+        expect(page.locator(".message.assistant")).to_contain_text("Hello!")
+        assert not sent, sent
+
         # The same holds for a visit that starts on another page.
         page.goto(BASE + "/privacy", wait_until="load")
         page.get_by_role("link", name="Synaptix").first.click()

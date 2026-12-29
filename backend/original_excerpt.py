@@ -1,4 +1,4 @@
-"""Read a short passage on demand, without persisting publisher text."""
+"""Read a short passage on demand from the publisher's own page."""
 from collections import deque
 from threading import BoundedSemaphore, Lock
 from time import monotonic

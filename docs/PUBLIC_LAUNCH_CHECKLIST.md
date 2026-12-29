@@ -45,7 +45,7 @@ request protection and load testing for public traffic.
 | Retrieval relevance | Fixed, independently judged corpus; held-out cases | No production switch until quality is demonstrated |
 | Content ingestion | Dry run, bounded refresh, failed feed recovery, incremental index | Validate on a copy or staging database before automated refresh |
 | Operations | Secret storage, HTTPS, network boundaries, load, alerting, backup/restore, rollback | Exercise in staging before exposure |
-| Privacy and publisher rights | Identify all providers and their retention, content usage permissions, accurate user disclosures | Cofounder review and appropriate qualified review before launch |
+| Privacy and publisher rights | Identify all providers and their retention, permission to store full article text (`article_texts`) and send it to the AI provider, content usage permissions, accurate user disclosures | Cofounder review and appropriate qualified review before launch |
 
 ## 3. Evaluation: no fabricated quality claims
 

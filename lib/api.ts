@@ -112,6 +112,8 @@ type ChatCallbacks = {
     onStatus?: (stage: string) => void;
     signal?: AbortSignal;
     conversationContext?: string;
+    /** The open story, so the answer can use its full text. */
+    articleId?: number;
     accessKey?: string;
 };
 
@@ -133,7 +135,7 @@ export async function askTechAI(
         {
             method: "POST",
             headers: { "Content-Type": "application/json", ...(callbacks?.accessKey ? { Authorization: `Bearer ${callbacks.accessKey}` } : {}) },
-            body: JSON.stringify({ question, conversation_context: callbacks?.conversationContext ?? "" }),
+            body: JSON.stringify({ question, conversation_context: callbacks?.conversationContext ?? "", ...(callbacks?.articleId ? { article_id: callbacks.articleId } : {}) }),
             signal: callbacks?.signal,
             cache: "no-store",
         }
@@ -225,6 +227,23 @@ const publisherHosts: Record<string, string[]> = {
     "IEEE Spectrum": ["spectrum.ieee.org"],
     "Semiconductor Engineering": ["semiengineering.com", "www.semiengineering.com"],
     "NASA": ["www.nasa.gov", "science.nasa.gov"],
+    "Engadget": ["www.engadget.com"],
+    "MIT Technology Review": ["www.technologyreview.com"],
+    "Tom's Hardware": ["www.tomshardware.com"],
+    "ServeTheHome": ["www.servethehome.com"],
+    "The Robot Report": ["www.therobotreport.com"],
+    "Quanta Magazine": ["www.quantamagazine.org"],
+    "MIT News": ["news.mit.edu"],
+    "Google DeepMind": ["deepmind.google"],
+    "Google Research": ["research.google"],
+    "Hugging Face": ["huggingface.co"],
+    "Microsoft": ["blogs.microsoft.com", "news.microsoft.com", "www.microsoft.com"],
+    "Meta Engineering": ["engineering.fb.com"],
+    "AWS Machine Learning": ["aws.amazon.com"],
+    "Cloudflare": ["blog.cloudflare.com"],
+    "NVIDIA": ["blogs.nvidia.com", "developer.nvidia.com", "nvidianews.nvidia.com"],
+    "Apple": ["apple.com", "www.apple.com"],
+    "Stack Overflow": ["stackoverflow.blog"],
 };
 
 function isPublisherItem(item: WireItem) {

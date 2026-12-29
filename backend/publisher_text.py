@@ -1,4 +1,5 @@
-"""Short-lived, bounded publisher context for the scheduled analyzer."""
+"""Read the whole article from a known publisher, within its robots.txt rules."""
+import zlib
 from html.parser import HTMLParser
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -8,6 +9,10 @@ from urllib.robotparser import RobotFileParser
 from article_images import publisher_for, image_from_html
 
 AGENT = "SynaptixReader"
+MAX_PAGE_BYTES = 4 * 1024 * 1024
+# About 30,000 words. Longer documents are cut here.
+MAX_ARTICLE_CHARS = 200_000
+PAGE_FURNITURE = ["//nav", "//footer", "//form", "//template", "//noscript"]
 
 
 class DirectOnly(HTTPRedirectHandler):
@@ -15,12 +20,34 @@ class DirectOnly(HTTPRedirectHandler):
         return None
 
 
-def _fetch(url, limit, content_types):
+class SamePublisher(HTTPRedirectHandler):
+    """Follow a moved article only within its publisher and its robots.txt rules."""
+    max_redirections = 3
+
+    def __init__(self, policies):
+        self.policies = policies
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        publisher = publisher_for(newurl)
+        if not publisher or publisher != publisher_for(req.full_url) or not _allows(newurl, self.policies):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def read_body(response, limit):
+    """Read at most limit bytes. Some servers compress a reply without being asked to."""
+    data = response.read(limit)
+    if data[:2] == b"\x1f\x8b":
+        data = zlib.decompressobj(wbits=31).decompress(data, limit)
+    return data
+
+
+def _fetch(url, limit, content_types, redirects=None):
     req = Request(url, headers={"User-Agent": AGENT + "/1.0"})
-    with build_opener(DirectOnly()).open(req, timeout=5) as response:
+    with build_opener(redirects or DirectOnly()).open(req, timeout=5) as response:
         if response.headers.get_content_type() not in content_types:
             raise ValueError("Unexpected content type")
-        return response.read(limit).decode("utf-8", "replace")
+        return read_body(response, limit).decode("utf-8", "replace")
 
 
 def _allows(url, policies):
@@ -80,10 +107,19 @@ class Paragraphs(HTMLParser):
             self.current = None
 
 
+def article_text(html):
+    """The article's own words, without menus, comments or sign-up boxes."""
+    from trafilatura import extract
+    text = extract(html, include_comments=False, include_tables=True, prune_xpath=PAGE_FURNITURE)
+    if not text:
+        parser = Paragraphs()
+        parser.feed(html)
+        text = "\n".join(parser.parts)
+    return text.replace("\x00", "").strip()[:MAX_ARTICLE_CHARS]
+
+
 def publisher_context(url, policies):
     if not publisher_for(url) or not _allows(url, policies):
         return "", None
-    html = _fetch(url, 1024 * 1024, {"text/html"})
-    parser = Paragraphs()
-    parser.feed(html)
-    return "\n".join(parser.parts)[:6000], image_from_html(html, url, metadata_only=True)
+    html = _fetch(url, MAX_PAGE_BYTES, {"text/html"}, SamePublisher(policies))
+    return article_text(html), image_from_html(html, url, metadata_only=True)

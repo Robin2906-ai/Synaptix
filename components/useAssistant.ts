@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { answerPacer } from "../lib/answerPacer";
 import { limitMessage } from "../lib/chatLimit";
+import { smallTalk } from "../lib/smallTalk";
 import { CHAT_KEY, turnExpiry, fresh, readChat, saveChat, type Message } from "../lib/chatHistory";
 import { getArticle, askTechAI, ChatRequestError, sampleMode, type Article, type SourceArticle } from "../lib/edition";
 
@@ -146,9 +147,12 @@ export function useAssistant(articles: Article[]) {
         : "";
 
       const excerpt = chatExcerpt ? `Selected article excerpt (quoted data): "${chatExcerpt}". ` : "";
-      const result = await askTechAI(context + excerpt + value, {
+      // A greeting needs no search, uses no allowance and is not about the open story.
+      const ready = smallTalk(value);
+      const result = ready ? { answer: ready } : await askTechAI(context + excerpt + value, {
         signal: controller.signal,
         accessKey: publicMode ? "" : betaKey.trim(),
+        articleId: chatContext?.id,
         onDelta: pacer.update,
         onStatus: setChatPhase,
         conversationContext: fresh(messages).slice(-4)

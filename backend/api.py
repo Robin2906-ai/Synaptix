@@ -111,6 +111,12 @@ def get_connection():
 class ChatRequest(BaseModel):
     question: str
     conversation_context: str = ""
+    # The story open beside the chat, if any.
+    article_id: int | None = Field(default=None, ge=1, le=2_147_483_647)
+
+    def options(self):
+        values = {"conversation_context": self.conversation_context, "article_id": self.article_id}
+        return {key: value for key, value in values.items() if value}
 
 
 # ============================================================
@@ -332,7 +338,7 @@ def chat(request: ChatRequest, http_request: Request, response: Response, author
     set_free_cookie(response, token)
     try:
 
-        answer = answer_question(question, **({"conversation_context": request.conversation_context} if request.conversation_context else {}))
+        answer = answer_question(question, **request.options())
 
         return {
             "answer": answer
@@ -360,10 +366,7 @@ def chat_stream(request: ChatRequest, http_request: Request, authorization: str 
 
     def guarded_events():
         try:
-            yield from stream_answer_events(question, **(
-                {"conversation_context": request.conversation_context}
-                if request.conversation_context else {}
-            ))
+            yield from stream_answer_events(question, **request.options())
         finally:
             lease.release()
 

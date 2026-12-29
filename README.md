@@ -43,6 +43,32 @@ For a single supervised terminal, run `bash scripts/run_local.sh` from the repos
 
 The indexed feed polls every 60 seconds; RSS collection is a separate, explicitly enabled worker. First run `../../venv/bin/python refresh_news.py --check` from `backend/` (read-only; no paid calls). Add `--probe-feeds` for a no-LLM RSS diagnostic. Follow the [local refresh troubleshooting and safe activation instructions](docs/RELEASE_OPERATIONS.md#troubleshoot-the-existing-mac-installation) to back up the actual target database, prepare the required tables, and enable a bounded news schedule.
 
+### Where the news comes from
+
+`sources` in `backend/news_collector.py` lists 27 feeds:
+
+- **News:** TechCrunch, Ars Technica, Engadget, MIT Technology Review, Tom's Hardware, ServeTheHome, The Robot Report, IEEE Spectrum, Semiconductor Engineering, Krebs on Security, Quanta Magazine, Hacker News
+- **Research and science:** MIT News, Google DeepMind, Google Research, Microsoft Research, Hugging Face, NASA
+- **Companies:** OpenAI, Google AI, Microsoft, Meta Engineering, AWS Machine Learning, Cloudflare, NVIDIA, Apple, Stack Overflow
+
+For each new story the collector:
+
+1. Reads the whole article from the publisher's page, if its `robots.txt` allows that, or from its feed. `FEED_ONLY` publishers are read from the feed alone.
+2. Skips stories without enough text, promotions, and copies of a stored story (same address, near-identical title or mostly the same text). Coverage of one event by two newsrooms is kept.
+3. Sends up to 20,000 characters to the analyzer, and skips stories that aren't about technology or rate 1–2 for importance.
+4. Saves the briefing with the full article text in `article_texts`. The public API never returns that text.
+
+An existing database needs `db_setup.py --apply` once to add the table. After that, `backfill_article_text.py` counts older stories without text and `--apply` fetches them. Neither makes AI calls.
+
+### How Ask AI finds an answer
+
+1. `article_passages.py` splits each stored article into passages of up to 200 tokens, on paragraph and sentence boundaries. No text is left out, and neighbours overlap slightly. The news worker indexes new articles. Run `article_passages.py --apply` once after a backfill.
+2. A question is matched against every passage by meaning and by its words, with rare words counting more. The two rankings are combined. Unrelated passages are dropped.
+3. The best passages go to the AI with their neighbours, up to six stories, followed by the briefings of related stories.
+4. With a story open, the AI gets that whole article, up to 60,000 characters. A longer one is given as its opening and best passages.
+
+Stories without stored text are still found by their briefings. The experimental engine (`SYNAPTIX_EXPERIMENTAL_RESEARCH=1`) doesn't use passages. Measurements are in [BENCHMARK.md](BENCHMARK.md).
+
 ## Reading the Daily Briefing
 
 - Hover over the news wire to slow it down. Move away to restore speed. A keyboard focus inside the wire stops it for reading, and a touch or trackpad scroll gives manual control temporarily. Disable **Animate headlines** in Appearance for a stationary wire. The operating system's reduced-motion preference takes priority.
@@ -64,6 +90,8 @@ Each story has its own address, `/story/<id>`, rendered on the server with its t
 
 ## How answers choose evidence
 
+Greetings, thanks and “what can you do” get a ready reply in the browser (`lib/smallTalk.ts`), with no search or AI call.
+
 The assistant drops stories that are not related to the question. When the question asks for news, recent stories rank higher, stories from the last 30 days filed under the topic or company named are included, and every story is passed to the model with its publication date. The relevance cutoff was checked on a small mixed corpus (see `backend/rag_engine.py`), not yet on the real one; set `SYNAPTIX_MAX_ARTICLE_DISTANCE` to change it. Briefings written from a headline alone are labeled. Older stories that did not record their input are not.
 
 ## Real article preview images
@@ -77,7 +105,7 @@ cd backend
 ../../venv/bin/python backfill_article_images.py --apply --limit 60
 ```
 
-This explicit command adds a nullable `image_url` column if missing, then inspects existing stored RSS descriptions and known publisher HTML metadata. It updates only missing images, does not delete or reprocess stories, and does not download the image itself. The API also supports the previous schema and can display trusted images already present in RSS descriptions. Subsequent collection stores RSS metadata and checks at most eight new approved publisher pages per collection run. Unsupported sources retain their original article text and have no publisher photo.
+This explicit command adds a nullable `image_url` column if missing, then inspects existing stored RSS descriptions and known publisher HTML metadata. It updates only missing images, does not delete or reprocess stories, and does not download the image itself. The API also supports the previous schema and can display trusted images already present in RSS descriptions. Subsequent collection stores RSS metadata and reads at most 40 new publisher pages per collection run. Unsupported sources retain their original article text and have no publisher photo.
 
 ## Private beta and fresh installation
 

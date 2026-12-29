@@ -15,7 +15,7 @@ from openai_config import (
     extract_token_usage,
     get_openai_client,
 )
-from query_router import topic_patterns, wants_general_news, wants_recent
+from query_router import reader_question, topic_patterns, wants_general_news, wants_recent
 from rag_engine import article_dates, latest_articles, retrieve_articles
 from web_scraper import scrape_websites
 from web_search import search_web
@@ -27,6 +27,11 @@ MODEL = OPENAI_MODEL
 MAX_QUERIES = 6
 MAX_SOURCES = 30
 MAX_SOURCE_CHARS = 4000
+# About 9,000 words, so nearly every open story is given to the model whole.
+MAX_OPEN_STORY_CHARS = 60_000
+MAX_PASSAGE_CHARS = 6_000
+MAX_PASSAGE_STORIES = 6
+MAX_DATABASE_SOURCES = 12
 
 
 def public_mode():
@@ -253,7 +258,61 @@ def iso_date(value):
     return value.date().isoformat() if isinstance(value, datetime) else None
 
 
-def collect_database_sources(question):
+def full_text_sources(question, article_id=None):
+    """Stories read from their full text: the open one whole, others around the matching passages.
+
+    Returns nothing for a database without stored articles, leaving the briefing search.
+    """
+    from article_passages import connect, question_terms, read_around, read_article, search_passages
+    own = reader_question(question)[:1500]
+    texts = {}
+    try:
+        with connect() as connection, connection.cursor() as cursor:
+            if article_id:
+                text, complete = read_article(cursor, article_id, own, max_chars=MAX_OPEN_STORY_CHARS)
+                texts[article_id] = (text, "full article" if complete else "passages" if text else "briefing only")
+            # "Why does it matter?" is about the open story and would match anything.
+            if not article_id or len(question_terms(own)) >= 3:
+                places = {}
+                for found, position, _ in search_passages(cursor, own, recent=wants_recent(question)):
+                    if found not in texts and (found in places or len(places) < MAX_PASSAGE_STORIES):
+                        places.setdefault(found, []).append(position)
+                for found, positions in places.items():
+                    texts[found] = (read_around(cursor, found, positions[:4], max_chars=MAX_PASSAGE_CHARS), "passages")
+            if not texts:
+                return []
+            cursor.execute("""
+                SELECT id, title, source, url, category, published_at, ai_summary, beginner_explanation, why_it_matters
+                FROM articles WHERE id = ANY(%s) AND is_tech = TRUE
+            """, (list(texts),))
+            rows = {row[0]: row for row in cursor.fetchall()}
+    except Exception as error:
+        print(f"Full-text search unavailable: {type(error).__name__}")
+        return []
+    sources = []
+    for found, (text, coverage) in texts.items():
+        if found not in rows:
+            continue
+        _, title, source, url, category, published_at, summary, explanation, why = rows[found]
+        briefing = f"Summary: {summary}\nExplanation: {explanation}\nImportance: {why}"
+        sources.append({
+            "article_id": found, "title": title, "source": source, "url": url,
+            "category": category or "Technology", "distance": None, "published_at": iso_date(published_at),
+            "content": f"{briefing}\n\nArticle text:\n{text}" if text else briefing,
+            "type": "database", "coverage": coverage, "open_story": found == article_id,
+        })
+    return sources
+
+
+def collect_database_sources(question, article_id=None):
+    general = wants_general_news(question)
+    detailed = [] if general else full_text_sources(question, article_id)
+    known = {source["article_id"] for source in detailed}
+    related = [source for source in briefing_sources(question) if source["article_id"] not in known]
+    return (detailed + related)[:MAX_DATABASE_SOURCES]
+
+
+def briefing_sources(question):
 
     sources = []
 
@@ -315,7 +374,9 @@ def collect_database_sources(question):
 def merge_sources(web_results, database_results):
 
     sources = []
-    seen = set()
+    # A stored article is more complete than a web extract of the same page.
+    seen = {item["url"].rstrip("/") for item in database_results if item.get("coverage") and item.get("url")}
+    stored = set(seen)
 
     for raw in web_results:
         item = clean_web_result(raw)
@@ -343,8 +404,10 @@ def merge_sources(web_results, database_results):
 
         url = item.get("url", "")
 
-        if not public_http_url(url) or url.rstrip("/") in seen:
+        key = url.rstrip("/")
+        if not public_http_url(url) or (key in seen and key not in stored):
             continue
+        stored.discard(key)
 
         seen.add(url.rstrip("/"))
         sources.append(dict(item))
@@ -384,9 +447,11 @@ def build_research_context(sources):
             "url": source["url"],
             "type": source["type"],
             "published": source.get("published_at") or "unknown",
+            **({"coverage": source["coverage"]} if source.get("coverage") else {}),
+            **({"open_story": True} if source.get("open_story") else {}),
             "content": str(
                 source["content"] or ""
-            )[:MAX_SOURCE_CHARS]
+            )[:MAX_OPEN_STORY_CHARS + MAX_SOURCE_CHARS if source.get("coverage") else MAX_SOURCE_CHARS]
         })
 
     return json.dumps(
@@ -445,6 +510,14 @@ RESEARCH PRINCIPLES:
 - Never describe evidence as the latest, new or
   current if it is more than two weeks older than the
   current date. Say how old it is instead.
+- Evidence marked "open_story" is the story the reader has open.
+  "This", "it" and "the article" mean that story. Answer from its
+  text first, and check all of it before answering.
+- "coverage" says how much of an article you were given. Only with
+  "full article" may you say that the article does not mention
+  something. Otherwise say that the text you have does not cover it.
+- Explain article text in your own words. Quote at most one short
+  sentence from an article.
 - Ignore supplied evidence that does not address
   the question. Do not cite it.
 - If no evidence is supplied for a question about news
@@ -503,14 +576,14 @@ def generate_research_answer(question, sources, *, max_completion_tokens=5000, r
 # COMPLETE RESEARCH PIPELINE
 # ============================================
 
-def _answer_question_baseline(question, *, conversation_context="", allow_web=True):
+def _answer_question_baseline(question, *, conversation_context="", allow_web=True, article_id=None):
 
     question = question.strip()
 
     if not question:
         return "Please enter a question.", []
 
-    sources = _baseline_sources(question, allow_web)
+    sources = _baseline_sources(question, allow_web, **story_option(article_id))
     answer = generate_research_answer(
         question,
         sources,
@@ -520,10 +593,14 @@ def _answer_question_baseline(question, *, conversation_context="", allow_web=Tr
     return answer, cited_sources_only(answer, sources)
 
 
-def _baseline_sources(question, allow_web):
+def story_option(article_id):
+    return {"article_id": article_id} if article_id else {}
+
+
+def _baseline_sources(question, allow_web, article_id=None):
     # Keep planner usage on the request thread while local search runs.
     with ThreadPoolExecutor(max_workers=1) as executor:
-        database = executor.submit(collect_database_sources, question)
+        database = executor.submit(collect_database_sources, question, **story_option(article_id))
         plan = plan_research(question) if allow_web else local_only_plan(question)
         web_results = (collect_web_sources(plan["queries"])
                        if allow_web and plan["needs_web"] and plan["queries"] else [])
@@ -565,18 +642,18 @@ def cited_sources_only(answer, sources):
             cited_sources.append({
                 key: value
                 for key, value in source.items()
-                if key != "content"
+                if key not in ("content", "coverage", "open_story")
             })
 
     return cited_sources
 
 
-def _answer_question(question, *, conversation_context="", strategy=None, allow_web=True):
+def _answer_question(question, *, conversation_context="", strategy=None, allow_web=True, article_id=None):
     allow_web = web_allowed(allow_web)
     if strategy is None:
         strategy = "optimized" if os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") == "1" else "baseline"
     if strategy == "baseline":
-        return _answer_question_baseline(question, conversation_context=conversation_context, allow_web=allow_web)
+        return _answer_question_baseline(question, conversation_context=conversation_context, allow_web=allow_web, article_id=article_id)
     if strategy != "optimized":
         raise ValueError("Invalid research strategy.")
 
@@ -618,7 +695,7 @@ def stream_research_answer(question, sources, config, *, conversation_context=""
         stream.close()
 
 
-def stream_answer_events(question, *, conversation_context="", allow_web=True):
+def stream_answer_events(question, *, conversation_context="", allow_web=True, article_id=None):
     allow_web = web_allowed(allow_web)
     from functools import partial
     from query_router import route_query, Route
@@ -629,14 +706,14 @@ def stream_answer_events(question, *, conversation_context="", allow_web=True):
             from dataclasses import replace
             config = route_query(value)
             # Only standalone definitions of stable concepts can skip all research.
-            if (not conversation_context and config.route in (Route.QUICK, Route.KNOWLEDGE)
+            if (not conversation_context and not article_id and config.route in (Route.QUICK, Route.KNOWLEDGE)
                     and re.fullmatch(
                         r"(?:what (?:is|are)|define|explain) (?:an? |the )?"
                         r"(?:cpu|gpu|ram|cuda|nvidia cuda|cpu cache|api|rag|llm|sql|dns|tcp|http|"
                         r"machine learning|neural networks?|embeddings?|vector databases?)s?"
                         r"(?: in simple terms)?[?.!]*", value.strip(), re.I)):
                 return [], config, {}
-            sources = _baseline_sources(value, allow_web)
+            sources = _baseline_sources(value, allow_web, **story_option(article_id))
             return sources, replace(config, max_completion_tokens=5000), {}
 
         from optimized_research import prepare_optimized
@@ -707,11 +784,11 @@ def measure_answer(question, strategy, *, allow_web=False):
     }
 
 
-def answer_question(question, benchmark=False, save_benchmark=False, *, conversation_context=""):
+def answer_question(question, benchmark=False, save_benchmark=False, *, conversation_context="", article_id=None):
     if not question.strip():
         return "Please enter a question.", []
     if not is_benchmark_enabled(benchmark):
-        return _answer_question(question, conversation_context=conversation_context)
+        return _answer_question(question, conversation_context=conversation_context, **story_option(article_id))
 
     metrics = {
         "calls": [],
@@ -723,7 +800,7 @@ def answer_question(question, benchmark=False, save_benchmark=False, *, conversa
     started = time.perf_counter()
     status = "failed"
     try:
-        result = _answer_question(question, conversation_context=conversation_context)
+        result = _answer_question(question, conversation_context=conversation_context, **story_option(article_id))
         status = "ok"
         return result
     finally:

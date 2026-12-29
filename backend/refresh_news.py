@@ -91,7 +91,7 @@ def preflight(*, continuous, max_ai_calls):
 
 
 def run_cycle(*, feed_limit, max_ai_calls, max_age_hours, collector=None,
-              legacy_index=None, v2_index=None, cache_rejections=False, source_offset=0, reserve_analysis=None):
+              legacy_index=None, v2_index=None, passage_index=None, cache_rejections=False, source_offset=0, reserve_analysis=None):
     if collector is None:
         from news_collector import collect_news
         collector = collect_news
@@ -101,6 +101,9 @@ def run_cycle(*, feed_limit, max_ai_calls, max_age_hours, collector=None,
     if v2_index is None:
         from update_chunk_index import update_chunk_index
         v2_index = update_chunk_index
+    if passage_index is None:
+        from article_passages import index_passages
+        passage_index = index_passages
     options = {"limit": feed_limit, "max_ai_calls": max_ai_calls, "max_age_hours": max_age_hours}
     if cache_rejections:
         options["cache_rejections"] = True
@@ -110,7 +113,8 @@ def run_cycle(*, feed_limit, max_ai_calls, max_age_hours, collector=None,
     collection = collector(**options)
     legacy = legacy_index()
     v2 = v2_index(apply=True, limit=100)
-    return {"collection": collection, "legacy_index": legacy, "v2_index": v2}
+    passages = passage_index(apply=True, limit=100)
+    return {"collection": collection, "legacy_index": legacy, "v2_index": v2, "passage_index": passages}
 
 
 def main():
