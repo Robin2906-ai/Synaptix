@@ -815,6 +815,16 @@ def exercise_navigation(browser, options, name):
         for hidden in (".magazine-header", ".mobile-nav", ".reader-actions", ".reading-options", ".site-footer"):
             expect(page.locator(hidden)).to_be_hidden()
         page.emulate_media(media="screen")
+        # Back to top appears only well down a page.
+        top = page.get_by_role("button", name="Back to top", exact=True)
+        nav.get_by_role("button", name="Explore", exact=True).click()
+        expect(page.locator(".news-card")).to_have_count(12)
+        expect(top).to_have_count(0)
+        page.evaluate("window.scrollTo(0, innerHeight * 2)")
+        top.click()
+        page.wait_for_function("scrollY === 0")
+        expect(top).to_have_count(0)
+        assert page.evaluate("document.activeElement.id") == "content"
 
         # The same holds for a visit that starts on another page.
         page.goto(BASE + "/privacy", wait_until="load")

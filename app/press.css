@@ -485,3 +485,8 @@
   .reader-section h2 {break-after:avoid}
   .source-note a[href^=http]::after {content:" (" attr(href) ")";overflow-wrap:anywhere}
 }
+.back-to-top {position:fixed;right:24px;bottom:24px;z-index:80;display:grid;place-items:center;width:46px;height:46px;padding:0;
+  border:1px solid var(--border);border-radius:50%;background:var(--surface);color:var(--text);box-shadow:0 4px 16px #0002;cursor:pointer}
+.back-to-top:hover {border-color:var(--accent);color:var(--accent)}
+@media(max-width:720px) {.back-to-top {right:16px;bottom:calc(80px + env(safe-area-inset-bottom))}}
+@media print {.back-to-top {display:none}}
