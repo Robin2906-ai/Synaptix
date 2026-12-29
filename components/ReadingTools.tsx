@@ -31,7 +31,7 @@ export default function ReadingTools({article,articles,open,sample}:{
     (article.category && a.category===article.category))).sort((a,b)=>(Date.parse(b.published_at||"")||0)-(Date.parse(a.published_at||"")||0)).slice(0,6);
   return <>
     <span ref={bar} className="read-progress" aria-hidden="true"/>
-    {related.length>0 && <details key={article.id} className="related-stories">
+    {related.length>0 && <details key={article.id} className="related-stories" open>
       <summary>Related coverage ({related.length})</summary>
       {related.map(a=>{
         return <div key={a.id} className="related-row">

@@ -25,8 +25,10 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     ...(origin ? { metadataBase: new URL(origin), alternates: { canonical: storyPath(article.id) } } : {}),
     openGraph: { type: "article", siteName: "Synaptix", title: article.title, description,
       ...(origin ? { url: storyPath(article.id) } : {}),
+      // Replacing openGraph drops the shared picture, so name it again.
+      ...(origin ? { images: [{ url: "/opengraph-image.jpg", width: 1200, height: 630, alt: "Synaptix Daily Briefing" }] } : {}),
       ...(article.published_at ? { publishedTime: article.published_at } : {}) },
-    twitter: { card: "summary", title: article.title, description },
+    twitter: { card: "summary_large_image", title: article.title, description },
   };
 }
 

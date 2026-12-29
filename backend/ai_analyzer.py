@@ -104,7 +104,14 @@ FinTech
 
 4. technologies must be an array of technologies.
 
-5. importance must be an integer from 1 to 10.
+5. importance must be an integer from 1 to 10 for how much the news itself matters to
+   people who follow technology. Judge the event, not how famous the company is:
+   9-10 changes an industry or affects many millions of people now;
+   7-8 a major launch, breach, ruling, deal or scientific result;
+   5-6 a solid development that matters mainly within one field;
+   3-4 a minor update, a small project, an early research paper or an opinion;
+   1-2 a list, roundup, event notice, promotion, advice or question to readers.
+   Use the whole range.
 
 6. summary must be short and factual.
 

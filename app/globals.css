@@ -896,7 +896,7 @@ p {
   box-shadow: 0 4px 20px #20242c08;
 }
 
-.chat-composer input {
+.chat-composer textarea {
   flex: 1;
   width: 100%;
   min-width: 0;
@@ -904,6 +904,11 @@ p {
   border: 0;
   outline: 0;
   background: transparent;
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+  max-height: 40vh;
+  line-height: 1.45;
 }
 
 .chat-composer button {
@@ -1141,7 +1146,7 @@ p {
     bottom: calc(78px + env(safe-area-inset-bottom));
   }
 
-  .chat-composer input {
+  .chat-composer textarea {
     font-size: 16px;
   }
 

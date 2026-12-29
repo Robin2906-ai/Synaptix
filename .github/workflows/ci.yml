@@ -85,9 +85,7 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: node scripts/test_chat_client.mjs
-      - run: node scripts/test_theme.mjs
-      - run: node scripts/test_site.mjs
+      - run: npm test
       - working-directory: scripts
         run: python -m unittest test_load_probe -v
       - name: Validate local launcher plans without services or credentials

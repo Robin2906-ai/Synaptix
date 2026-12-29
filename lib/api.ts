@@ -116,7 +116,8 @@ type ChatCallbacks = {
 };
 
 export class ChatRequestError extends Error {
-    constructor(public readonly status: number) {
+    /** retryAfter is in seconds, or null when the service did not say. */
+    constructor(public readonly status: number, public readonly retryAfter: number | null = null) {
         super(`Chat request failed: ${status}`);
         this.name = "ChatRequestError";
     }
@@ -148,7 +149,10 @@ export async function askTechAI(
         streaming = false;
         response = await send();
     }
-    if (!response.ok) throw new ChatRequestError(response.status);
+    if (!response.ok) {
+        const wait = Number.parseInt(response.headers.get("retry-after") ?? "", 10);
+        throw new ChatRequestError(response.status, wait > 0 ? wait : null);
+    }
     if (!streaming || response.headers.get("content-type")?.startsWith("application/json")) {
         const result: ChatResponse = await response.json();
         if (result.error) throw new Error("Chat request failed");

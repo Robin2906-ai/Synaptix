@@ -477,6 +477,11 @@ def exercise_reel(browser, options, name):
         assert len(metrics) >= 9
         assert all(abs(y - metrics[0][0]) <= 1 and abs(h - metrics[0][1]) <= 1
                    and overflow <= 1 for y, h, overflow in metrics), metrics
+        # The most important recent story opens the page, though others are newer.
+        expect(page.locator(".featured-card .card-headline")).to_have_text("Reel fixture 2")
+        expect(page.locator(".deck-print")).to_have_count(1)
+        page.get_by_role("button", name="Preview Reel fixture 7", exact=True).click()
+        page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
         # Only allowlisted publisher images are photos. Others get decorative canvas art.
         expect(page.locator(".deck-photo img")).to_have_attribute("src", "https://cdn.arstechnica.net/publisher-fixture.png")
         expect(page.locator(".deck-photo img")).to_have_attribute("referrerpolicy", "no-referrer")
@@ -496,7 +501,7 @@ def exercise_reel(browser, options, name):
             expect(poster.locator(".story-segments b")).to_have_css("animation-play-state", "paused")
             page.mouse.move(2, 2)
             expect(poster.locator(".card-headline")).to_have_text("Reel fixture 6", timeout=16000)
-            expect(page.locator(".featured-position")).to_have_text("2 / 6")
+            expect(page.locator(".featured-position")).to_have_text("3 / 6")
         else:
             page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
         expect(play).to_have_count(0)
@@ -520,7 +525,7 @@ def exercise_reel(browser, options, name):
             window.speechSynthesis.cancel = () => { window.stopped = true; };
         }""")
         page.get_by_role("button", name="Listen to top stories").click()
-        assert "Reel fixture 7" in page.evaluate("window.firstPhrase")
+        assert "Reel fixture 2" in page.evaluate("window.firstPhrase")
         expect(poster).to_have_attribute("data-playing", "false")
         expect(page.locator(".spoken-caption mark")).to_have_text("Story")
         page.evaluate("""() => {
@@ -665,6 +670,153 @@ def exercise_reel(browser, options, name):
         context.close()
 
 
+def exercise_navigation(browser, options, name):
+    """Page addresses, Back, keeping one's place, illustrations and the empty search."""
+    context = browser.new_context(**options, reduced_motion="reduce")
+    page = context.new_page()
+    page.set_default_timeout(12000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    fixture = [
+        {"id": 200 + i, "title": f"Navigation fixture {i}", "source": "Synthetic source",
+         "url": f"https://example.invalid/navigation-{i}", "category": "Robotics" if i % 4 == 3 else "Artificial Intelligence",
+         "companies": ["Aurora & Co"] if i < 3 else [], "technologies": [], "importance": 5,
+         "ai_summary": "Synthetic news summary.", "beginner_explanation": "Synthetic explanation.",
+         "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-24T{23 - i:02d}:00:00Z", "image_url": None}
+        for i in range(20)
+    ]
+
+    def intercept(route):
+        url = urlsplit(route.request.url)
+        if url.scheme != "http" or url.netloc != "127.0.0.1:3000" or url.path.startswith("/api/chat"):
+            route.abort()
+        elif url.path == "/api/wire":
+            route.fulfill(status=200, json={"headlines": []})
+        elif url.path == "/api/articles":
+            route.fulfill(status=200, json={"count": len(fixture), "articles": fixture})
+        elif url.path == "/api/articles/search":
+            wanted = route.request.post_data_json
+            found = [a for a in fixture if wanted["query"].lower() in a["title"].lower()
+                     and wanted["category"] in ("All", a["category"])
+                     and (not wanted["company"] or wanted["company"] in a["companies"])]
+            route.fulfill(status=200, json={"count": len(found), "articles": found, "has_more": False})
+        else:
+            route.continue_()
+
+    try:
+        page.route("**/*", intercept)
+        refetched = []
+        page.on("request", lambda request: refetched.append(request.url)
+                if "_rsc=" in request.url and urlsplit(request.url).path == "/" else None)
+        page.goto(BASE, wait_until="domcontentloaded")
+        expect(page.locator(".featured-card")).to_be_visible(timeout=30000)
+        # Stories side by side never share an illustration.
+        page.wait_for_function("document.querySelectorAll('.spotlight-deck canvas.story-print').length === 6")
+        prints = page.locator(".spotlight-deck canvas.story-print").evaluate_all("all => all.map(c => c.dataset.subject)")
+        assert all(a != b for a, b in zip(prints, prints[1:])), prints
+        # Keyboard readers can go straight to the news.
+        page.keyboard.press("Tab")
+        expect(page.locator(".skip-link")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.locator("#content")).to_be_focused()
+        nav = page.locator(".mobile-nav" if name == "mobile" else ".magazine-nav")
+        nav.get_by_role("button", name="Explore", exact=True).click()
+        expect(page).to_have_url(BASE + "/?view=explore")
+        topic = page.locator(".category-tabs").get_by_role("button", name="Robotics", exact=True)
+        topic.click()
+        expect(page).to_have_url(BASE + "/?view=explore&topic=Robotics")
+        expect(page.locator(".news-card")).to_have_count(5)
+        # The browser restores the position after a reload, so let that finish first.
+        page.reload(wait_until="load")
+        expect(page.get_by_role("heading", name="Explore", exact=True)).to_be_visible()
+        expect(topic).to_have_attribute("aria-pressed", "true")
+        page.go_back()
+        expect(page).to_have_url(BASE + "/?view=explore")
+        expect(page.locator(".news-card")).to_have_count(12)
+        # Reading a story keeps one's place in the list, with either way back.
+        for leave in (page.go_back, page.get_by_role("button", name="Back to feed", exact=False).click):
+            headline = page.get_by_role("button", name="Navigation fixture 9", exact=True).last
+            headline.scroll_into_view_if_needed()
+            page.wait_for_function("scrollY > 200")
+            page.wait_for_timeout(200)
+            place = page.evaluate("scrollY")
+            assert place > 200
+            headline.click()
+            expect(page.locator(".reader").get_by_role("heading", name="Navigation fixture 9")).to_be_visible()
+            assert page.evaluate("scrollY") == 0
+            leave()
+            expect(page.locator(".news-card")).to_have_count(12)
+            page.wait_for_function("y => Math.abs(scrollY - y) <= 2", arg=place)
+        # A search is kept when returning to it, and never appears in the address.
+        search = page.get_by_role("textbox", name="Search news")
+        search.fill("fixture 1")
+        expect(page.locator(".news-card")).to_have_count(11)
+        page.locator(".news-card .story-read").first.click()
+        expect(page.locator(".reader")).to_be_visible()
+        page.go_back()
+        expect(search).to_have_value("fixture 1")
+        expect(page.locator(".news-card")).to_have_count(11)
+        assert "fixture" not in page.url
+        search.fill("no such story")
+        expect(page.get_by_role("heading", name="No stories found for “no such story”")).to_be_visible()
+        page.get_by_role("button", name="Show all stories").click()
+        expect(page.locator(".news-card")).to_have_count(12)
+        # A company named in a story leads to its other coverage.
+        page.get_by_role("button", name="Navigation fixture 1", exact=True).last.click()
+        page.locator(".reader").get_by_role("button", name="Aurora & Co", exact=True).click()
+        expect(page.locator(".news-card")).to_have_count(3)
+        assert page.url.endswith("?view=explore&company=Aurora+%26+Co")
+        # A story opened from the chat leads back to the chat.
+        page.locator(".news-card .story-ask").first.click()
+        expect(page).to_have_url(BASE + "/?view=ask")
+        expect(page.get_by_role("button", name="Explain this story in simple terms.", exact=False)).to_be_in_viewport()
+        page.locator(".context-story").click()
+        page.get_by_role("button", name="Back to chat", exact=False).click()
+        box = page.get_by_placeholder("Ask a technology question...")
+        box.fill("first line")
+        box.press("Shift+Enter")
+        box.press_sequentially("second line")
+        expect(box).to_have_value("first line\nsecond line")
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+        # Back after a reload is handled here alone: the router fetches nothing
+        # and so cannot move the page later, and other pages still work.
+        assert not refetched, refetched
+        page.goto(BASE + "/story/1", wait_until="load")
+        page.get_by_role("button", name="Back to feed", exact=False).click()
+        expect(page.locator(".featured-card")).to_be_visible()
+        page.reload(wait_until="load")
+        expect(page.locator(".featured-card")).to_be_visible()
+        page.go_back()
+        expect(page.locator(".reader").get_by_role("heading", name=TITLE)).to_be_visible()
+        nav.get_by_role("button", name="Companies", exact=True).click()
+        expect(page).to_have_url(BASE + "/?view=companies")
+        page.get_by_role("link", name="Privacy", exact=True).click()
+        expect(page.get_by_role("heading", name="Privacy", exact=True)).to_be_visible()
+        page.go_back()
+        expect(page.get_by_role("heading", name="Companies", exact=True)).to_be_visible()
+        page.go_back()
+        expect(page.locator(".reader").get_by_role("heading", name=TITLE)).to_be_visible()
+        # The same holds for a visit that starts on another page.
+        page.goto(BASE + "/privacy", wait_until="load")
+        page.get_by_role("link", name="Synaptix").first.click()
+        nav.get_by_role("button", name="Explore", exact=True).click()
+        expect(page).to_have_url(BASE + "/?view=explore")
+        nav.get_by_role("button", name="Companies", exact=True).click()
+        expect(page).to_have_url(BASE + "/?view=companies")
+        refetched.clear()
+        page.go_back()
+        expect(page.get_by_role("heading", name="Explore", exact=True)).to_be_visible()
+        page.wait_for_timeout(300)
+        assert not refetched, refetched
+        assert context.request.get(BASE + "/manifest.webmanifest").json()["short_name"] == "Synaptix"
+        for path in ("/icon-192.png", "/icon-512.png", "/opengraph-image.jpg"):
+            assert context.request.get(BASE + path).headers["content-type"].startswith("image/"), path
+        assert not errors, errors
+        print(f"{name}: page addresses, reload, Back, kept place and search, illustrations, empty search, company links and chat return passed")
+    finally:
+        context.close()
+
+
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -675,6 +827,8 @@ def main():
             exercise(browser, mobile, "mobile")
             exercise_reel(browser, desktop, "desktop")
             exercise_reel(browser, mobile, "mobile")
+            exercise_navigation(browser, desktop, "desktop")
+            exercise_navigation(browser, mobile, "mobile")
         finally:
             browser.close()
 

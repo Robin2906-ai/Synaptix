@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { publisherHeadlines, type WireItem } from "../lib/api";
 import Ink, { Logomark } from "./Ink";
 import CompanyIndex from "./CompanyIndex";
@@ -12,9 +12,14 @@ import CoveragePanels from "./CoveragePanels";
 import EditionMasthead from "./EditionMasthead";
 import HeadlineRail from "./HeadlineRail";
 import SiteFooter from "./SiteFooter";
+import { StoryPrints } from "./StoryArt";
 import StoryCard from "./StoryCard";
 import { useAssistant } from "./useAssistant";
 import { relativeDate, timestamp } from "../lib/dates";
+import { leadStories } from "../lib/frontPage";
+import { assignPrints } from "../lib/storyPrints";
+import { onBackForward } from "../lib/backForward";
+import { viewFrom, viewPath } from "../lib/view";
 import { SITE_TITLE, storyIdFrom, storyPath } from "../lib/site";
 import ThemeControl from "./ThemeControl";
 import NewsReel from "./NewsReel";
@@ -171,33 +176,112 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     document.title = selected ? `${selected.title} — Synaptix` : SITE_TITLE;
   }, [selected]);
 
-  // Show the story named by the address: after Back or Forward, or when this
-  // page is restored on a story address without the story itself.
+  const listPath = viewPath({ page: activeNav, topic: category, company });
+  const listPathRef = useRef(listPath);
+  // Set while the address leads, so that it is not overwritten before it is read.
+  const addressLeads = useRef(true);
+  /** Where the reader was in a list when they opened a story from it. */
+  const listPlace = useRef<{ path: string; y: number } | null>(null);
+  useEffect(() => { listPathRef.current = listPath; }, [listPath]);
+
+  // Every page and story has its own address, so reload, Back and shared links work.
+  const address = selected ? storyPath(selected.id) : listPath;
+  useEffect(() => {
+    if (addressLeads.current || window.location.pathname + window.location.search === address) return;
+    window.history.pushState(null, "", address);
+  }, [address]);
+
+  // Return to the same place in the list after reading a story.
+  useLayoutEffect(() => {
+    const place = listPlace.current;
+    if (selected || !place) return;
+    if (place.path === listPathRef.current) window.scrollTo({ top: place.y, behavior: "instant" });
+  }, [selected]);
+
+  // The browser would restore a position before the list is back on the page, so
+  // positions are handled here. A reload is still left to the browser.
+  useEffect(() => {
+    const manual = () => { window.history.scrollRestoration = "manual"; };
+    const automatic = () => { window.history.scrollRestoration = "auto"; };
+    manual();
+    window.addEventListener("pageshow", manual);
+    window.addEventListener("pagehide", automatic);
+    return () => {
+      automatic();
+      window.removeEventListener("pageshow", manual);
+      window.removeEventListener("pagehide", automatic);
+    };
+  }, []);
+
+  // False the moment another page replaces this one. Ordinary effects are cleaned
+  // up a little later, and a quick Back press in between belongs to the router.
+  const onScreen = useRef(false);
+  useLayoutEffect(() => {
+    onScreen.current = true;
+    return () => { onScreen.current = false; };
+  }, []);
+
+  // Show what the address names: on arrival, and after Back or Forward. This must
+  // come after the effect that writes the address, which would otherwise run late
+  // and add a false history entry.
   useEffect(() => {
     let request: AbortController | undefined;
-    async function follow() {
+    // What the Next.js router keeps in each history entry for the page it rendered.
+    const routerState: unknown = window.history.state;
+    async function follow(event?: PopStateEvent) {
+      const ours = window.location.pathname === "/" || storyIdFrom(window.location.pathname) !== null;
+      if (event) {
+        if (!ours || !onScreen.current) return;
+        // This component shows all of these addresses. Left to itself, the router
+        // may fetch the page again and jump to the top while someone is reading.
+        event.stopImmediatePropagation();
+        if (routerState) window.history.replaceState(routerState, "", window.location.href);
+      }
+      const show = (article: Article) => {
+        setSelected(article);
+        if (event) window.scrollTo({ top: 0, behavior: "instant" });
+      };
       request?.abort();
+      addressLeads.current = false;
       const id = storyIdFrom(window.location.pathname);
+      if (id === null) {
+        const view = viewFrom(window.location.search);
+        const path = viewPath(view);
+        if (window.location.search && window.location.pathname + window.location.search !== path) window.history.replaceState(null, "", path);
+        setSelected(null);
+        // Returning to the list a story was opened from keeps its search and length.
+        if (path === listPathRef.current) return;
+        listPlace.current = null;
+        if (event) window.scrollTo({ top: 0, behavior: "instant" });
+        setActiveNav(view.page);
+        setCategory(view.topic);
+        setCompany(view.company);
+        setSearch("");
+        setSearchPreview(null);
+        setVisibleCount(12);
+        return;
+      }
       if (id === selectedId.current) return;
-      if (id === null) { setSelected(null); return; }
-      setActiveNav(old => old === "AI Assistant" ? "Home" : old);
       const loaded = articlesRef.current.find(article => article.id === id);
-      if (loaded) { setSelected(loaded); return; }
+      if (loaded) { show(loaded); return; }
+      addressLeads.current = true;
       const controller = request = new AbortController();
       try {
         const article = await getArticle(id, controller.signal);
-        if (!controller.signal.aborted) setSelected(article);
+        if (controller.signal.aborted) return;
+        show(article);
       } catch {
         if (controller.signal.aborted) return;
         setSelected(null);
-        window.history.replaceState(null, "", "/");
+        window.history.replaceState(null, "", listPathRef.current);
       }
+      addressLeads.current = false;
     }
-    const initial = window.setTimeout(follow, 0);
-    window.addEventListener("popstate", follow);
+    const initial = window.setTimeout(() => void follow(), 0);
+    const stop = onBackForward(event => void follow(event));
     return () => {
       window.clearTimeout(initial);
-      window.removeEventListener("popstate", follow);
+      stop();
       request?.abort();
     };
   }, []);
@@ -333,18 +417,9 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   }
 
   const featuredCandidates = activeNav === "Home" && category === "All" && !search && !company
-    ? (() => {
-        const newest = filtered.slice(0, 6);
-        // Prefer a real publisher photograph in the opening edition, while
-        // retaining the five newest stories and keeping all others in the feed.
-        if (!newest.some(article => article.image_url)) {
-          const photographed = filtered.slice(6, 15).find(article => article.image_url);
-          if (photographed) return [...newest.slice(0, 5), photographed];
-        }
-        return newest;
-      })()
+    ? sort === "impact" ? filtered.slice(0, 6) : leadStories(filtered)
     : [];
-  const featured = featuredCandidates.find(article => article.id === featuredId) ?? featuredCandidates.find(article => !!article.image_url) ?? featuredCandidates[0] ?? null;
+  const featured = featuredCandidates.find(article => article.id === featuredId) ?? featuredCandidates[0] ?? null;
   const featuredIndex = featured ? featuredCandidates.findIndex(article => article.id === featured.id) : 0;
 
   const filteredPreview = search.trim() && activeNav === "Explore"
@@ -352,6 +427,8 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     : null;
 
   const feed = featured ? filtered.filter(a => !featuredCandidates.some(candidate => candidate.id === a.id)) : filtered;
+
+  const prints = assignPrints([...featuredCandidates, ...feed, ...articles]);
 
   const directory = activeNav === "Companies";
   const companyStories = useMemo(() => articles.filter(a => a.companies.length > 0), [articles]);
@@ -363,6 +440,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     setActiveNav(label);
     setFeaturedId(null);
     setSearchPreview(null);
+    listPlace.current = null;
     closeArticle();
     setCategory("All");
     setCompany("");
@@ -388,17 +466,14 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     }
   }
 
-  // Each story has its own address. The history entry changes without a page
-  // load; popstate below follows the browser's Back and Forward buttons.
   function openArticle(article: Article) {
+    if (!selected) listPlace.current = { path: listPath, y: window.scrollY };
     setSelected(article);
-    if (storyIdFrom(window.location.pathname) !== article.id) window.history.pushState(null, "", storyPath(article.id));
-    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function closeArticle() {
     setSelected(null);
-    if (storyIdFrom(window.location.pathname) !== null) window.history.pushState(null, "", "/");
   }
 
   function openAI(article?: Article, excerpt = "", prompt = "") {
@@ -413,7 +488,9 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   const showTicker = activeNav === "Home" && !selected && category === "All" && (wire.length > 0 || (!loading && !error && articles.length > 0));
 
   return (
+    <StoryPrints value={prints}>
     <main id="edition-start" className={`synaptix-app ${showTicker ? "has-news-ticker" : ""}`}>
+      <a className="skip-link" href="#content">Skip to the news</a>
       <section className="workspace">
         <header className="header magazine-header">
           <div className="magazine-header-inner">
@@ -443,6 +520,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
               onChange={(event) => {
                 window.scrollTo({ top: 0, behavior: "instant" });
                 setActiveNav("Explore");
+                listPlace.current = null;
                 closeArticle();
                 setCompany("");
                 setCategory("All");
@@ -454,7 +532,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
             />
             {search
               ? <button className="search-clear" aria-label="Clear search" onClick={() => {setSearch(""); setSearchPreview(null); searchInput.current?.focus();}}><Ink name="close" size={16}/></button>
-              : <kbd aria-hidden="true">⌘ K</kbd>}
+              : <kbd aria-hidden="true">/</kbd>}
           </div>
 
           <button
@@ -479,13 +557,15 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
 
         {showTicker && <NewsReel wire={wire} articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
           playing={motionPlaying} />}
-        <div className={`workspace-content ${selected || activeNav === "AI Assistant" ? "" :
+        <div id="content" tabIndex={-1} className={`workspace-content ${selected || activeNav === "AI Assistant" ? "" :
           activeNav === "Home" ? "wide-edition editorial-home" : "wide-edition archive-edition"}`}>
-          {activeNav === "AI Assistant" ? (
-            <AssistantView assistant={assistant} onRead={article => { navigate("Explore"); openArticle(article); }} />
-          ) : selected ? (
+          {selected ? (
             <ArticleReader key={selected.id} article={selected} articles={articles} saved={saved.includes(selected.id)}
-              onBack={closeArticle} onSave={() => toggleSaved(selected.id)} onAsk={openAI} onOpen={openArticle} />
+              backLabel={activeNav === "AI Assistant" ? "Back to chat" : "Back to feed"}
+              onBack={closeArticle} onSave={() => toggleSaved(selected.id)} onAsk={openAI} onOpen={openArticle}
+              onCompany={name => { navigate("Explore"); setCompany(name); }} />
+          ) : activeNav === "AI Assistant" ? (
+            <AssistantView assistant={assistant} onRead={openArticle} />
           ) : (
             <>
               {activeNav === "Home" ? (
@@ -532,7 +612,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                     {company && (
                       <div className="context-bar">
                         <span>Company: {company}</span>
-                        <button onClick={() => setCompany("")}>×</button>
+                        <button aria-label={`Stop filtering by ${company}`} onClick={() => setCompany("")}>×</button>
                       </div>
                     )}
                   </>}
@@ -614,7 +694,16 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                                 Explore stories <Ink name="arrow" size={16} />
                               </button>
                             </div>
-                          ) : <div className="empty-state">No matching articles found.</div>
+                          ) : <div className="empty-state">
+                              <h3>No stories found{search.trim() ? ` for “${search.trim()}”` : ""}</h3>
+                              <p>{search.trim() ? "Check the spelling or try fewer words. You can also ask the assistant." : "Try another topic or company."}</p>
+                              <div className="empty-actions">
+                                {search.trim() && <button type="button" className="primary-button" onClick={() => openAI(undefined, "", search.trim())}>
+                                  <Ink name="ai" size={16} /> Ask AI</button>}
+                                <button type="button" className="secondary-button" onClick={() => { setSearch(""); setCategory("All"); setCompany(""); }}>
+                                  Show all stories</button>
+                              </div>
+                            </div>
                         )}
                         {activeNav === "Saved" && saved.length > 200 && <p className="muted">Showing the first 200 saved IDs.</p>}
                         {(feed.length > shownCount || currentRemote?.hasMore) && !remotePending && (
@@ -681,5 +770,6 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
         ))}
       </nav>
     </main>
+    </StoryPrints>
   );
 }
