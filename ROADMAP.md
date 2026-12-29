@@ -96,5 +96,6 @@ See [Public free launch](docs/PUBLIC_FREE_LAUNCH.md).
 - [x] Story addresses, sharing, sitemap and robots rules
 - [x] Draft privacy and terms pages; per-visitor gateway limits
 - [ ] Calibrate the relevance cutoff on labeled questions against the real corpus
-- [ ] Confirm the five new feeds with `refresh_news.py --check --probe-feeds` and review their usage terms
+- [x] TechCrunch and Krebs on Security feeds confirmed with live data
+- [ ] Confirm the IEEE Spectrum, Semiconductor Engineering and NASA feeds with `refresh_news.py --check --probe-feeds`, and review usage terms for all sources
 - [ ] Review of the privacy and terms text
