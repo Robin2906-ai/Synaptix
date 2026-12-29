@@ -5,11 +5,12 @@ from threading import Lock
 from time import monotonic
 from urllib.parse import urldefrag
 
-from article_images import publisher_for
+from article_images import PUBLISHERS as KNOWN, publisher_for
 from news_collector import headline_values, fetch_feed, sources
+from story_checks import is_promotion
 
 # HN links can point anywhere and require the separate classification pipeline.
-PUBLISHERS = tuple(name for name in sources if name != "Hacker News")
+PUBLISHERS = tuple(name for name in sources if name in KNOWN)
 _lock = Lock()
 _snapshot = ()
 _refresh_at = 0.0
@@ -25,7 +26,7 @@ def _read(name):
     for entry in feed.entries[:30]:
         try:
             item = headline_values(entry, name)
-            if not item or publisher_for(item["url"]) != name:
+            if not item or publisher_for(item["url"]) != name or is_promotion(item["title"]):
                 continue
             item["url"] = urldefrag(item["url"]).url
             date = item["published_at"]

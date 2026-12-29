@@ -9,6 +9,11 @@ from ai_analyzer import validate_analysis
 VALID_ANALYSIS = {"is_tech": True, "category": "AI", "companies": [], "technologies": ["GPU"], "importance": 7, "summary": "Summary", "beginner_explanation": "Explanation", "why_it_matters": "Impact"}
 
 
+def story(name):
+    """Distinct article text, long enough to be stored."""
+    return " ".join(f"{name}word{i}" for i in range(160))
+
+
 class FeedEntryTests(unittest.TestCase):
     def test_normalizes_entry(self):
         entry = {
@@ -44,7 +49,7 @@ class CollectorBudgetTests(unittest.TestCase):
         conn.cursor.return_value.fetchone.return_value = None
         conn.cursor.return_value.rowcount = 1
         feed = SimpleNamespace(entries=[
-            {"title": f"Article {i}", "link": f"https://example.org/{i}"} for i in range(3)
+            {"title": f"Article {i}", "link": f"https://example.org/{i}", "summary": story(i)} for i in range(3)
         ])
         with (patch("news_collector.psycopg.connect", return_value=conn),
               patch("news_collector.fetch_feed", return_value=feed),
@@ -62,7 +67,7 @@ class CollectorBudgetTests(unittest.TestCase):
         conn = MagicMock()
         conn.cursor.return_value.fetchone.return_value = None
         feed = SimpleNamespace(entries=[
-            {"title": f"Fixture {i}", "link": f"https://example.invalid/{i}"} for i in range(2)])
+            {"title": f"Fixture {i}", "link": f"https://example.invalid/{i}", "summary": story(i)} for i in range(2)])
         from unittest.mock import Mock
         reserve = Mock(return_value=False)
         with (patch("news_collector.psycopg.connect", return_value=conn),
@@ -76,7 +81,7 @@ class CollectorBudgetTests(unittest.TestCase):
 
     def test_cached_nontech_story_skips_paid_analysis(self):
         conn = MagicMock()
-        conn.cursor.return_value.fetchone.side_effect = [None, (1,)]
+        conn.cursor.return_value.fetchone.side_effect = [None, None, (1,)]
         feed = SimpleNamespace(entries=[{"title":"Public fixture","link":"https://example.invalid/story"}])
         with (patch("news_collector.psycopg.connect", return_value=conn),
               patch("news_collector.fetch_feed", return_value=feed),
@@ -93,7 +98,7 @@ class CollectorBudgetTests(unittest.TestCase):
         conn = MagicMock()
         conn.cursor.return_value.fetchone.return_value = None
         conn.cursor.return_value.rowcount = 1
-        feed = SimpleNamespace(entries=[{"title": f"Fixture {i}", "link": f"https://example.invalid/{i}"} for i in range(2)])
+        feed = SimpleNamespace(entries=[{"title": f"Fixture {i}", "link": f"https://example.invalid/{i}", "summary": story(i)} for i in range(2)])
         with (patch("news_collector.psycopg.connect", return_value=conn) as connect,
               patch("news_collector.fetch_feed", return_value=feed),
               patch.dict("news_collector.sources", {"Test": "https://example.invalid/feed"}, clear=True),
@@ -105,7 +110,9 @@ class CollectorBudgetTests(unittest.TestCase):
     def test_future_article_does_not_consume_budget(self):
         future = (datetime.now(timezone.utc) + timedelta(days=2)).utctimetuple()
         feed = SimpleNamespace(entries=[{"title":"Future","link":"https://example.invalid/future","published_parsed":future}])
-        with (patch("news_collector.psycopg.connect", return_value=MagicMock()),
+        conn = MagicMock()
+        conn.cursor.return_value.fetchone.return_value = None
+        with (patch("news_collector.psycopg.connect", return_value=conn),
               patch("news_collector.fetch_feed", return_value=feed),
               patch.dict("news_collector.sources", {"Test": "https://example.invalid/feed"}, clear=True),
               patch("news_collector.analyze_article") as analyze):

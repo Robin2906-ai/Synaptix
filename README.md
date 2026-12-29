@@ -43,6 +43,23 @@ For a single supervised terminal, run `bash scripts/run_local.sh` from the repos
 
 The indexed feed polls every 60 seconds; RSS collection is a separate, explicitly enabled worker. First run `../../venv/bin/python refresh_news.py --check` from `backend/` (read-only; no paid calls). Add `--probe-feeds` for a no-LLM RSS diagnostic. Follow the [local refresh troubleshooting and safe activation instructions](docs/RELEASE_OPERATIONS.md#troubleshoot-the-existing-mac-installation) to back up the actual target database, prepare the required tables, and enable a bounded news schedule.
 
+### Where the news comes from
+
+`sources` in `backend/news_collector.py` lists 27 feeds:
+
+- **News:** TechCrunch, Ars Technica, Engadget, MIT Technology Review, Tom's Hardware, ServeTheHome, The Robot Report, IEEE Spectrum, Semiconductor Engineering, Krebs on Security, Quanta Magazine, Hacker News
+- **Research and science:** MIT News, Google DeepMind, Google Research, Microsoft Research, Hugging Face, NASA
+- **Companies:** OpenAI, Google AI, Microsoft, Meta Engineering, AWS Machine Learning, Cloudflare, NVIDIA, Apple, Stack Overflow
+
+For each new story the collector:
+
+1. Reads the whole article from the publisher's page, if its `robots.txt` allows that, or from its feed. `FEED_ONLY` publishers are read from the feed alone.
+2. Skips stories without enough text, promotions, and copies of a stored story (same address, near-identical title or mostly the same text). Coverage of one event by two newsrooms is kept.
+3. Sends up to 20,000 characters to the analyzer, and skips stories that aren't about technology or rate 1–2 for importance.
+4. Saves the briefing with the full article text in `article_texts`. The public API never returns that text.
+
+An existing database needs `db_setup.py --apply` once to add the table. After that, `backfill_article_text.py` counts older stories without text and `--apply` fetches them. Neither makes AI calls.
+
 ## Reading the Daily Briefing
 
 - Hover over the news wire to slow it down. Move away to restore speed. A keyboard focus inside the wire stops it for reading, and a touch or trackpad scroll gives manual control temporarily. Disable **Animate headlines** in Appearance for a stationary wire. The operating system's reduced-motion preference takes priority.
@@ -79,7 +96,7 @@ cd backend
 ../../venv/bin/python backfill_article_images.py --apply --limit 60
 ```
 
-This explicit command adds a nullable `image_url` column if missing, then inspects existing stored RSS descriptions and known publisher HTML metadata. It updates only missing images, does not delete or reprocess stories, and does not download the image itself. The API also supports the previous schema and can display trusted images already present in RSS descriptions. Subsequent collection stores RSS metadata and checks at most eight new approved publisher pages per collection run. Unsupported sources retain their original article text and have no publisher photo.
+This explicit command adds a nullable `image_url` column if missing, then inspects existing stored RSS descriptions and known publisher HTML metadata. It updates only missing images, does not delete or reprocess stories, and does not download the image itself. The API also supports the previous schema and can display trusted images already present in RSS descriptions. Subsequent collection stores RSS metadata and reads at most 40 new publisher pages per collection run. Unsupported sources retain their original article text and have no publisher photo.
 
 ## Private beta and fresh installation
 

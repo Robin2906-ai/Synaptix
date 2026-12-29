@@ -45,13 +45,15 @@ class LiveTest(unittest.TestCase):
         with patch.object(publisher_text, "_fetch", side_effect=["User-agent: *\nAllow: /", html]):
             self.assertEqual(publisher_text.publisher_context("https://openai.com/news/", {})[0], phrase)
 
-    def test_table_keeps_summary_and_origin_but_no_raw_copy(self):
-        for body, method in [("publisher paragraph", "page"), ("", "feed")]:
+    def test_briefing_origin_and_full_text_are_saved_together(self):
+        page = " ".join(f"page{i}" for i in range(9000))
+        feed_body = " ".join(f"feed{i}" for i in range(200))
+        for body, expected, method in [(page, page, "page"), ("", feed_body, "feed")]:
             conn = MagicMock()
             cursor = conn.cursor.return_value
-            cursor.fetchone.side_effect = [None, (True,)]
+            cursor.fetchone.side_effect = [(True, True), None]
             cursor.rowcount = 1
-            feed = SimpleNamespace(entries=[{"title":"Test","link":"https://openai.com/news/x","summary":"raw RSS"}])
+            feed = SimpleNamespace(entries=[{"title":"Test","link":"https://openai.com/news/x","summary":feed_body}])
             analysis = dict(is_tech=True, category="AI", importance=5, companies=[], technologies=[],
                             summary="Short answer", beginner_explanation="Context", why_it_matters="Impact")
             with (patch.object(news_collector.psycopg, "connect", return_value=conn),
@@ -60,13 +62,13 @@ class LiveTest(unittest.TestCase):
                   patch.object(news_collector, "publisher_context", return_value=(body,None)),
                   patch.object(news_collector, "analyze_article", return_value=analysis) as analyze):
                 news_collector.collect_news(max_ai_calls=1)
-            analyze.assert_called_once_with("Test", body or "raw RSS")
+            analyze.assert_called_once_with("Test", expected[:news_collector.MAX_ANALYSIS_CHARS])
             sql, params = cursor.execute.call_args.args
             self.assertIn("article_origins", sql)
+            self.assertIn("article_texts", sql)
             self.assertIn("Short answer", params)
-            self.assertEqual(params[-1], method)
-            self.assertNotIn("raw RSS", params)
-            self.assertNotIn("publisher paragraph", params)
+            # The whole article is stored, not only the part that was analyzed.
+            self.assertEqual(params[-3:], (expected, len(expected.split()), method))
 
     def test_policy_timeout_skips_same_origin_for_rest_of_cycle(self):
         cache = {}

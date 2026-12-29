@@ -98,15 +98,17 @@ class AnalysisBasisTests(unittest.TestCase):
         conn = MagicMock()
         conn.cursor.return_value.fetchone.return_value = None
         conn.cursor.return_value.rowcount = 1
+        def body(url, i):
+            return " ".join(f"{url[8]}{i}word{n}" for n in range(160))
         def feed(url):
-            return SimpleNamespace(entries=[{"title": f"{url} {i}", "link": f"{url}/{i}", "summary": HN} for i in range(5)])
+            return SimpleNamespace(entries=[{"title": f"{url} {i}", "link": f"{url}/{i}", "summary": body(url, i)} for i in range(5)])
         sources = {name: f"https://{name}.invalid" for name in ("a", "b", "c")}
         with (patch("news_collector.psycopg.connect", return_value=conn), patch("news_collector.fetch_feed", side_effect=feed),
               patch.dict("news_collector.sources", sources, clear=True),
               patch("news_collector.analyze_article", return_value={"is_tech": False}) as analyze):
             news_collector.collect_news(max_ai_calls=2, source_offset=1)
         self.assertEqual([call.args for call in analyze.call_args_list],
-                         [("https://b.invalid 0", ""), ("https://c.invalid 0", "")])
+                         [("https://b.invalid 0", body("https://b.invalid", 0)), ("https://c.invalid 0", body("https://c.invalid", 0))])
 
 
 if __name__ == "__main__":

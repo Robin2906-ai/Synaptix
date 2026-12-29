@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import html
 import re
+from concurrent.futures import ThreadPoolExecutor
 from itertools import zip_longest
 from datetime import datetime, timedelta, timezone
 import os
@@ -14,7 +15,8 @@ from urllib.request import Request, urlopen
 
 from ai_analyzer import analyze_article, validate_analysis
 from article_images import image_from_entry, publisher_for
-from publisher_text import publisher_context
+from publisher_text import article_text, publisher_context, read_body
+from story_checks import MIN_FALLBACK_WORDS, MIN_PAGE_WORDS, StoryIndex, clean_url, is_promotion, word_count
 from openai_config import load_project_env
 
 
@@ -28,11 +30,35 @@ sources = {
     "IEEE Spectrum": "https://spectrum.ieee.org/feeds/feed.rss",
     "Semiconductor Engineering": "https://semiengineering.com/feed/",
     "NASA": "https://www.nasa.gov/news-release/feed/",
+    "Engadget": "https://www.engadget.com/rss.xml",
+    "MIT Technology Review": "https://www.technologyreview.com/feed/",
+    "Tom's Hardware": "https://www.tomshardware.com/feeds.xml",
+    "ServeTheHome": "https://www.servethehome.com/feed/",
+    "The Robot Report": "https://www.therobotreport.com/feed/",
+    "Quanta Magazine": "https://www.quantamagazine.org/feed/",
+    "MIT News": "https://news.mit.edu/rss/topic/artificial-intelligence2",
+    "Google DeepMind": "https://deepmind.google/blog/rss.xml",
+    "Google Research": "https://research.google/blog/rss/",
+    "Hugging Face": "https://huggingface.co/blog/feed.xml",
+    "Microsoft": "https://blogs.microsoft.com/feed/",
+    "Microsoft Research": "https://www.microsoft.com/en-us/research/feed/",
+    "Meta Engineering": "https://engineering.fb.com/feed/",
+    "AWS Machine Learning": "https://aws.amazon.com/blogs/machine-learning/feed/",
+    "Cloudflare": "https://blog.cloudflare.com/rss/",
+    "NVIDIA": "https://blogs.nvidia.com/feed/",
+    "Apple": "https://www.apple.com/newsroom/rss-feed.rss",
+    "Stack Overflow": "https://stackoverflow.blog/feed/",
 }
 
+# These publish whole articles in their feeds and ask AI crawlers to stay off
+# their pages, so the feed is used and the page is not read.
+FEED_ONLY = {"MIT Technology Review", "IEEE Spectrum", "Semiconductor Engineering"}
 
-# Publisher pages read per cycle. Other stories fall back to the feed text.
-MAX_PAGE_LOOKUPS = 8
+
+# Publisher pages read per cycle. Later stories wait for the next cycle.
+MAX_PAGE_LOOKUPS = 40
+# The start of the article given to the analyzer. The whole text is stored.
+MAX_ANALYSIS_CHARS = 20_000
 
 
 def has_story_text(description):
@@ -84,6 +110,38 @@ def headline_values(entry, source_name):
     }
 
 
+def feed_text(entry):
+    """The longest text in the feed item, which for some publishers is the whole article."""
+    parts = [part.get("value") for part in entry.get("content") or [] if isinstance(part, dict)]
+    parts += [entry.get("summary"), entry.get("description")]
+    raw = max((part for part in parts if isinstance(part, str)), key=len, default="")
+    if not has_story_text(raw):
+        return ""
+    if "<" not in raw:
+        return html.unescape(raw).replace("\x00", "").strip()
+    return article_text(f"<html><body><article>{raw}</article></body></html>")
+
+
+def full_story(url, entry, policies):
+    """Return the article text, where it came from and its page image."""
+    publisher = publisher_for(url)
+    fallback = feed_text(entry)
+    minimum = MIN_FALLBACK_WORDS
+    page, image = "", None
+    if publisher in FEED_ONLY:
+        minimum = MIN_PAGE_WORDS
+    elif publisher:
+        try:
+            page, image = publisher_context(url, policies)
+        except Exception as error:
+            print(f"Publisher text unavailable: {type(error).__name__}")
+    if word_count(page) >= MIN_PAGE_WORDS and word_count(page) >= word_count(fallback) * 0.7:
+        return page, "page", image
+    if word_count(fallback) >= minimum:
+        return fallback, "feed", image
+    return "", None, image
+
+
 def article_values(entry, source_name):
     values = headline_values(entry, source_name)
     if not values:
@@ -100,7 +158,7 @@ def fetch_feed(url):
     # The source list is fixed; cap response size and request time.
     request = Request(url, headers={"User-Agent": "Synaptix RSS reader/1.0"})
     with urlopen(request, timeout=15) as response:
-        payload = response.read(4 * 1024 * 1024 + 1)
+        payload = read_body(response, 4 * 1024 * 1024 + 1)
     if len(payload) > 4 * 1024 * 1024:
         raise ValueError("Feed exceeds size limit")
     feed = feedparser.parse(payload)
@@ -140,8 +198,19 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
     seen_urls = set()
     image_column_available = True
     page_lookups = 0
+    duplicates = 0
+    promotions = 0
+    thin_articles = 0
+    low_value = 0
     policies = {}
-    origins_available = None
+
+    def skip_for(fingerprint, interval):
+        if cache_rejections:
+            cursor.execute("""
+                INSERT INTO synaptix_news_skip (url_hash, expires_at)
+                VALUES (%s, CURRENT_TIMESTAMP + %s::interval)
+                ON CONFLICT (url_hash) DO UPDATE SET expires_at = EXCLUDED.expires_at
+            """, (fingerprint, interval))
 
     def save_image(values):
         nonlocal image_column_available
@@ -162,13 +231,37 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             ordered_sources = ordered_sources[offset:] + ordered_sources[:offset]
         if cache_rejections:
             cursor.execute("DELETE FROM synaptix_news_skip WHERE expires_at <= CURRENT_TIMESTAMP")
+        cursor.execute("""
+            SELECT to_regclass('public.article_origins') IS NOT NULL,
+                   to_regclass('public.article_texts') IS NOT NULL
+        """)
+        origins_available, texts_available = (cursor.fetchone() or (False, False))[:2]
+        if not texts_available:
+            print("Full article text is not being saved. Run db_setup.py --apply to add its table.")
+        text_column, text_join = ("t.content", "LEFT JOIN article_texts t ON t.article_id = a.id") if texts_available else ("''", "")
+        cursor.execute(f"""
+            SELECT a.source, a.title, {text_column} FROM articles a {text_join}
+            WHERE a.collected_at >= CURRENT_TIMESTAMP - INTERVAL '14 days'
+            ORDER BY a.id DESC LIMIT 1500
+        """)
+        recent = StoryIndex(cursor.fetchall())
+
+        def read_feed(item):
+            # One retry: some publishers occasionally send a feed that is cut short.
+            for _ in range(2):
+                try:
+                    return fetch_feed(item[1]), None
+                except Exception as error:
+                    problem = type(error).__name__
+            return None, problem
+
         feeds = []
-        for source_name, rss_url in ordered_sources:
-            try:
-                feed = fetch_feed(rss_url)
-            except Exception as error:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(read_feed, ordered_sources))
+        for (source_name, rss_url), (feed, problem) in zip(ordered_sources, results):
+            if problem:
                 feed_errors += 1
-                print(f"{source_name}: feed unavailable: {type(error).__name__}")
+                print(f"{source_name}: feed unavailable: {problem}")
                 continue
             print(f"{source_name}: {len(feed.entries)} entries, checking up to {limit}")
             feeds.append((source_name, rss_url, feed.entries[:limit]))
@@ -188,6 +281,8 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             ):
                 old_articles += 1
                 continue
+            original_url = values["url"]
+            values["url"] = clean_url(original_url)
             if values["url"] in seen_urls:
                 existing_articles += 1
                 continue
@@ -197,15 +292,18 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
                 """
                 SELECT 1
                 FROM articles
-                WHERE url = %s
+                WHERE url IN (%s, %s)
                 LIMIT 1
                 """,
-                (values["url"],),
+                (values["url"], original_url),
             )
             if cursor.fetchone():
                 print(f"⏭️ Already exists: {values['title'][:70]}")
                 existing_articles += 1
                 save_image(values)
+                continue
+            if is_promotion(values["title"]):
+                promotions += 1
                 continue
 
             fingerprint = None
@@ -219,26 +317,35 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             if budget_exhausted or (max_ai_calls is not None and ai_calls >= max_ai_calls):
                 budget_skipped += 1
                 continue
+            publisher = publisher_for(values["url"])
+            if publisher and publisher not in FEED_ONLY:
+                if page_lookups >= MAX_PAGE_LOOKUPS:
+                    budget_skipped += 1
+                    continue
+                page_lookups += 1
+            text, origin, image = full_story(values["url"], entry, policies)
+            values["image_url"] = values["image_url"] or image
+            if not text:
+                # A headline alone is not enough for an honest summary. Try again later.
+                print(f"Not enough article text: {values['title'][:70]}")
+                thin_articles += 1
+                skip_for(fingerprint, "6 hours")
+                continue
+            if recent.is_copy(source_name, values["title"], text):
+                print(f"Same story already stored: {values['title'][:70]}")
+                duplicates += 1
+                skip_for(fingerprint, "7 days")
+                continue
             if reserve_analysis is not None and not reserve_analysis():
                 budget_exhausted = True
                 budget_skipped += 1
                 continue
-            page_text = ""
-            if page_lookups < MAX_PAGE_LOOKUPS and publisher_for(values["url"]):
-                page_lookups += 1
-                try:
-                    page_text, image = publisher_context(values["url"], policies)
-                    values["image_url"] = values["image_url"] or image
-                except Exception as error:
-                    print(f"Publisher text unavailable: {type(error).__name__}")
-            description = values["description"] if has_story_text(values["description"]) else ""
-            origin = "page" if page_text else ("feed" if description else "title")
             ai_calls += 1
             print(f"\n🤖 Analyzing: {values['title'][:70]}")
             try:
                 analysis = analyze_article(
                     values["title"],
-                    page_text or description[:6000],
+                    text[:MAX_ANALYSIS_CHARS],
                 )
                 analysis = validate_analysis(analysis)
             except Exception as error:
@@ -250,12 +357,14 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             if not is_tech:
                 print("🚫 Not technology — skipped")
                 non_tech_articles += 1
-                if cache_rejections:
-                    cursor.execute("""
-                        INSERT INTO synaptix_news_skip (url_hash, expires_at)
-                        VALUES (%s, CURRENT_TIMESTAMP + INTERVAL '7 days')
-                        ON CONFLICT (url_hash) DO UPDATE SET expires_at = EXCLUDED.expires_at
-                    """, (fingerprint,))
+                skip_for(fingerprint, "7 days")
+                continue
+
+            # The analyzer keeps 1-2 for lists, event notices and promotion.
+            if analysis["importance"] <= 2:
+                print("Low-value post, skipped")
+                low_value += 1
+                skip_for(fingerprint, "7 days")
                 continue
 
             category = analysis.get("category", "")
@@ -266,12 +375,7 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             beginner_explanation = analysis.get("beginner_explanation", "")
             why_it_matters = analysis.get("why_it_matters", "")
 
-            if origins_available is None:
-                cursor.execute("SELECT to_regclass('public.article_origins') IS NOT NULL")
-                row = cursor.fetchone()
-                origins_available = bool(row and row[0] is True)
-
-            # One atomic statement, including provenance when bootstrapped.
+            # One atomic statement, so a briefing is never saved without its text.
             insert = """
                 INSERT INTO articles (
                     title, url, source, published_at, is_tech, category,
@@ -283,16 +387,24 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             params = (values["title"], values["url"], values["source"],
                       values["published_at"], is_tech, category, companies,
                       technologies, importance, summary, beginner_explanation, why_it_matters)
+            insert = "WITH added AS (" + insert + " RETURNING id, url)"
             if origins_available:
-                insert = "WITH added AS (" + insert + """ RETURNING id, url)
+                insert += """, origin AS (
                     INSERT INTO public.article_origins
                         (article_id, publisher_url, feed_url, analysis_input)
-                    SELECT id, url, %s, %s FROM added"""
+                    SELECT id, url, %s, %s FROM added)"""
                 params += (rss_url, origin)
+            if texts_available:
+                insert += """, body AS (
+                    INSERT INTO public.article_texts (article_id, content, word_count, origin)
+                    SELECT id, %s, %s, %s FROM added)"""
+                params += (text, word_count(text), origin)
+            insert += " SELECT id FROM added"
             cursor.execute(insert, params)
 
             if cursor.rowcount == 1:
                 new_articles += 1
+                recent.add(source_name, values["title"], text)
                 print("✅ Technology article saved!")
                 print(f"   Category: {category}")
                 print(f"   Importance: {importance}/10")
@@ -311,6 +423,10 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
     print(f"🆕 New tech articles added: {new_articles}")
     print(f"⏭️ Existing articles skipped: {existing_articles}")
     print(f"📅 Old articles skipped: {old_articles}")
+    print(f"Copies of stored stories skipped: {duplicates}")
+    print(f"Promotions skipped: {promotions}")
+    print(f"Low-value posts skipped: {low_value}")
+    print(f"Without enough article text: {thin_articles}")
     print(f"🚫 Non-tech articles skipped: {non_tech_articles}")
     print(f"⚠️ Invalid articles skipped: {invalid_articles}")
     print(f"❌ AI errors: {ai_errors}")
@@ -323,7 +439,9 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             "old_articles": old_articles, "invalid_articles": invalid_articles,
             "non_tech_articles": non_tech_articles, "ai_errors": ai_errors,
             "feed_errors": feed_errors, "ai_calls": ai_calls,
-            "budget_skipped": budget_skipped, "cached_rejections": cached_rejections}
+            "budget_skipped": budget_skipped, "cached_rejections": cached_rejections,
+            "duplicates": duplicates, "promotions": promotions,
+            "low_value": low_value, "thin_articles": thin_articles}
 
 
 if __name__ == "__main__":
