@@ -796,6 +796,36 @@ def exercise_navigation(browser, options, name):
         expect(page.get_by_role("heading", name="Companies", exact=True)).to_be_visible()
         page.go_back()
         expect(page.locator(".reader").get_by_role("heading", name=TITLE)).to_be_visible()
+        # The text size changes the story and is remembered.
+        words = page.locator(".reader-section p").first
+        measure = "e => parseFloat(getComputedStyle(e).fontSize)"
+        normal = words.evaluate(measure)
+        page.get_by_role("button", name="Small text", exact=True).click()
+        assert words.evaluate(measure) < normal
+        page.get_by_role("button", name="Large text", exact=True).click()
+        assert words.evaluate(measure) > normal
+        page.reload(wait_until="load")
+        expect(page.get_by_role("button", name="Large text", exact=True)).to_have_attribute("aria-pressed", "true")
+        assert words.evaluate(measure) > normal
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("button", name="Normal text", exact=True).click()
+        # A printed story leaves out the menus and buttons.
+        page.emulate_media(media="print")
+        expect(words).to_be_visible()
+        for hidden in (".magazine-header", ".mobile-nav", ".reader-actions", ".reading-options", ".site-footer"):
+            expect(page.locator(hidden)).to_be_hidden()
+        page.emulate_media(media="screen")
+        # Back to top appears only well down a page.
+        top = page.get_by_role("button", name="Back to top", exact=True)
+        nav.get_by_role("button", name="Explore", exact=True).click()
+        expect(page.locator(".news-card")).to_have_count(12)
+        expect(top).to_have_count(0)
+        page.evaluate("window.scrollTo(0, innerHeight * 2)")
+        top.click()
+        page.wait_for_function("scrollY === 0")
+        expect(top).to_have_count(0)
+        assert page.evaluate("document.activeElement.id") == "content"
+
         # The same holds for a visit that starts on another page.
         page.goto(BASE + "/privacy", wait_until="load")
         page.get_by_role("link", name="Synaptix").first.click()

@@ -13,6 +13,7 @@ import EditionMasthead from "./EditionMasthead";
 import HeadlineRail from "./HeadlineRail";
 import SiteFooter from "./SiteFooter";
 import { StoryPrints } from "./StoryArt";
+import BackToTop from "./BackToTop";
 import StoryCard from "./StoryCard";
 import { useAssistant } from "./useAssistant";
 import { relativeDate, timestamp } from "../lib/dates";
@@ -755,6 +756,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
         <SiteFooter />
       </section>
 
+      {(selected || activeNav !== "AI Assistant") && <BackToTop />}
       <nav className="mobile-nav">
         {navigation.map((item) => (
           <button

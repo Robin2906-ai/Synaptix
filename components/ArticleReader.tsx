@@ -5,6 +5,7 @@ import { sampleMode, type Article } from "../lib/edition";
 import { formatDate } from "../lib/dates";
 import { setReadingLevel, useReadingLevel } from "../lib/readingLevel";
 import { readTime } from "../lib/readTime";
+import { setTextSize, useTextSize } from "../lib/textSize";
 import ArticleImage from "./ArticleImage";
 import { briefingText, levelBody } from "./ArticlePreview";
 import BasisNote from "./BasisNote";
@@ -24,6 +25,7 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
 }) {
   const readerRef = useRef<HTMLElement | null>(null);
   const level = useReadingLevel();
+  const textSize = useTextSize();
   const body = levelBody(article, level);
   const [selectedText, setSelectedText] = useState("");
 
@@ -44,7 +46,7 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
   }, []);
 
   return (
-    <section className="reader" ref={readerRef}>
+    <section className="reader" ref={readerRef} data-text-size={textSize}>
       <button
         className="back-button"
         onClick={onBack}
@@ -92,10 +94,18 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
         }}>Clear</button>
       </div>}
 
-      {article.ai_summary && article.beginner_explanation && <div className="reading-level" role="group" aria-label="Reading level">
-        <button type="button" aria-pressed={level === "simple"} onClick={() => setReadingLevel("simple")}>Simple</button>
-        <button type="button" aria-pressed={level === "standard"} onClick={() => setReadingLevel("standard")}>Standard</button>
-      </div>}
+      <div className="reading-options">
+        {article.ai_summary && article.beginner_explanation && <div className="reading-level" role="group" aria-label="Reading level">
+          <button type="button" aria-pressed={level === "simple"} onClick={() => setReadingLevel("simple")}>Simple</button>
+          <button type="button" aria-pressed={level === "standard"} onClick={() => setReadingLevel("standard")}>Standard</button>
+        </div>}
+        <div className="reading-level text-size" role="group" aria-label="Text size">
+          {(["small", "normal", "large"] as const).map(size => (
+            <button type="button" key={size} data-size={size} title={`Text size: ${size}`} aria-label={`${size[0].toUpperCase()}${size.slice(1)} text`}
+              aria-pressed={textSize === size} onClick={() => setTextSize(size)}><span aria-hidden="true">A</span></button>
+          ))}
+        </div>
+      </div>
 
       {[
         [body.title, body.text],
