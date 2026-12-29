@@ -75,6 +75,8 @@ See [release operations](docs/RELEASE_OPERATIONS.md).
 - [x] Local launcher and read-only refresh diagnosis
 - [x] Frozen labeled synthetic RAG quality benchmark; new coverage lexical candidate experiment off by default
 - [x] Actual MiniLM and cross-encoder evaluation on a frozen synthetic corpus (CI 51636933595); strict default retained
+- [x] Front page ordered by importance and recency, page addresses, kept reading place, story questions in chat, link previews and home-screen icon
+- [x] Database checks at 50,000 synthetic stories: feed, search and AI retrieval stay under one second
 - [ ] Independent founder labels on the real news corpus and held-out relevance evaluation
 - [ ] Live-model, live-source and actual-device validation plus founder-approved staging/public operation
 

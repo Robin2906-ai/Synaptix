@@ -1,4 +1,5 @@
 export const SITE_TITLE = "Synaptix — Intelligence. Connected.";
+export const SITE_DESCRIPTION = "Technology news, explained simply, with sources you can check.";
 
 export function storyPath(id: number) {
   return `/story/${id}`;

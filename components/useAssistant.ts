@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { answerPacer } from "../lib/answerPacer";
+import { limitMessage } from "../lib/chatLimit";
 import { CHAT_KEY, turnExpiry, fresh, readChat, saveChat, type Message } from "../lib/chatHistory";
 import { getArticle, askTechAI, ChatRequestError, sampleMode, type Article, type SourceArticle } from "../lib/edition";
 
@@ -177,7 +178,7 @@ export function useAssistant(articles: Article[]) {
         if (!publicMode) setShowBetaKey(true);
         setChatError(publicMode ? "Unable to start free access. Please try again later." : "Enter a valid Synaptix beta access key and retry.");
       } else if (error instanceof ChatRequestError && error.status === 429) {
-        setChatError("Chat limit reached or the assistant is busy. Please try again later.");
+        setChatError(limitMessage(error.retryAfter));
       } else {
         setChatError(controller.signal.aborted
           ? "Response stopped. The server may take a moment to stop processing."

@@ -51,7 +51,7 @@ export function HoldConfirmButton({ requiresConfirmation, disabled, onConfirm }:
     }, 800);
   }
   return <button type="button" className="secondary-button hold-confirm" disabled={disabled}
-    data-holding={holding} aria-label="New chat" title={requiresConfirmation ? "Hold to clear chat, or click to confirm" : "New chat"}
+    data-holding={holding} aria-label="New chat" title="New chat"
     onPointerDown={start}
     onPointerMove={event => {
       if (pointer.current !== event.pointerId) return;
@@ -65,7 +65,7 @@ export function HoldConfirmButton({ requiresConfirmation, disabled, onConfirm }:
       if (!requiresConfirmation || window.confirm("Start a new chat? The current conversation will be cleared.")) onConfirm();
     }}>
     <span className="hold-fill" aria-hidden="true"/>
-    <span className="hold-label">{holding ? "Hold to clear…" : requiresConfirmation ? "Hold: New chat" : "+ New chat"}</span>
+    <span className="hold-label">{holding ? "Hold to clear…" : "+ New chat"}</span>
   </button>;
 }
 

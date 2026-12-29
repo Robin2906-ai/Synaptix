@@ -4,9 +4,23 @@ import type { SourceArticle } from "../lib/api";
 import { sampleMode, type Article } from "../lib/edition";
 import { useRef, useState } from "react";
 import AnswerMarkdown from "./AnswerMarkdown";
+import CopyAnswer from "./CopyAnswer";
 import ArticlePreview from "./ArticlePreview";
 import { HoldConfirmButton } from "./MotionControls";
 import type { Assistant } from "./useAssistant";
+
+const NEWS_QUESTIONS = [
+  "What are the latest developments in AI?",
+  "Explain recent semiconductor developments.",
+  "What is happening in cybersecurity?",
+  "Which companies are featured in recent news?",
+];
+const STORY_QUESTIONS = [
+  "Explain this story in simple terms.",
+  "Why does this matter, and who does it affect?",
+  "What background do I need to understand this?",
+  "What is still uncertain or disputed here?",
+];
 
 export default function AssistantView({ assistant, onRead }: {
   assistant: Assistant; onRead: (article: Article) => void;
@@ -35,9 +49,8 @@ export default function AssistantView({ assistant, onRead }: {
       <div className="chat-main">
       <div className="ai-header">
         <div>
-          <span className="eyebrow">INTELLIGENCE ENGINE</span>
           <h1>Synaptix AI</h1>
-          <p>{sampleMode ? "Preview mode · Search the sample edition locally. No AI service is connected." : "Research technology with grounded answers."}</p>
+          <p>{sampleMode ? "Preview mode · Search the sample edition locally. No AI service is connected." : "Answers from the news, with sources you can check."}</p>
         </div>
 
         <HoldConfirmButton disabled={asking} requiresConfirmation={messages.length > 0 || !!question.trim()}
@@ -75,16 +88,11 @@ export default function AssistantView({ assistant, onRead }: {
         {messages.length === 0 && (
           <div className="ai-welcome">
             <div className="ai-symbol">✳</div>
-            <h2>What would you like to understand?</h2>
-            <p>Explore the technology shaping our world.</p>
+            <h2>{chatContext ? "Ask about this story" : "What would you like to understand?"}</h2>
+            <p>{chatContext ? "Choose a question or write your own." : "Explore the technology shaping our world."}</p>
 
             <div className="suggestion-grid">
-              {[
-                "What are the latest developments in AI?",
-                "Explain recent semiconductor developments.",
-                "What is happening in cybersecurity?",
-                "Which companies are featured in recent news?",
-              ].map((text) => (
+              {(chatContext ? STORY_QUESTIONS : NEWS_QUESTIONS).map((text) => (
                 <button
                   key={text}
                   onClick={() => ask(text)}
@@ -110,7 +118,7 @@ export default function AssistantView({ assistant, onRead }: {
 
             {!!message.sources?.length && (
               <div className="source-list">
-                <small>RETRIEVED SOURCES</small>
+                <small>Sources</small>
                 {message.sources.map((source) => (
                   <button
                     type="button"
@@ -123,6 +131,7 @@ export default function AssistantView({ assistant, onRead }: {
                 ))}
               </div>
             )}
+            {message.role === "assistant" && <CopyAnswer text={message.content} />}
           </div>
         ))}
 
@@ -136,7 +145,7 @@ export default function AssistantView({ assistant, onRead }: {
           </div>
         )}
 
-        {chatError && <p className="error">{chatError}</p>}
+        {chatError && <p className="error" role="alert">{chatError}</p>}
       </div>
 
       <form
@@ -146,11 +155,20 @@ export default function AssistantView({ assistant, onRead }: {
           ask(question);
         }}
       >
-        <input
+        <textarea
+          rows={1}
           placeholder="Ask a technology question..."
+          aria-label="Your question"
+          enterKeyHint="send"
           maxLength={5000}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter sends and Shift+Enter starts a new line, except while composing text.
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }}
         />
         <div className="composer-action" data-busy={asking}>
           {asking ? <>

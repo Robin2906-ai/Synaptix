@@ -438,3 +438,27 @@
   .right-rail .coverage-row :is(.coverage-row-label,.coverage-meter) {width:100%}
   .right-rail .coverage-row-label {display:flex;justify-content:space-between;font-size:14px}
 }
+/* Keyboard readers can pass the header and moving headlines in one step. */
+.skip-link {position:fixed;top:8px;left:8px;z-index:100;padding:12px 18px;border-radius:9px;background:var(--action);color:var(--action-text);font-weight:600;transform:translateY(-200%)}
+.skip-link:focus {transform:none}
+#content:focus {outline:none}
+#content {scroll-margin-top:76px}
+.empty-state h3 {margin:0 0 8px;font-size:20px;color:var(--text);overflow-wrap:anywhere}
+.empty-actions {display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:18px}
+.empty-state .empty-actions button {margin:0;min-height:44px}
+.chat-composer {align-items:flex-end}
+.answer-tools {display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--muted);font-size:13px}
+.answer-tools button {min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--secondary);font-size:13px}
+.answer-tools button:hover {border-color:var(--accent)}
+.reader .card-tags button {color:var(--accent);cursor:pointer}
+@media(max-width:720px) {
+  .answer-tools button,.reader .card-tags button {min-height:44px}
+}
+.ai-welcome .ai-symbol {width:52px;height:52px;margin-inline:auto}
+@media(max-width:720px) {
+  /* Leave the suggested questions in view above the message box. */
+  .ai-welcome .ai-symbol,.ai-welcome > p,.ai-header p {display:none}
+  .ai-welcome h2 {margin:0 0 14px;font-size:20px;text-align:left}
+  .ai-welcome .suggestion-grid {gap:8px}
+  .ai-welcome .suggestion-grid button {min-height:44px;padding:10px 14px}
+}

@@ -421,10 +421,10 @@ class ApiAndStaticChecksTests(unittest.TestCase):
                     f"Missing OPENAI_MODEL in {path}",
                 )
 
-        chatbox_text = (FRONTEND_DIR / "components" / "ChatBox.tsx").read_text(
-            encoding="utf-8"
-        )
-        self.assertNotIn("CHAT RESPONSE:", chatbox_text)
+        chat_files = [FRONTEND_DIR / "components" / "useAssistant.ts",
+                      FRONTEND_DIR / "components" / "AssistantView.tsx", FRONTEND_DIR / "lib" / "api.ts"]
+        for path in chat_files:
+            self.assertNotIn("console.", path.read_text(encoding="utf-8"), f"Chat text could be logged in {path}")
 
 
 if __name__ == "__main__":

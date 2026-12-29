@@ -46,12 +46,16 @@ The indexed feed polls every 60 seconds; RSS collection is a separate, explicitl
 ## Reading the Daily Briefing
 
 - Hover over the news wire to slow it down. Move away to restore speed. A keyboard focus inside the wire stops it for reading, and a touch or trackpad scroll gives manual control temporarily. Disable **Animate headlines** in Appearance for a stationary wire. The operating system's reduced-motion preference takes priority.
+- The front page opens with important recent stories rather than the newest one (`lib/frontPage.ts`). A story loses one point of its 1–10 importance for every 12 hours behind the newest story, a briefing written from a headline alone loses half a point, and no topic takes more than two of the six places while others are available. The list below stays newest first.
+- Nearby stories without a publisher photograph get different illustrations (`lib/storyPrints.ts`).
 - Press `/` to focus search. Escape clears a query or leaves an empty search. Use the topic controls to browse more categories.
 - Select a top story, swipe the cover, use its previous and next buttons, or focus the spotlight and use the arrow keys. Automatic rotation is opt-in. The three perspectives display fields from the indexed article. Switching between them makes no AI calls.
 - Inspect the desktop publication chart by hovering over an hour or using the arrow keys. It covers the last 24 hours within the loaded articles only. Open the check time to inspect source freshness and worker status. The wire uses the ten newest distinct indexed stories in the loaded feed.
 - The display font is served locally. The [Geist license](public/fonts/Geist-LICENSE.txt) accompanies the Latin variable font file.
 
 ## Story pages and search engines
+
+Explore, Companies, Saved and Ask AI have addresses too, such as `/?view=explore&topic=Robotics`, so reload, Back and shared links work. Search text is never placed in an address. Going back from a story returns to the same place in the list. `components/SynaptixApp.tsx` answers Back and Forward between these pages itself through `lib/backForward.ts`, whose listener must load before the Next.js router starts, and leaves other pages to Next.js.
 
 Each story has its own address, `/story/<id>`, rendered on the server with its title and description. **Share** copies the link. `/sitemap.xml` lists recent stories only when `SYNAPTIX_SITE_URL` is an `https://` address, which the public Compose overlay sets. Otherwise `/robots.txt` asks search engines to stay away.
 

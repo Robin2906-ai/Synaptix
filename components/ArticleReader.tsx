@@ -16,9 +16,10 @@ import ShareStory from "./ShareStory";
 import VideoBrief from "./VideoBrief";
 
 /** Give this component a key of the article ID, so a text selection never outlives its story. */
-export default function ArticleReader({ article, articles, saved, onBack, onSave, onAsk, onOpen }: {
-  article: Article; articles: Article[]; saved: boolean;
+export default function ArticleReader({ article, articles, saved, backLabel, onBack, onSave, onAsk, onOpen, onCompany }: {
+  article: Article; articles: Article[]; saved: boolean; backLabel: string;
   onBack: () => void; onSave: () => void; onOpen: (article: Article) => void;
+  onCompany: (name: string) => void;
   onAsk: (article: Article, excerpt?: string, question?: string) => void;
 }) {
   const readerRef = useRef<HTMLElement | null>(null);
@@ -48,7 +49,7 @@ export default function ArticleReader({ article, articles, saved, onBack, onSave
         className="back-button"
         onClick={onBack}
       >
-        ← Back to feed
+        ← {backLabel}
       </button>
 
       <div className="card-meta">
@@ -110,10 +111,10 @@ export default function ArticleReader({ article, articles, saved, onBack, onSave
       <section className="reader-section">
         <h2>Companies and technologies</h2>
         <div className="card-tags">
-          {[...article.companies, ...article.technologies]
-            .map((tag, index) => (
-              <span key={`${tag}-${index}`}>{tag}</span>
-            ))}
+          {[...new Set(article.companies)].map(name => (
+            <button type="button" key={name} title={`More stories about ${name}`} onClick={() => onCompany(name)}>{name}</button>
+          ))}
+          {[...new Set(article.technologies)].map(name => <span key={name}>{name}</span>)}
         </div>
       </section>
 
