@@ -88,3 +88,13 @@ See [release operations](docs/RELEASE_OPERATIONS.md).
 - [ ] Cofounder, publisher rights, privacy/terms and operational sign-off before public exposure
 
 See [Public free launch](docs/PUBLIC_FREE_LAUNCH.md).
+
+## Answer quality and launch pages (29 December 2026)
+
+- [x] Publication dates, recency ranking and a relevance cutoff for answer evidence
+- [x] Headline-only labels; fair rotation across nine news sources
+- [x] Story addresses, sharing, sitemap and robots rules
+- [x] Draft privacy and terms pages; per-visitor gateway limits
+- [ ] Calibrate the relevance cutoff on labeled questions against the real corpus
+- [ ] Confirm the five new feeds with `refresh_news.py --check --probe-feeds` and review their usage terms
+- [ ] Review of the privacy and terms text

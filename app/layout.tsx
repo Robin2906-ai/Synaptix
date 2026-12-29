@@ -5,10 +5,11 @@ import "./editorial.css";
 import "./spotlight.css";
 import "./magazine.css";
 import "./press.css";
+import { SITE_TITLE } from "../lib/site";
 import { THEME_BOOTSTRAP } from "../lib/theme";
 
 export const metadata: Metadata = {
-  title: "Synaptix — Intelligence. Connected.",
+  title: SITE_TITLE,
   description: "AI-powered technology intelligence platform.",
   applicationName: "Synaptix",
 };

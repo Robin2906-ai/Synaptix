@@ -58,7 +58,8 @@ python3 -c 'import secrets; print(secrets.token_hex(32))'
 Edit `.env.public` locally. Set a strong unique database password, the real
 `OPENAI_API_KEY`, `OPENAI_MODEL=gpt-6-luna`, the generated
 `SYNAPTIX_PUBLIC_SESSION_KEY`, approved `SYNAPTIX_DOMAIN` and
-`SYNAPTIX_TLS_EMAIL`. Leave `SYNAPTIX_BETA_TOKEN` and
+`SYNAPTIX_TLS_EMAIL`. Set `SYNAPTIX_CONTACT_EMAIL` to the address
+readers should use; it appears on the privacy and terms pages. Leave `SYNAPTIX_BETA_TOKEN` and
 `SYNAPTIX_INVITE_TOKEN_HASHES` empty. Keep optional web research, experimental
 research and scheduled ingestion off for initial staging. Do not use the test
 fixtures' signing key. Never print the resolved Compose config or share it;
@@ -140,7 +141,7 @@ docker compose --env-file .env.public -f compose.yaml -f compose.public.yaml exe
 - Public access remains vulnerable to automated abuse of free passes, aggregate
   denial-of-service, provider outages, inaccurate model output and malicious
   content. Consider stronger abuse prevention or authenticated accounts if
-  a genuine per-user allowance is needed. The aggregate gateway controls are
+  a genuine per-user allowance is needed. The per-visitor and shared gateway limits are
   a starting point, not unlimited traffic capacity or a full DDoS solution.
 - Required disclosures, publisher usage rights, privacy/terms, external
   processors and data handling need appropriate review before public launch.

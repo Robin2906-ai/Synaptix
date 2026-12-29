@@ -51,6 +51,14 @@ The indexed feed polls every 60 seconds; RSS collection is a separate, explicitl
 - Inspect the desktop publication chart by hovering over an hour or using the arrow keys. It covers the last 24 hours within the loaded articles only. Open the check time to inspect source freshness and worker status. The wire uses the ten newest distinct indexed stories in the loaded feed.
 - The display font is served locally. The [Geist license](public/fonts/Geist-LICENSE.txt) accompanies the Latin variable font file.
 
+## Story pages and search engines
+
+Each story has its own address, `/story/<id>`, rendered on the server with its title and description. **Share** copies the link. `/sitemap.xml` lists recent stories only when `SYNAPTIX_SITE_URL` is an `https://` address, which the public Compose overlay sets. Otherwise `/robots.txt` asks search engines to stay away.
+
+## How answers choose evidence
+
+The assistant drops stories that are not related to the question. When the question asks for news, recent stories rank higher, and every story is passed to the model with its publication date. The relevance cutoff is a starting value that has not been calibrated on the real corpus; set `SYNAPTIX_MAX_ARTICLE_DISTANCE` to change it. Briefings written from a headline alone are labeled. Older stories that did not record their input are not.
+
 ## Real article preview images
 
 Synaptix displays publisher-supplied image metadata from RSS or approved publisher pages. If a photo is missing or fails to load, the feed uses an abstract decorative pattern drawn locally. The reader and citation panel omit the missing photo. Image requests go directly from the reader's browser to the allowlisted publisher/CDN using no-referrer, not via a server image proxy. For any public launch, confirm the applicable publisher image-use permissions and privacy disclosures.
@@ -62,7 +70,7 @@ cd backend
 ../../venv/bin/python backfill_article_images.py --apply --limit 60
 ```
 
-This explicit command adds a nullable `image_url` column if missing, then inspects existing stored RSS descriptions and known publisher HTML metadata. It updates only missing images, does not delete or reprocess stories, and does not download the image itself. The API also supports the previous schema and can display trusted images already present in RSS descriptions. Subsequent collection stores RSS metadata and checks at most four new approved publisher pages per collection run. Unsupported sources retain their original article text and have no publisher photo.
+This explicit command adds a nullable `image_url` column if missing, then inspects existing stored RSS descriptions and known publisher HTML metadata. It updates only missing images, does not delete or reprocess stories, and does not download the image itself. The API also supports the previous schema and can display trusted images already present in RSS descriptions. Subsequent collection stores RSS metadata and checks at most eight new approved publisher pages per collection run. Unsupported sources retain their original article text and have no publisher photo.
 
 ## Private beta and fresh installation
 
@@ -84,7 +92,7 @@ Mocked automated tests do not require paid API calls. See [December 24 developme
 
 ## Privacy and research
 
-The application does not persist chat messages or search queries by design. The browser remembers bookmark IDs and the theme only. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
+The server does not store chat messages or search queries. The browser keeps up to 50 completed chat exchanges for 24 hours each, plus bookmark IDs, the theme and the headline animation setting. New chat clears the conversation. The gateway holds visitor IP addresses in memory for rate limiting and does not log them. The in-app `/privacy` and `/terms` pages describe this to readers; have them reviewed before a public launch and set `SYNAPTIX_CONTACT_EMAIL`. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
 
 ## Release operations
 

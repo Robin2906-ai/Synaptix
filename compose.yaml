@@ -40,6 +40,7 @@ services:
       SYNAPTIX_CHAT_STREAM: ${SYNAPTIX_CHAT_STREAM:-1}
       SYNAPTIX_EXPERIMENTAL_RESEARCH: ${SYNAPTIX_EXPERIMENTAL_RESEARCH:-0}
       SYNAPTIX_RELAXED_KEYWORDS: ${SYNAPTIX_RELAXED_KEYWORDS:-0}
+      SYNAPTIX_MAX_ARTICLE_DISTANCE: ${SYNAPTIX_MAX_ARTICLE_DISTANCE:-}
       HF_HOME: /home/app/.cache/huggingface
       SYNAPTIX_ALLOWED_ORIGINS: ""
     volumes:
@@ -76,6 +77,10 @@ services:
         NEXT_PUBLIC_API_URL: /api
         NEXT_PUBLIC_SYNAPTIX_BETA_MODE: "1"
         NEXT_PUBLIC_SYNAPTIX_STREAM: ${SYNAPTIX_CHAT_STREAM:-1}
+    environment:
+      # Story pages and the sitemap are rendered on the server.
+      SYNAPTIX_INTERNAL_API_URL: http://backend:8000
+      SYNAPTIX_CONTACT_EMAIL: ${SYNAPTIX_CONTACT_EMAIL:-}
     restart: unless-stopped
   gateway:
     image: nginx:stable-alpine

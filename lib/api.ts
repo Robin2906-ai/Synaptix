@@ -14,6 +14,8 @@ export interface Article {
     why_it_matters: string | null;
     published_at: string | null;
     image_url?: string | null;
+    /** What the briefing was written from. Null when an older story did not record it. */
+    analysis_basis?: "page" | "feed" | "title" | null;
     samplePassage?: string;
 }
 
@@ -214,6 +216,11 @@ const publisherHosts: Record<string, string[]> = {
     "OpenAI": ["openai.com", "www.openai.com"],
     "Ars Technica": ["arstechnica.com", "www.arstechnica.com"],
     "Google AI": ["blog.google", "www.blog.google", "blog.google.com"],
+    "TechCrunch": ["techcrunch.com", "www.techcrunch.com"],
+    "Krebs on Security": ["krebsonsecurity.com", "www.krebsonsecurity.com"],
+    "IEEE Spectrum": ["spectrum.ieee.org"],
+    "Semiconductor Engineering": ["semiengineering.com", "www.semiengineering.com"],
+    "NASA": ["www.nasa.gov", "science.nasa.gov"],
 };
 
 function isPublisherItem(item: WireItem) {

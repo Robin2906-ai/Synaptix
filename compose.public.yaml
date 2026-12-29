@@ -22,6 +22,10 @@ services:
       args:
         NEXT_PUBLIC_SYNAPTIX_BETA_MODE: "0"
         NEXT_PUBLIC_SYNAPTIX_PUBLIC_MODE: "1"
+    environment:
+      # Lets search engines index stories. Private deployments leave this unset.
+      SYNAPTIX_SITE_URL: https://${SYNAPTIX_DOMAIN:?Set your approved production domain}
+      SYNAPTIX_CONTACT_EMAIL: ${SYNAPTIX_CONTACT_EMAIL:?Set the public contact address for the privacy and terms pages}
   edge:
     profiles: ["public-edge"]
     image: caddy:2-alpine

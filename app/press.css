@@ -354,3 +354,17 @@
   .paper-strip .paper-time span {display:block}
   .paper-art {aspect-ratio:1.1}
 }
+
+.basis-note {border-left:3px solid var(--accent);background:var(--soft);padding:12px 16px;margin:16px 0;font-size:15px;line-height:1.5}
+.basis-note.compact {border:0;background:none;padding:0;margin:6px 0 0;font-size:13px;color:var(--secondary)}
+.basis-note.compact strong {font-weight:500}
+.site-footer {display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 28px;padding:24px 4vw 32px;border-top:var(--rule);font-size:14px;color:var(--secondary)}
+.site-footer nav {display:flex;gap:20px}
+.site-footer a,.policy a {color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.policy {max-width:720px;margin:0 auto;padding:40px 24px 64px;font-size:17px;line-height:1.65}
+.policy h1 {font:600 40px/1.15 var(--editorial-heading);margin:28px 0 8px}
+.policy h2 {font:600 23px/1.3 var(--editorial-heading);margin:36px 0 8px}
+.policy p,.policy ul {margin:0 0 14px}
+.policy ul {padding-left:22px;list-style:disc}
+.policy li {margin-bottom:8px}
+@media(max-width:900px){.site-footer {padding-bottom:100px}}

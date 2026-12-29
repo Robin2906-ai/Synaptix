@@ -1,0 +1,119 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { sampleMode, type Article } from "../lib/edition";
+import { formatDate } from "../lib/dates";
+import { readTime } from "../lib/readTime";
+import ArticleImage from "./ArticleImage";
+import { briefingText } from "./ArticlePreview";
+import BasisNote from "./BasisNote";
+import Ink from "./Ink";
+import { LiquidHeart, MagneticButton } from "./MotionControls";
+import OriginalSource from "./OriginalSource";
+import ReadingTools from "./ReadingTools";
+import ShareStory from "./ShareStory";
+import VideoBrief from "./VideoBrief";
+
+/** Give this component a key of the article ID, so a text selection never outlives its story. */
+export default function ArticleReader({ article, articles, saved, onBack, onSave, onAsk, onOpen }: {
+  article: Article; articles: Article[]; saved: boolean;
+  onBack: () => void; onSave: () => void; onOpen: (article: Article) => void;
+  onAsk: (article: Article, excerpt?: string, question?: string) => void;
+}) {
+  const readerRef = useRef<HTMLElement | null>(null);
+  const [selectedText, setSelectedText] = useState("");
+
+  useEffect(() => {
+    function inspectSelection() {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !readerRef.current ||
+          !selection.anchorNode || !selection.focusNode ||
+          !readerRef.current.contains(selection.anchorNode) ||
+          !readerRef.current.contains(selection.focusNode)) {
+        // Preserve the last valid selection for the explicitly labeled action.
+        return;
+      }
+      setSelectedText(selection.toString().trim().slice(0, 1000));
+    }
+    document.addEventListener("selectionchange", inspectSelection);
+    return () => document.removeEventListener("selectionchange", inspectSelection);
+  }, []);
+
+  return (
+    <section className="reader" ref={readerRef}>
+      <button
+        className="back-button"
+        onClick={onBack}
+      >
+        ← Back to feed
+      </button>
+
+      <div className="card-meta">
+        <span className="category-label">
+          {article.category ?? "Technology"}
+        </span>
+        <span className="muted" suppressHydrationWarning>
+          {article.source} · {formatDate(article.published_at)} · {readTime(article)}
+        </span>
+      </div>
+
+      <h1>{article.title}</h1>
+      <BasisNote article={article} />
+      <ArticleImage article={article} priority className="reader-photo" />
+
+      <div className="reader-actions">
+        <MagneticButton className="primary-button" type="button" onClick={() => onAsk(article)}>
+          ✳ Ask AI about this story
+        </MagneticButton>
+
+        <button
+          className="secondary-button reader-save" type="button"
+          aria-pressed={saved}
+          aria-label={saved ? "♥ Saved" : "♡ Save"}
+          onClick={() => onSave()}
+        >
+          <LiquidHeart active={saved} /> {saved ? "Saved" : "Save"}
+        </button>
+        <ShareStory article={article} />
+        <VideoBrief key={article.id} article={article} text={briefingText(article)} sample={sampleMode} onAsk={excerpt => onAsk(article, excerpt)} />
+      </div>
+
+      {selectedText && <div className="selection-ask">
+        <span>Selected: “{selectedText}”</span>
+        <button className="primary-button" type="button"
+          onClick={() => onAsk(article, selectedText)}>✳ Ask AI about selection</button>
+        <button className="secondary-button" type="button" onClick={() => {
+          window.getSelection()?.removeAllRanges(); setSelectedText("");
+        }}>Clear</button>
+      </div>}
+
+      {[
+        ["The big picture", article.ai_summary],
+        ["Explained simply", article.beginner_explanation],
+        ["Why it matters", article.why_it_matters],
+      ].map(([title, content]) => (
+        <section className="reader-section" key={title}>
+          <h2>{title}</h2>
+          <p>{content ?? "Not available yet."}</p>
+        </section>
+      ))}
+
+      <OriginalSource key={article.id} article={article} sample={sampleMode} />
+      <section className="reader-section">
+        <h2>Companies and technologies</h2>
+        <div className="card-tags">
+          {[...article.companies, ...article.technologies]
+            .map((tag, index) => (
+              <span key={`${tag}-${index}`}>{tag}</span>
+            ))}
+        </div>
+      </section>
+
+      <button type="button" className="scenario-prompt" onClick={()=>{
+        onAsk(article, "", "What might have happened if the main decision or finding in this story were different? Separate evidence from assumptions.");
+      }}><Ink name="ai"/> Explore a what-if scenario <Ink name="arrow"/></button>
+      <ReadingTools sample={sampleMode} article={article} articles={articles} open={onOpen} />
+
+    </section>
+  );
+}
