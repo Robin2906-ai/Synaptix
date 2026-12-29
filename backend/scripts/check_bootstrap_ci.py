@@ -63,6 +63,15 @@ def main():
         ranked = lambda **kw: [row[0] for row in rag_engine.retrieve_articles("synthetic", limit=5, **kw)]
         assert ranked() == [fixtures["old"], fixtures["fresh"]]
         assert ranked(recent=True) == [fixtures["fresh"], fixtures["old"]]
+        # A recent story filed under the named company is included for news
+        # questions only, after closer stories, and only if every label matches.
+        with psycopg.connect(url) as conn, conn.cursor() as cur:
+            cur.execute("UPDATE articles SET category='Cybersecurity', companies=ARRAY['Googol'] WHERE id=%s", (fixtures["unrelated"],))
+        company = r"\mgoogol" + r"s?\M"
+        assert ranked(recent=True, labels=[company])[0] == fixtures["fresh"]
+        assert fixtures["unrelated"] in ranked(recent=True, labels=[company, "cybersecurity"])
+        assert fixtures["unrelated"] not in ranked(recent=True, labels=[company, "robot"])
+        assert ranked(labels=[company]) == [fixtures["old"], fixtures["fresh"]]
         assert rag_engine.latest_articles(1)[0][0] == fixtures["unrelated"]
         assert set(rag_engine.article_dates(fixtures.values())) == set(fixtures.values())
         with psycopg.connect(url) as conn, conn.cursor() as cur:

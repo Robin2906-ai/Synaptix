@@ -55,7 +55,8 @@ export default function AnswerMarkdown({ text, sources = [], onSource }: {
   sources?: SourceArticle[];
   onSource: (source: SourceArticle) => void;
 }) {
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  // Citations open the source preview, so a link the model adds after one is noise.
+  const lines = text.replace(/(\[Article\s+\d+\])\(https?:(?:[^\s()]|\([^\s()]*\))*\)?/gi, "$1").replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
   while (i < lines.length) {

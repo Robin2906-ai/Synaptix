@@ -32,6 +32,9 @@ DEFAULT_MAX_DISTANCE = 0.72
 # How much distance an old story is charged when the reader asks for news.
 RECENCY_WEIGHT = 0.25
 RECENCY_DAYS = 14
+# News questions also accept stories filed under the topic or company named,
+# because one short question can sit far from a very specific story.
+LABEL_DAYS = 30
 
 ARTICLE_FIELDS = """
     a.id, a.title, a.source, a.url, a.category, a.importance,
@@ -65,31 +68,42 @@ def latest_articles(limit=5):
         return cursor.fetchall()
 
 
-def retrieve_articles(query, limit=5, *, recent=False):
+def retrieve_articles(query, limit=5, *, recent=False, labels=()):
     """Related stories, nearest first. Unrelated stories are left out.
 
     With recent=True, age counts against a story, so a fresh report outranks a
-    slightly closer old one. Undated stories are treated as old.
+    slightly closer old one. Undated stories are treated as old. Labels are
+    patterns that must all match a recent story's topic, companies, technologies
+    or source; such a story counts as just close enough to include.
     """
     query_embedding = get_embedding_model().encode(query)
     embedding_string = "[" + ",".join(
         str(float(value)) for value in query_embedding
     ) + "]"
 
+    labels = list(labels) if recent else []
+    cutoff = max_distance()
+
     with _connect() as connection, connection.cursor() as cursor:
         cursor.execute(f"""
-            SELECT * FROM (
+            SELECT id, title, source, url, category, importance, ai_summary,
+                   beginner_explanation, why_it_matters, distance, published_at
+            FROM (
                 SELECT {ARTICLE_FIELDS},
-                       e.embedding <=> %s::vector AS distance, a.published_at
+                       e.embedding <=> %s::vector AS distance, a.published_at,
+                       (cardinality(%s::text[]) > 0
+                        AND a.published_at >= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - make_interval(days => %s)
+                        AND lower(concat_ws(' | ', a.category, a.source, array_to_string(a.companies, ' | '),
+                                            array_to_string(a.technologies, ' | '))) ~ ALL(%s::text[])) AS labelled
                 FROM article_embeddings e
                 JOIN articles a ON e.article_id = a.id
                 WHERE a.is_tech = TRUE AND e.embedding IS NOT NULL
             ) related
-            WHERE distance <= %s
-            ORDER BY distance + %s * (1 - exp(-LEAST(100, COALESCE(GREATEST(0, extract(epoch FROM
+            WHERE distance <= %s OR labelled
+            ORDER BY LEAST(distance, %s) + %s * (1 - exp(-LEAST(100, COALESCE(GREATEST(0, extract(epoch FROM
                 (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - published_at)) / 86400.0 / %s, 100))::float8)), id DESC
             LIMIT %s
-        """, (embedding_string, max_distance(), RECENCY_WEIGHT if recent else 0.0,
+        """, (embedding_string, labels, LABEL_DAYS, labels, cutoff, cutoff, RECENCY_WEIGHT if recent else 0.0,
               RECENCY_DAYS, limit))
         return cursor.fetchall()
 
