@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useReadingLevel } from "../lib/readingLevel";
 import { readTime } from "../lib/readTime";
 import type { Article } from "../lib/api";
 import ReadAloud from "./ReadAloud";
@@ -32,7 +33,9 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
   research: (prompt: string) => void;
 }) {
   const article = articles[index];
-  const [lens, setLens] = useState(0);
+  const level = useReadingLevel();
+  // Follow the saved reading level until the reader picks a perspective here.
+  const [picked, setLens] = useState<number | null>(null);
   const [listening, setListening] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [inView, setInView] = useState(false);
@@ -66,6 +69,7 @@ export default function SpotlightDeck({ articles, index, select, motionEnabled, 
   }, [expanded]);
 
   if (!article) return null;
+  const lens = picked ?? (level === "simple" && article.beginner_explanation ? 1 : 0);
   function step(direction: number) {
     const next = articles[(index + direction + articles.length) % articles.length];
     if (next) select(next.id);

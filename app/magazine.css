@@ -377,7 +377,7 @@ body:has(.story-focus[open]) { overflow: hidden; }
   .news-grid .editorial-card .story-content { padding:12px 15px; }
   .mobile-nav { background:var(--header-bg); }
   .mobile-nav button.active { color:var(--accent); }
-  .mobile-nav button small { font-size:11px; white-space:nowrap; }
+  .mobile-nav button small { font-size:12px; white-space:nowrap; }
   .synaptix-app .workspace-content { padding-bottom:calc(86px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 400px) {
@@ -387,7 +387,7 @@ body:has(.story-focus[open]) { overflow: hidden; }
   :root { --gutter:12px; }
   .magazine-brand strong { font-size:20px; }
   .magazine-header .global-search:not(:focus-within) > svg { display: none; }
-  .edition-byline { font-size:11px; }
+  .edition-byline { font-size:12px; }
   .edition-status summary svg { display:none; }
   .edition-totals { font-size:12px; }
   .magazine-brief { padding-inline:11px; }
@@ -454,9 +454,6 @@ body:has(.story-focus[open]) { overflow: hidden; }
     overflow-wrap: anywhere;
   }
   .archive-edition .right-rail:not(.has-search-preview) .ai-promo { display: none; }
-  .archive-edition .stat { padding: 5px 0; }
-  .archive-edition .stat strong { font-size: 17px; }
-  .archive-edition .stat span { font-size: 13px; }
   .archive-edition .right-rail .coverage-row { padding-block: 8px; }
   .archive-edition .company-card { border-radius: 15px; transition: background .2s, border-color .2s; }
   .archive-edition .company-card:hover { background: var(--press); }

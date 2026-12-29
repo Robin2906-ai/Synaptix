@@ -2,7 +2,10 @@ import type {Article} from "./api";
 
 // Estimate only what the reader will see in Synaptix, not the linked page.
 export function readTime(article: Article) {
-  const text = [article.title, article.ai_summary, article.beginner_explanation, article.why_it_matters]
+  // Readers see one explanation at a time; count the longer one.
+  const [summary, simple] = [article.ai_summary ?? "", article.beginner_explanation ?? ""];
+  const body = simple.length > summary.length ? simple : summary;
+  const text = [article.title, body, article.why_it_matters]
     .filter(Boolean).join(" ");
   const words = text.match(/\S+/gu)?.length ?? 0;
   if (!words) return "";

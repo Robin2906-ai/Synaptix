@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { sampleMode, type Article } from "../lib/edition";
 import { formatDate } from "../lib/dates";
+import { setReadingLevel, useReadingLevel } from "../lib/readingLevel";
 import { readTime } from "../lib/readTime";
 import ArticleImage from "./ArticleImage";
-import { briefingText } from "./ArticlePreview";
+import { briefingText, levelBody } from "./ArticlePreview";
 import BasisNote from "./BasisNote";
 import Ink from "./Ink";
 import { LiquidHeart, MagneticButton } from "./MotionControls";
@@ -21,6 +22,8 @@ export default function ArticleReader({ article, articles, saved, onBack, onSave
   onAsk: (article: Article, excerpt?: string, question?: string) => void;
 }) {
   const readerRef = useRef<HTMLElement | null>(null);
+  const level = useReadingLevel();
+  const body = levelBody(article, level);
   const [selectedText, setSelectedText] = useState("");
 
   useEffect(() => {
@@ -62,20 +65,21 @@ export default function ArticleReader({ article, articles, saved, onBack, onSave
       <ArticleImage article={article} priority className="reader-photo" />
 
       <div className="reader-actions">
-        <MagneticButton className="primary-button" type="button" onClick={() => onAsk(article)}>
-          ✳ Ask AI about this story
+        <MagneticButton className="primary-button" type="button" aria-label="Ask AI about this story" onClick={() => onAsk(article)}>
+          <Ink name="ai" /> Ask AI
         </MagneticButton>
 
         <button
-          className="secondary-button reader-save" type="button"
+          className="secondary-button icon-action reader-save" type="button"
+          title={saved ? "Saved" : "Save"}
           aria-pressed={saved}
           aria-label={saved ? "♥ Saved" : "♡ Save"}
           onClick={() => onSave()}
         >
-          <LiquidHeart active={saved} /> {saved ? "Saved" : "Save"}
+          <LiquidHeart active={saved} />
         </button>
         <ShareStory article={article} />
-        <VideoBrief key={article.id} article={article} text={briefingText(article)} sample={sampleMode} onAsk={excerpt => onAsk(article, excerpt)} />
+        <VideoBrief key={article.id} article={article} text={briefingText(article, level)} sample={sampleMode} onAsk={excerpt => onAsk(article, excerpt)} />
       </div>
 
       {selectedText && <div className="selection-ask">
@@ -87,9 +91,13 @@ export default function ArticleReader({ article, articles, saved, onBack, onSave
         }}>Clear</button>
       </div>}
 
+      {article.ai_summary && article.beginner_explanation && <div className="reading-level" role="group" aria-label="Reading level">
+        <button type="button" aria-pressed={level === "simple"} onClick={() => setReadingLevel("simple")}>Simple</button>
+        <button type="button" aria-pressed={level === "standard"} onClick={() => setReadingLevel("standard")}>Standard</button>
+      </div>}
+
       {[
-        ["The big picture", article.ai_summary],
-        ["Explained simply", article.beginner_explanation],
+        [body.title, body.text],
         ["Why it matters", article.why_it_matters],
       ].map(([title, content]) => (
         <section className="reader-section" key={title}>

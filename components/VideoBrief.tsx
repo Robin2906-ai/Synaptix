@@ -5,6 +5,7 @@ import type {Article} from "../lib/api";
 import {lengthOf, storyboard} from "../lib/video";
 import {drawFrame} from "../lib/videoFrames";
 import ReadAloud, {localVoices} from "./ReadAloud";
+import Ink from "./Ink";
 import {safeLink} from "./ArticlePreview";
 
 type Props = {article: Article; text: string; sample: boolean; onAsk: (excerpt:string)=>void};
@@ -163,7 +164,8 @@ export default function VideoBrief({article,text,sample,onAsk}:Props) {
 
   return <>
     {scene && <>
-      <button type="button" className="watch-brief" disabled={listening} onClick={()=>{
+      <button type="button" className="secondary-button icon-action watch-brief" disabled={listening}
+        aria-label={`Watch · ${lengthOf(scenes)}s video briefing`} title={`Watch the ${lengthOf(scenes)}s video briefing`} onClick={()=>{
         const local=!!window.SpeechSynthesisUtterance && localVoices().length>0;
         setAvailable(local);
         setVoice(local);
@@ -172,7 +174,7 @@ export default function VideoBrief({article,text,sample,onAsk}:Props) {
         jump(0);
         setOpen(true);
         dialog.current?.showModal();
-      }}>▶ Watch · {lengthOf(scenes)}s</button>
+      }}><Ink name="video" size={19} /></button>
       <dialog ref={dialog} className="video-brief" onClose={close} aria-label="Video briefing">
         <header><strong>Synaptix / Video briefing</strong><button type="button" aria-label="Close video" onClick={()=>dialog.current?.close()}>✕</button></header>
         <canvas width="960" height="800" ref={canvas} role="img" aria-label={scene.label+" — "+scene.text}/>

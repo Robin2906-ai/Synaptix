@@ -1,6 +1,8 @@
 "use client";
 
+import type { SourceArticle } from "../lib/api";
 import { sampleMode, type Article } from "../lib/edition";
+import { useRef, useState } from "react";
 import AnswerMarkdown from "./AnswerMarkdown";
 import ArticlePreview from "./ArticlePreview";
 import { HoldConfirmButton } from "./MotionControls";
@@ -14,6 +16,20 @@ export default function AssistantView({ assistant, onRead }: {
     showBetaKey, streamedAnswer, chatPhase, chatContext, chatExcerpt, setChatExcerpt, previewSource,
     previewLoading, activePreview, reset, clearContext, clearSourcePreview, showSource, sendQuestion, stop,
   } = assistant;
+  const rail = useRef<HTMLElement | null>(null);
+  // Small screens keep the chat in view: the story opens there only on request.
+  const [requested, setRequested] = useState(false);
+  function openSource(source: SourceArticle) {
+    setRequested(true);
+    void showSource(source);
+    requestAnimationFrame(() => {
+      if (window.matchMedia("(max-width: 1050px)").matches) rail.current?.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+  }
+  function ask(text: string) {
+    setRequested(false);
+    void sendQuestion(text);
+  }
   return (
     <section className={`ai-workspace ${activePreview || previewSource ? "with-preview" : ""}`}>
       <div className="chat-main">
@@ -45,7 +61,7 @@ export default function AssistantView({ assistant, onRead }: {
 
       {chatContext && (
         <div className="context-bar">
-          <span>Article: {chatContext.title}</span>
+          <button type="button" className="context-story" title="Open story" onClick={() => onRead(chatContext)}>About: {chatContext.title}</button>
           <button aria-label="Remove article context" onClick={clearContext}>×</button>
         </div>
       )}
@@ -71,7 +87,7 @@ export default function AssistantView({ assistant, onRead }: {
               ].map((text) => (
                 <button
                   key={text}
-                  onClick={() => sendQuestion(text)}
+                  onClick={() => ask(text)}
                 >
                   {text} ↗
                 </button>
@@ -89,7 +105,7 @@ export default function AssistantView({ assistant, onRead }: {
               {message.role === "user" ? "You" : "Synaptix AI"}
             </strong>
             {message.role === "assistant" ? (
-              <AnswerMarkdown text={message.content} sources={message.sources} onSource={showSource} />
+              <AnswerMarkdown text={message.content} sources={message.sources} onSource={openSource} />
             ) : <p>{message.content}</p>}
 
             {!!message.sources?.length && (
@@ -100,7 +116,7 @@ export default function AssistantView({ assistant, onRead }: {
                     type="button"
                     className="source-preview-button"
                     key={source.number}
-                    onClick={() => void showSource(source)}
+                    onClick={() => openSource(source)}
                   >
                     [{source.number}] {source.title} ↗
                   </button>
@@ -112,7 +128,7 @@ export default function AssistantView({ assistant, onRead }: {
 
         {asking && streamedAnswer && <div className="message assistant">
           <strong>Synaptix AI</strong>
-          <AnswerMarkdown text={streamedAnswer} onSource={showSource} />
+          <AnswerMarkdown text={streamedAnswer} onSource={openSource} />
         </div>}
         {asking && !streamedAnswer && (
           <div className="thinking" role="status">
@@ -127,7 +143,7 @@ export default function AssistantView({ assistant, onRead }: {
         className="chat-composer"
         onSubmit={(event) => {
           event.preventDefault();
-          sendQuestion(question);
+          ask(question);
         }}
       >
         <input
@@ -154,7 +170,7 @@ export default function AssistantView({ assistant, onRead }: {
       </p>
       </div>
       {(activePreview || previewSource) && (
-        <aside className="chat-preview-rail" aria-label="Referenced article">
+        <aside ref={rail} className={`chat-preview-rail${requested && previewSource ? "" : " quiet"}`} aria-label="Referenced article">
           <ArticlePreview
             article={activePreview}
             source={previewSource}

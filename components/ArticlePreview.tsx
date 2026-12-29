@@ -1,5 +1,6 @@
 import { readTime } from "../lib/readTime";
 import type { Article, SourceArticle } from "../lib/api";
+import type { ReadingLevel } from "../lib/readingLevel";
 import ReadAloud from "./ReadAloud";
 import ArticleImage from "./ArticleImage";
 import BasisNote from "./BasisNote";
@@ -13,9 +14,19 @@ export function safeLink(url: string) {
   }
 }
 
-export function briefingText(article: Article) {
-  return [article.title, article.ai_summary, article.beginner_explanation, article.why_it_matters]
+/** Without a reading level, both explanations are included. */
+export function briefingText(article: Article, level?: ReadingLevel) {
+  const body = level ? [levelBody(article, level).text] : [article.ai_summary, article.beginner_explanation];
+  return [article.title, ...body, article.why_it_matters]
     .filter(Boolean).join(".\n\n");
+}
+
+/** The main text at a reading level, using the other one when it is missing. */
+export function levelBody(article: Article, level: ReadingLevel) {
+  const simple = level === "simple" ? article.beginner_explanation || !article.ai_summary
+    : !article.ai_summary && article.beginner_explanation;
+  return simple ? { title: "Explained simply", text: article.beginner_explanation }
+    : { title: "The big picture", text: article.ai_summary };
 }
 
 export default function ArticlePreview({ article, source, onRead, onAsk, onClose, loading = false }: {

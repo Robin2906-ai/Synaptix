@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Article } from "../lib/api";
 import { storyPath } from "../lib/site";
+import Ink from "./Ink";
 
 export default function ShareStory({ article }: { article: Article }) {
   const [result, setResult] = useState("");
@@ -24,7 +25,10 @@ export default function ShareStory({ article }: { article: Article }) {
     catch { setResult("Copy the link from the address bar"); }
   }
 
-  return <button type="button" className="secondary-button" onClick={() => void share()}>
-    <span aria-live="polite">{result || "Share"}</span>
-  </button>;
+  return <>
+    <button type="button" className="secondary-button icon-action" aria-label="Share" title="Share" onClick={() => void share()}>
+      <Ink name="share" size={19} />
+    </button>
+    <span className="action-note" role="status">{result}</span>
+  </>;
 }

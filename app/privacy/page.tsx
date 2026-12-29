@@ -12,7 +12,7 @@ export default function Privacy() {
     <h2>Stored in your browser</h2>
     <ul>
       <li><strong>Conversations:</strong> up to 50 completed exchanges with the AI assistant, each for 24 hours. Anyone using the same browser profile can read them. New chat deletes them.</li>
-      <li><strong>Saved stories and settings:</strong> the stories you bookmark, your theme and your animation preference. They stay until you clear this site’s data.</li>
+      <li><strong>Saved stories and settings:</strong> the stories you bookmark, your theme, reading level and animation preference. They stay until you clear this site’s data.</li>
       <li><strong>A usage cookie:</strong> on the free public service, the AI assistant sets a cookie that lasts up to 24 hours. It counts your questions against the free allowance and isn’t used for advertising or tracking.</li>
     </ul>
 
