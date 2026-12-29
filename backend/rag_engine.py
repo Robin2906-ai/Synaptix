@@ -24,55 +24,81 @@ def _get_client():
 # RETRIEVE RELEVANT ARTICLES
 # ============================================
 
-def retrieve_articles(query, limit=5):
+# Cosine distance above which a story is treated as unrelated. A conservative
+# default for all-MiniLM-L6-v2; recalibrate against labeled questions.
+DEFAULT_MAX_DISTANCE = 0.72
+# How much distance an old story is charged when the reader asks for news.
+RECENCY_WEIGHT = 0.25
+RECENCY_DAYS = 14
 
-    # Convert user question into embedding
+ARTICLE_FIELDS = """
+    a.id, a.title, a.source, a.url, a.category, a.importance,
+    a.ai_summary, a.beginner_explanation, a.why_it_matters
+"""
+
+
+def max_distance():
+    try:
+        value = float(os.getenv("SYNAPTIX_MAX_ARTICLE_DISTANCE", ""))
+    except ValueError:
+        return DEFAULT_MAX_DISTANCE
+    return value if 0 < value <= 2 else DEFAULT_MAX_DISTANCE
+
+
+def _connect():
+    load_project_env()
+    return psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"), connect_timeout=5)
+
+
+def latest_articles(limit=5):
+    """Newest stories for questions about the news in general, with no topic."""
+    with _connect() as connection, connection.cursor() as cursor:
+        cursor.execute(f"""
+            SELECT {ARTICLE_FIELDS}, NULL::float8 AS distance, a.published_at
+            FROM articles a
+            WHERE a.is_tech = TRUE AND a.published_at IS NOT NULL
+            ORDER BY a.published_at DESC, a.importance DESC NULLS LAST, a.id DESC
+            LIMIT %s
+        """, (limit,))
+        return cursor.fetchall()
+
+
+def retrieve_articles(query, limit=5, *, recent=False):
+    """Related stories, nearest first. Unrelated stories are left out.
+
+    With recent=True, age counts against a story, so a fresh report outranks a
+    slightly closer old one. Undated stories are treated as old.
+    """
     query_embedding = get_embedding_model().encode(query)
-
-    # Convert embedding into PostgreSQL vector format
     embedding_string = "[" + ",".join(
         str(float(value)) for value in query_embedding
     ) + "]"
 
-    # Connect to database
-    load_project_env()
-    connection = psycopg.connect(os.getenv("DATABASE_URL", "dbname=technews"), connect_timeout=5)
-    cursor = connection.cursor()
+    with _connect() as connection, connection.cursor() as cursor:
+        cursor.execute(f"""
+            SELECT * FROM (
+                SELECT {ARTICLE_FIELDS},
+                       e.embedding <=> %s::vector AS distance, a.published_at
+                FROM article_embeddings e
+                JOIN articles a ON e.article_id = a.id
+                WHERE a.is_tech = TRUE AND e.embedding IS NOT NULL
+            ) related
+            WHERE distance <= %s
+            ORDER BY distance + %s * (1 - exp(-LEAST(100, COALESCE(GREATEST(0, extract(epoch FROM
+                (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - published_at)) / 86400.0 / %s, 100))::float8)), id DESC
+            LIMIT %s
+        """, (embedding_string, max_distance(), RECENCY_WEIGHT if recent else 0.0,
+              RECENCY_DAYS, limit))
+        return cursor.fetchall()
 
-    # Semantic similarity search
-    cursor.execute(
-        """
-        SELECT
-            a.id,
-            a.title,
-            a.source,
-            a.url,
-            a.category,
-            a.importance,
-            a.ai_summary,
-            a.beginner_explanation,
-            a.why_it_matters,
-            e.embedding <=> %s::vector AS distance
-        FROM article_embeddings e
-        JOIN articles a
-            ON e.article_id = a.id
-        WHERE a.is_tech = TRUE AND e.embedding IS NOT NULL
-        ORDER BY e.embedding <=> %s::vector
-        LIMIT %s
-        """,
-        (
-            embedding_string,
-            embedding_string,
-            limit
-        )
-    )
 
-    results = cursor.fetchall()
-
-    cursor.close()
-    connection.close()
-
-    return results
+def article_dates(ids):
+    """Publication times by article ID, for retrieval paths that omit them."""
+    if not ids:
+        return {}
+    with _connect() as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT id, published_at FROM articles WHERE id = ANY(%s)", (list(ids),))
+        return dict(cursor.fetchall())
 
 
 # ============================================
@@ -95,7 +121,8 @@ def build_context(results):
             summary,
             beginner_explanation,
             why_it_matters,
-            distance
+            distance,
+            published_at
         ) = article
 
         context = f"""
@@ -115,6 +142,9 @@ URL:
 
 Category:
 {category}
+
+Published:
+{published_at or "Unknown"}
 
 Importance:
 {importance}/10
@@ -271,7 +301,8 @@ def answer_question(question):
             summary,
             beginner_explanation,
             why_it_matters,
-            distance
+            distance,
+            published_at
         ) = article
 
         sources.append(

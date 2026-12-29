@@ -28,7 +28,7 @@ class LiveTest(unittest.TestCase):
             self.assertEqual(set(rows[0]), {"title", "url", "source", "published_at"})
             self.assertEqual(rows[0]["source"], "OpenAI")
             self.assertEqual(live_wire.headlines(), rows)
-            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(fetch.call_count, len(live_wire.PUBLISHERS))
             db.assert_not_called()
             llm.assert_not_called()
 

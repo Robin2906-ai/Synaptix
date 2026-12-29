@@ -19,6 +19,10 @@ PUBLISHERS = {
     "GitHub Blog": ("github.blog",),
     "Microsoft": ("news.microsoft.com", "blogs.microsoft.com", "www.microsoft.com"),
     "NVIDIA": ("blogs.nvidia.com", "developer.nvidia.com", "nvidianews.nvidia.com"),
+    "Krebs on Security": ("krebsonsecurity.com", "www.krebsonsecurity.com"),
+    "IEEE Spectrum": ("spectrum.ieee.org",),
+    "Semiconductor Engineering": ("semiengineering.com", "www.semiengineering.com"),
+    "NASA": ("www.nasa.gov", "science.nasa.gov"),
 }
 MEDIA_HOSTS = {
     "Ars Technica": (*PUBLISHERS["Ars Technica"], "cdn.arstechnica.net", "images.arstechnica.net"),
@@ -32,6 +36,10 @@ MEDIA_HOSTS = {
     "GitHub Blog": PUBLISHERS["GitHub Blog"],
     "Microsoft": (*PUBLISHERS["Microsoft"], "cdn-dynmedia-1.microsoft.com"),
     "NVIDIA": (*PUBLISHERS["NVIDIA"], "images.nvidia.com"),
+    "Krebs on Security": PUBLISHERS["Krebs on Security"],
+    "IEEE Spectrum": PUBLISHERS["IEEE Spectrum"],
+    "Semiconductor Engineering": PUBLISHERS["Semiconductor Engineering"],
+    "NASA": PUBLISHERS["NASA"],
 }
 
 

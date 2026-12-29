@@ -108,6 +108,39 @@ def matches(question, patterns):
     )
 
 
+# Wording that asks for news rather than a settled explanation.
+RECENT_PATTERNS = [
+    r"\bwhat(?:'s| is) (?:new|happening|going on)\b",
+    r"\b(?:latest|newest|today|yesterday|recent|recently|currently|news|headlines|happening|breaking)\b",
+    r"\b(?:right now|as of|just announced|this (?:week|month))\b",
+]
+# If nothing is left after these words, the question names no topic.
+GENERAL_NEWS_WORDS = set("""
+    a about an and any are be can companies company currently day developments do featured for
+    from give going happened happening has headlines i important in industry is it latest
+    list major me most month my new newest news now of on please recent recently right s show stories
+    story summarize summarise summary tech technology tell the there things this to today top up
+    update updates us week were what whats which who world yesterday briefing big biggest explain
+""".split())
+NEWS_NOUNS = {"news", "headlines", "stories", "story", "briefing", "developments", "updates", "happening", "happened", "new"}
+
+
+def reader_question(question: str) -> str:
+    """The reader's own words, without the article context the chat adds first."""
+    return question.rsplit("Question: ", 1)[-1] if question.startswith("Regarding this published article") else question
+
+
+def wants_recent(question: str) -> bool:
+    return matches(reader_question(question).lower(), RECENT_PATTERNS)
+
+
+def wants_general_news(question: str) -> bool:
+    if question.startswith(("Regarding this published article", "Selected article excerpt")):
+        return False
+    words = set(re.findall(r"[a-z0-9]+", question.lower()))
+    return bool(words & NEWS_NOUNS) and wants_recent(question) and words <= GENERAL_NEWS_WORDS
+
+
 def route_query(question: str) -> RouteConfig:
     if not isinstance(question, str):
         raise TypeError("Question must be a string.")

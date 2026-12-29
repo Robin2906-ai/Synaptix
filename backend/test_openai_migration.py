@@ -11,12 +11,10 @@ from fastapi.testclient import TestClient
 import ai_analyzer
 import api
 import clean_companies
-import company_intelligence
 import openai_config
 import rag_engine
 import research_engine
 import web_search
-import what_if_engine
 
 
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -52,7 +50,6 @@ class ImportSafetyTests(unittest.TestCase):
             "chunk_embeddings",
             "chunking_engine",
             "clean_companies",
-            "company_intelligence",
             "generate_embeddings",
             "local_embeddings",
             "news_collector",
@@ -63,7 +60,6 @@ class ImportSafetyTests(unittest.TestCase):
             "semantic_search",
             "web_scraper",
             "web_search",
-            "what_if_engine",
             "hybrid_retrieval",
             "local_reranker",
             "evidence_validator",
@@ -217,20 +213,6 @@ class GenerativeModulesMockTests(unittest.TestCase):
         mock_conn.commit.assert_called_once()
         mock_conn.close.assert_called_once()
 
-    def test_company_intelligence(self):
-        mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = make_mock_response(
-            "Company briefing [Article 1]."
-        )
-        with patch.object(company_intelligence, "client", mock_client):
-            result = company_intelligence.generate_company_intelligence(
-                "NVIDIA", "ARTICLE 1"
-            )
-        self.assertIn("Company briefing", result)
-        kwargs = mock_client.chat.completions.create.call_args.kwargs
-        self.assertIs(kwargs["store"], False)
-        self._assert_luna_compatible(kwargs)
-        self.assertEqual(kwargs["max_completion_tokens"], 1600)
 
     def test_rag_engine(self):
         mock_client = MagicMock()
@@ -245,20 +227,6 @@ class GenerativeModulesMockTests(unittest.TestCase):
         self._assert_luna_compatible(kwargs)
         self.assertEqual(kwargs["max_completion_tokens"], 1200)
 
-    def test_what_if_engine(self):
-        mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = make_mock_response(
-            "Scenario analysis [Article 1]."
-        )
-        with patch.object(what_if_engine, "client", mock_client):
-            result = what_if_engine.generate_what_if_analysis(
-                "What if chips double?", "ARTICLE 1"
-            )
-        self.assertIn("Scenario analysis", result)
-        kwargs = mock_client.chat.completions.create.call_args.kwargs
-        self.assertIs(kwargs["store"], False)
-        self._assert_luna_compatible(kwargs)
-        self.assertEqual(kwargs["max_completion_tokens"], 1800)
 
 
 class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
@@ -291,6 +259,7 @@ class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
             "Explanation",
             "Importance",
             0.12,
+            None,
         )
         return mock_client, [fake_db_row]
 
@@ -425,9 +394,7 @@ class ApiAndStaticChecksTests(unittest.TestCase):
             BACKEND_DIR / "research_engine.py",
             BACKEND_DIR / "ai_analyzer.py",
             BACKEND_DIR / "clean_companies.py",
-            BACKEND_DIR / "company_intelligence.py",
             BACKEND_DIR / "rag_engine.py",
-            BACKEND_DIR / "what_if_engine.py",
             BACKEND_DIR / "scripts" / "check_openai_api.py",
         ]
         forbidden = [

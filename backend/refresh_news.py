@@ -159,7 +159,7 @@ def main():
                     purge_expired(PostgresChatGate(ChatPolicy()).connect)
                     report = run_cycle(feed_limit=args.feed_limit, max_ai_calls=args.max_ai_calls,
                                        max_age_hours=args.max_age_hours,
-                                       cache_rejections=True, source_offset=cycle_index,
+                                       cache_rejections=True, source_offset=cycle_index * args.max_ai_calls,
                                        reserve_analysis=lambda: reserve_calls(
                                            1, args.daily_ai_budget, pace_minutes=args.interval_minutes
                                        ) == 1)

@@ -9,7 +9,7 @@ from article_images import publisher_for
 from news_collector import headline_values, fetch_feed, sources
 
 # HN links can point anywhere and require the separate classification pipeline.
-PUBLISHERS = ("Ars Technica", "Google AI", "OpenAI")
+PUBLISHERS = tuple(name for name in sources if name != "Hacker News")
 _lock = Lock()
 _snapshot = ()
 _refresh_at = 0.0
@@ -43,7 +43,7 @@ def headlines():
         return _snapshot
     try:
         if monotonic() >= _refresh_at:
-            with ThreadPoolExecutor(max_workers=3) as pool:
+            with ThreadPoolExecutor(max_workers=len(PUBLISHERS)) as pool:
                 rows = [item for batch in pool.map(_read, PUBLISHERS) for item in batch]
             rows.sort(key=lambda r: r["published_at"])
             unique = {item["url"]: item for item in rows}
