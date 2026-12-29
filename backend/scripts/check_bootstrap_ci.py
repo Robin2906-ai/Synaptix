@@ -141,7 +141,8 @@ def main():
     now = datetime.now(timezone.utc)
     def fixture(name, age_hours):
         return {"title":name, "link":"https://example.invalid/ci-"+name.split()[-1],
-                "summary":"Synthetic circuit engineering test data.",
+                # Long enough to count as an article, and different for each story.
+                "summary":" ".join(f"{name.split()[-1]}{i} circuit." for i in range(160)),
                 "published_parsed":(now-timedelta(hours=age_hours)).utctimetuple()}
     feed = SimpleNamespace(entries=[fixture("CI refresh fresh",1),fixture("CI refresh nontech",1),
                                    fixture("CI refresh invalid",1),fixture("CI refresh old",200)])
@@ -150,7 +151,12 @@ def main():
             "why_it_matters":"Synthetic impact"}
     model = MagicMock()
     model.encode.side_effect = lambda value, **kw: [[1.0]+[0.0]*383 for _ in value] if isinstance(value,list) else [1.0]+[0.0]*383
-    with (patch.dict("news_collector.sources", {"Fixture":"https://example.invalid/rss"}, clear=True),
+    # Passage boundaries need only a word count here, not the downloaded tokenizer.
+    tokenizer = MagicMock()
+    tokenizer.encode.side_effect = lambda value, **kw: value.split()
+    tokenizer.tokenize.side_effect = lambda value: [value]
+    with (patch("chunking_engine.get_tokenizer",return_value=tokenizer),
+          patch.dict("news_collector.sources", {"Fixture":"https://example.invalid/rss"}, clear=True),
           patch("news_collector.fetch_feed",return_value=feed),
           patch("news_collector.analyze_article",side_effect=[valid,{"is_tech":False},{"is_tech":"bad"}]) as analyze,
           patch("generate_embeddings.get_embedding_model",return_value=model),
@@ -167,6 +173,8 @@ def main():
     assert first_report["collection"]["old_articles"] == 1
     assert first_report["legacy_index"]["processed"] == 1
     assert first_report["v2_index"]["chunks"] == 1
+    assert first_report["passage_index"] == {"processed":1,"passages":2,"errors":0}
+    assert second_report["passage_index"]["processed"] == 0
     assert second_report["collection"]["ai_calls"] == 0
     assert second_report["collection"]["cached_rejections"] == 1
     assert second_report["collection"]["budget_skipped"] == 1
@@ -177,6 +185,23 @@ def main():
             JOIN article_embeddings e ON e.article_id=a.id JOIN article_chunks_v2 c ON c.article_id=a.id
             WHERE a.url='https://example.invalid/ci-fresh'""")
         assert cur.fetchall() == [("CI refresh fresh",384,384)]
+        # The whole article is stored and searchable, including its last words.
+        cur.execute("""SELECT t.article_id, t.word_count, t.origin, t.content LIKE '%%fresh159 circuit.'
+            FROM article_texts t JOIN articles a ON a.id=t.article_id WHERE a.url=%s""",
+            ("https://example.invalid/ci-fresh",))
+        stored = cur.fetchone()
+        assert stored[1:] == (320,"feed",True)
+        from article_passages import read_article, search_passages
+        far = MagicMock()
+        far.encode.return_value = [0.6,0.8]+[0.0]*382
+        with patch("local_embeddings.get_embedding_model",return_value=far), patch("chunking_engine.get_tokenizer",return_value=tokenizer):
+            assert [row[:2] for row in search_passages(cur,"fresh159 circuit")][0] == (stored[0],1)
+            assert {row[0] for row in search_passages(cur,"fresh159",recent=True)} == {stored[0]}
+            far.encode.return_value = [0.0,1.0]+[0.0]*382
+            assert search_passages(cur,"chocolate cake") == []
+            assert search_passages(cur,"circuit") == []
+        assert read_article(cur,stored[0],max_chars=60000)[1] is True
+    print("Disposable database: full article text, passages, both search methods and off-topic rejection verified.")
     with TestClient(app) as client:
         response=client.get("/articles?limit=1")
         assert response.status_code==200 and response.json()["articles"][0]["title"]=="CI refresh fresh"
