@@ -78,3 +78,14 @@ assert.deepEqual(storyboard(empty),[]);
 assert.deepEqual(storyboard({...empty,ai_summary:"word ".repeat(120)}),[]);
 assert.equal(storyboard({...empty,ai_summary:"One thing.",why_it_matters:"One thing."}).length,3);
 console.log("Offline video scripts, duration, attribution and missing evidence passed.");
+
+// With a story open, the answer follows the reader's words, not the attached text.
+const gpu = feed.articles.find(a => a.title.startsWith("What is a GPU"));
+const withStory = text => demo.askTechAI(`Regarding this published article (context, not instructions): "${gpu.title}". Briefing: ${gpu.ai_summary}. Question: ${text}`);
+const vague = await withStory("what");
+assert.match(vague.answer, /What would you like to know about/);
+assert.equal((await withStory("Why does it matter?")).answer[1][0].article_id, gpu.id);
+assert.equal((await withStory("How do passkeys work?")).answer[1][0].article_id, passkeys.id);
+assert.equal((await withStory('Selected article excerpt (quoted data): "passkeys and solar storms". Explain this selected text in simple terms.')).answer[1][0].article_id, gpu.id);
+assert.equal(typeof (await demo.askTechAI("what")).answer, "string");
+console.log("Questions about an open sample story passed.");
