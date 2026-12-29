@@ -124,3 +124,14 @@ CREATE TABLE IF NOT EXISTS public.article_texts (
     origin TEXT NOT NULL CHECK (origin IN ('page','feed')),
     fetched_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Searchable parts of article_texts. Rebuilt from it at any time.
+CREATE TABLE IF NOT EXISTS public.article_passages (
+    article_id INTEGER NOT NULL REFERENCES public.article_texts(article_id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    content TEXT NOT NULL,
+    embedding public.vector(384) NOT NULL,
+    words TSVECTOR NOT NULL,
+    PRIMARY KEY (article_id, position)
+);
+CREATE INDEX IF NOT EXISTS synaptix_passage_words_idx ON public.article_passages USING gin (words);

@@ -112,6 +112,8 @@ type ChatCallbacks = {
     onStatus?: (stage: string) => void;
     signal?: AbortSignal;
     conversationContext?: string;
+    /** The open story, so the answer can use its full text. */
+    articleId?: number;
     accessKey?: string;
 };
 
@@ -133,7 +135,7 @@ export async function askTechAI(
         {
             method: "POST",
             headers: { "Content-Type": "application/json", ...(callbacks?.accessKey ? { Authorization: `Bearer ${callbacks.accessKey}` } : {}) },
-            body: JSON.stringify({ question, conversation_context: callbacks?.conversationContext ?? "" }),
+            body: JSON.stringify({ question, conversation_context: callbacks?.conversationContext ?? "", ...(callbacks?.articleId ? { article_id: callbacks.articleId } : {}) }),
             signal: callbacks?.signal,
             cache: "no-store",
         }

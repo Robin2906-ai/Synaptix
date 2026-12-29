@@ -47,6 +47,16 @@ globalThis.fetch = async (_, options) => {
   return new Response('{"answer":"ok"}');
 };
 assert.equal((await askTechAI("test")).answer, "ok");
+{
+  const inner = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = (url, options) => { bodies.push(JSON.parse(options.body)); return inner(url, options); };
+  await askTechAI("test", {articleId: 7});
+  await askTechAI("test");
+  assert.equal(bodies[0].article_id, 7);
+  assert.ok(!("article_id" in bodies[1]));
+  globalThis.fetch = inner;
+}
 console.log("2 beta access transport tests passed (mock fetch).");
 
 globalThis.fetch = async (url, options) => {

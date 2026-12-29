@@ -60,6 +60,15 @@ For each new story the collector:
 
 An existing database needs `db_setup.py --apply` once to add the table. After that, `backfill_article_text.py` counts older stories without text and `--apply` fetches them. Neither makes AI calls.
 
+### How Ask AI finds an answer
+
+1. `article_passages.py` splits each stored article into passages of up to 200 tokens, on paragraph and sentence boundaries. No text is left out, and neighbours overlap slightly. The news worker indexes new articles. Run `article_passages.py --apply` once after a backfill.
+2. A question is matched against every passage by meaning and by its words, with rare words counting more. The two rankings are combined. Unrelated passages are dropped.
+3. The best passages go to the AI with their neighbours, up to six stories, followed by the briefings of related stories.
+4. With a story open, the AI gets that whole article, up to 60,000 characters. A longer one is given as its opening and best passages.
+
+Stories without stored text are still found by their briefings. The experimental engine (`SYNAPTIX_EXPERIMENTAL_RESEARCH=1`) doesn't use passages. Measurements are in [BENCHMARK.md](BENCHMARK.md).
+
 ## Reading the Daily Briefing
 
 - Hover over the news wire to slow it down. Move away to restore speed. A keyboard focus inside the wire stops it for reading, and a touch or trackpad scroll gives manual control temporarily. Disable **Animate headlines** in Appearance for a stationary wire. The operating system's reduced-motion preference takes priority.

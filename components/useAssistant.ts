@@ -152,6 +152,7 @@ export function useAssistant(articles: Article[]) {
       const result = ready ? { answer: ready } : await askTechAI(context + excerpt + value, {
         signal: controller.signal,
         accessKey: publicMode ? "" : betaKey.trim(),
+        articleId: chatContext?.id,
         onDelta: pacer.update,
         onStatus: setChatPhase,
         conversationContext: fresh(messages).slice(-4)

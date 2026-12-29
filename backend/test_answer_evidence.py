@@ -47,6 +47,12 @@ class NewsIntentTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def setUp(self):
+        # These cover the briefing search. Full articles are tested in test_article_passages.py.
+        full_text = patch.object(research_engine, "full_text_sources", return_value=[])
+        full_text.start()
+        self.addCleanup(full_text.stop)
+
     def test_sources_and_prompt_carry_dates(self):
         with patch.object(research_engine, "retrieve_articles", return_value=[ROW]) as retrieve:
             sources = research_engine.merge_sources([], research_engine.collect_database_sources("Latest AI chips"))
