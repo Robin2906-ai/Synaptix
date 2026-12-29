@@ -94,6 +94,8 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   const [saved, setSaved] = useState<number[]>([]);
   const [company, setCompany] = useState("");
   const [visibleCount, setVisibleCount] = useState(12);
+  // The front page already leads with six stories, so its list starts shorter.
+  const shownCount = visibleCount - (activeNav === "Home" ? 6 : 0);
   const [remoteResults, setRemoteResults] = useState<{ key: string; articles: Article[]; hasMore: boolean; nextOffset: number; error?: string } | null>(null);
   const lastTyped = useRef(0);
   const remoteRequest = useRef<AbortController | null>(null);
@@ -303,7 +305,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   }, [articles, category, sort, remoteKey, currentRemote]);
 
   async function loadMoreStories() {
-    if (feed.length > visibleCount) {
+    if (feed.length > shownCount) {
       setVisibleCount((n) => n + 12);
       return;
     }
@@ -404,7 +406,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     assistant.begin(article, excerpt, prompt);
   }
 
-  const coveragePanels = <CoveragePanels stories={articles.length} topics={topics} companies={companies}
+  const coveragePanels = <CoveragePanels topics={topics} companies={companies}
     onTopic={name => { navigate("Explore"); setCategory(name); }}
     onCompany={name => { navigate("Explore"); setCompany(name); }} />;
 
@@ -538,9 +540,9 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                     open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
                     research={prompt => openAI(undefined, "", prompt)}
                     reference={article => relativeDate(article.published_at, lastChecked)} />}
-                  {activeNav === "Home" && (
-                    <section aria-label="Daily briefing insights" className="daily-insights">
-                      {!featured && <div className="research-panel">
+                  {activeNav === "Home" && !featured && (
+                    <section aria-label="Ask about the news" className="daily-insights">
+                      <div className="research-panel">
                         <form onSubmit={event => {
                           event.preventDefault();
                           const prompt = String(new FormData(event.currentTarget).get("research") ?? "").trim();
@@ -551,8 +553,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                             name="research" required maxLength={5000} />
                           <button type="submit" aria-label="Open research assistant"><Ink name="up" /></button>
                         </form>
-                      </div>}
-                      {coveragePanels}
+                      </div>
                     </section>
                   )}
                   <div className={`dashboard${activeNav === "Home" ? " front-feed" : ""}${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
@@ -583,7 +584,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                         </div>}
 
                         <div className={`news-grid ${activeNav === "Home" ? "editorial-feed" : ""}`} aria-busy={remotePending}>
-                          {feed.slice(0, visibleCount).map((article) => (
+                          {feed.slice(0, shownCount).map((article) => (
                             <StoryCard key={article.id} article={article} reference={lastChecked} bookmarked={saved.includes(article.id)}
                               previewed={filteredPreview ? filteredPreview.id === article.id : undefined}
                               onBookmark={() => toggleSaved(article.id)}
@@ -616,7 +617,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                           ) : <div className="empty-state">No matching articles found.</div>
                         )}
                         {activeNav === "Saved" && saved.length > 200 && <p className="muted">Showing the first 200 saved IDs.</p>}
-                        {(feed.length > visibleCount || currentRemote?.hasMore) && !remotePending && (
+                        {(feed.length > shownCount || currentRemote?.hasMore) && !remotePending && (
                           <button className="load-more" disabled={loadingMore}
                             onClick={() => void loadMoreStories()}>
                             {loadingMore ? "Loading…" : "Load more stories ↓"}

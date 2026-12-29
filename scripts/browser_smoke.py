@@ -121,9 +121,13 @@ def exercise(browser, options, name):
         expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
         page.locator(".mobile-nav" if name == "mobile" else ".magazine-nav").get_by_role("button", name="Home", exact=False).click()
         expect(coverage).to_be_visible()
+        # Coverage charts belong to Explore, not the front page.
+        expect(page.locator(".coverage-meter")).to_have_count(0)
         if name == "desktop":
+            page.locator(".magazine-nav").get_by_role("button", name="Explore", exact=True).click()
             expect(page.locator(".coverage-meter i").first).to_be_visible()
             assert page.locator(".coverage-meter i").first.evaluate("(el) => el.style.width") == "100%"
+            page.locator(".magazine-nav").get_by_role("button", name="Home", exact=True).click()
         # Featured carousel selects actual stories and restores the original,
         # without auto-changing the article under the reader.
         featured = page.locator(".featured-card .card-headline")
@@ -170,6 +174,19 @@ def exercise(browser, options, name):
         expect(visitor.get_by_role("region", name="Indexed coverage")).to_be_visible()
         assert visitor.url == BASE + "/"
         visitor.close()
+        # The reading level swaps the main text, and is remembered.
+        body = page.locator(".reader-section").first
+        expect(body).to_contain_text("The big picture")
+        page.get_by_role("group", name="Reading level").get_by_role("button", name="Simple").click()
+        expect(body).to_contain_text("Explained simply")
+        expect(body).to_contain_text("An example network.")
+        later = context.new_page()
+        later.route("**/api/wire", lambda route: route.fulfill(status=200, json={"headlines":[]}))
+        later.goto(story, wait_until="domcontentloaded")
+        expect(later.locator(".reader-section").first).to_contain_text("Explained simply")
+        later.close()
+        page.get_by_role("group", name="Reading level").get_by_role("button", name="Standard").click()
+        expect(body).to_contain_text("The big picture")
         original = page.get_by_role("region", name="Original source", exact=True)
         expect(original.locator("a")).to_have_attribute("href", "https://example.invalid/cedar")
         original.get_by_role("button", name="Fetch original excerpt").click()
@@ -185,6 +202,7 @@ def exercise(browser, options, name):
         expect(coverage).to_be_visible()
         # The desktop coverage rail opens the same category in Explore.
         if name == "desktop":
+            page.locator(".magazine-nav").get_by_role("button", name="Explore", exact=True).click()
             page.get_by_role("button", name="Browse Semiconductors, 1 loaded stories").click()
             expect(page.locator(".category-tabs").get_by_role("button", name="Semiconductors", exact=True)).to_have_attribute("aria-pressed", "true")
             expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
@@ -233,6 +251,7 @@ def exercise(browser, options, name):
         check_columns()
         page.get_by_role("button", name="Explore stories", exact=True).click()
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Top covered topics", exact=True)).to_be_visible()
         check_columns()
         nav.get_by_role("button", name="Companies", exact=True).click()
         expect(page.locator(".company-card")).to_have_count(2)
@@ -280,7 +299,13 @@ def exercise(browser, options, name):
 
         # Exercise contextual chat and a rendered citation, using a local mock.
         page.get_by_role("button", name="Ask AI about this story", exact=False).click()
-        expect(page.get_by_label("Referenced article").get_by_role("heading", name=TITLE)).to_be_visible()
+        reference = page.get_by_label("Referenced article")
+        expect(page.locator(".context-bar")).to_contain_text(TITLE)
+        if name == "desktop":
+            expect(reference.get_by_role("heading", name=TITLE)).to_be_visible()
+        else:
+            expect(reference).to_be_hidden()
+            expect(page.get_by_placeholder("Ask a technology question...")).to_be_in_viewport()
         page.locator("#beta-access-key").fill(KEY)
         page.get_by_placeholder("Ask a technology question...").fill(QUESTION)
         page.get_by_role("button", name="Send question").click()
@@ -292,6 +317,11 @@ def exercise(browser, options, name):
         expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
         expect(page.locator(".source-list").get_by_role("button", name=TITLE, exact=False)).to_be_visible()
         assert len(mock_calls) == 1 and progress_seen
+        if name == "mobile":
+            # An answer keeps the chat in view; choosing a source opens its story.
+            expect(reference).to_be_hidden()
+            page.locator(".source-list").get_by_role("button", name=TITLE, exact=False).click()
+            expect(reference.get_by_role("heading", name=TITLE)).to_be_in_viewport()
         expect(page.get_by_role("progressbar", name="Generating response")).to_have_count(0)
 
         # Only the completed conversation survives reload. Credentials stay in memory.
@@ -598,8 +628,8 @@ def exercise_reel(browser, options, name):
         expect(page.locator(".front-feed .right-rail")).to_have_count(0)
         expect(page.locator(".front-feed .news-card")).to_have_count(2)
         expect(page.locator(".spotlight-deck input")).to_have_count(1)
-        expect(page.locator(".spotlight-deck + .daily-insights + .front-feed")).to_have_count(1)
-        expect(page.get_by_role("heading", name="Top covered topics", exact=True)).to_have_count(1)
+        expect(page.locator(".spotlight-deck + .front-feed")).to_have_count(1)
+        expect(page.get_by_role("heading", name="Top covered topics", exact=True)).to_have_count(0)
         if name == "desktop":
             # The shortcut rail and impact ranking belong to Explore.
             page.locator(".magazine-nav").get_by_role("button", name="Explore", exact=True).click()

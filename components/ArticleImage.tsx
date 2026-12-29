@@ -21,7 +21,7 @@ export default function ArticleImage({ article, priority = false, compact = fals
   const url = imageUrl(article.image_url);
   let publisher = article.source;
   try { publisher = new URL(article.url).hostname.replace(/^www\./, ""); } catch { /* use source label */ }
-  const fallback = ["deck-photo", "card-photo", "queue-photo"].includes(className)
+  const fallback = ["deck-photo", "card-photo", "queue-photo", "reader-photo"].includes(className)
     ? <span className={`article-media ${className.replace("-photo", "-print")}`} aria-hidden="true"><StoryArt article={article} large={priority} /></span>
     : null;
   return url ? <PublisherPhoto fallback={fallback} key={url} url={url} source={publisher} priority={priority} compact={compact} className={className} /> : fallback;

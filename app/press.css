@@ -23,7 +23,7 @@
 .editorial-masthead h1 {font-size:clamp(46px,4.1vw,68px);font-weight:670;margin-top:8px}
 .editorial-masthead h1 > span {color:var(--text);font-family:var(--paper-type)}
 .edition-byline {font-size:12px}
-.edition-date b {text-transform:uppercase;letter-spacing:.1em;font-size:10px;color:var(--accent)}
+.edition-date b {text-transform:uppercase;letter-spacing:.1em;font-size:12px;color:var(--accent)}
 .edition-bars i {border-radius:1px}
 .filter-bar, .editorial-home .filter-bar {border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:9px 0;margin-bottom:26px}
 .category-tabs .tab-track {gap:3px}
@@ -44,7 +44,7 @@
 .magazine-cover .deck-print {inset:0}
 .magazine-cover .deck-photo figcaption {top:auto;bottom:10px;right:10px;left:auto}
 .deck-meta {padding:0;margin:0 0 16px}
-.magazine-cover .deck-meta > span {color:var(--accent);background:none;backdrop-filter:none;padding:0;border:0;font:650 11px/1.35 var(--editorial-heading);text-transform:uppercase;letter-spacing:.105em;max-width:100%}
+.magazine-cover .deck-meta > span {color:var(--accent);background:none;backdrop-filter:none;padding:0;border:0;font:650 12px/1.35 var(--editorial-heading);text-transform:uppercase;letter-spacing:.105em;max-width:100%}
 .magazine-cover .deck-meta > span::before {content:"";display:inline-block;width:7px;height:7px;margin:0 8px 1px 0;background:currentColor}
 .magazine-cover .deck-meta button {position:absolute;z-index:2;right:14px;top:14px;width:37px;height:37px;background:#131315a6;backdrop-filter:blur(10px)}
 .magazine-cover .deck-meta button:hover {background:#000}
@@ -152,8 +152,8 @@
   .workspace-content.wide-edition {padding-top:18px}
   .editorial-masthead {margin-bottom:13px}
   .editorial-masthead h1 {font-size:clamp(32px,8.5vw,46px)}
-  .edition-byline {font-size:11px}
-  .edition-date b {font-size:9px}
+  .edition-byline {font-size:12px}
+  .edition-date b {font-size:12px}
   .category-tabs .tab-track button {padding:5px 10px}
   .filter-bar,.editorial-home .filter-bar {gap:4px;padding-block:6px;margin-bottom:16px}
   .filter-bar select {font-size:12px;padding:0 4px;max-width:102px}
@@ -162,7 +162,7 @@
   .magazine-cover .deck-meta {margin:17px 0 11px}
   .magazine-cover .deck-meta button {top:10px;right:10px}
   .magazine-cover .deck-meta .focus-toggle {right:54px}
-  .magazine-cover .deck-meta > span {font-size:10px}
+  .magazine-cover .deck-meta > span {font-size:12px}
   .deck-lead .magazine-cover .card-headline {font-size:clamp(30px,8vw,42px)}
   .deck-lead .magazine-cover .card-headline[data-long=true] {font-size:clamp(26px,6.6vw,36px)}
   .magazine-cover .deck-lead-content {gap:10px}
@@ -204,7 +204,7 @@
 }
 .company-feature {display:grid;grid-template-columns:30% minmax(0,1fr);align-items:center;text-align:left;gap:clamp(20px,2.1vw,36px);width:100%;padding:22px 0;background:none;color:var(--text);border:0;border-bottom:1px solid var(--border)}
 .company-feature .article-media {display:block;width:100%;height:auto;aspect-ratio:1.55;border-radius:6px;max-height:228px}
-.company-feature small {font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.company-feature small {font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 .company-feature strong {display:block;font:650 clamp(25px,2.25vw,40px)/1.07 var(--editorial-heading);letter-spacing:-.043em;max-width:25ch;overflow-wrap:anywhere;margin:11px 0 16px}
 .company-feature:hover strong {color:var(--accent)}
 .company-feature > span > span {display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}
@@ -223,8 +223,8 @@
   .company-feature {grid-template-columns:29% 1fr;gap:14px;padding-block:16px}
   .company-feature .article-media {aspect-ratio:.86}
   .company-feature strong {font-size:19px;margin:6px 0 9px}
-  .company-feature small {font-size:10px}
-  .company-feature > span > span {font-size:11px;gap:5px}
+  .company-feature small {font-size:12px}
+  .company-feature > span > span {font-size:12px;gap:5px}
   .company-feature svg {display:none}
 }
 @media(prefers-reduced-motion:reduce) {
@@ -368,3 +368,73 @@
 .policy ul {padding-left:22px;list-style:disc}
 .policy li {margin-bottom:8px}
 @media(max-width:900px){.site-footer {padding-bottom:100px}}
+
+/* One voice throughout: story headlines in the paper face, topics in red. */
+:root {--rubric:#b32620;--rule:1px solid var(--border)}
+:root[data-theme=dark] {--rubric:#ff8e7c}
+.reader h1,.reader-section h2,.article-preview h2,.news-grid .editorial-card .card-headline,.headline-rail li strong,.company-feature strong,.related-row strong {
+  font-family:var(--paper-type);font-weight:700;letter-spacing:-.025em;
+}
+.reader h1 {font-size:clamp(32px,4vw,52px);line-height:1.08;letter-spacing:-.035em;text-wrap:pretty}
+.news-grid .editorial-card .card-headline {font-size:clamp(21px,1.75vw,25px);line-height:1.16}
+.category-label,.editorial-card .category-label,.company-feature small {
+  color:var(--rubric);font:625 14px/1.35 var(--editorial-heading);letter-spacing:-.01em;text-transform:none;
+}
+.category-label::before {
+  content:"";display:inline-block;vertical-align:middle;background:currentColor;width:.85em;height:.85em;margin:0 .45em .13em 0;
+  clip-path:polygon(0 42%,100% 42%,100% 58%,0 58%,0 42%,42% 42%,42% 0,58% 0,58% 100%,42% 100%,42% 42%);transform:rotate(-25deg);
+}
+
+.reader .muted {font-size:13px}
+.reader-print {display:block;aspect-ratio:16/8.6;width:100%;max-height:400px;border-radius:2px;margin:20px 0}
+.reader-actions {align-items:center;gap:10px;margin:20px 0 26px}
+.reader-actions .read-aloud {display:contents}
+.reader-actions button {min-height:44px}
+.reader-actions .primary-button {display:inline-flex;align-items:center;gap:8px;order:1}
+.reader-actions .read-aloud > button {order:2}
+.reader-actions .icon-action {order:3;display:inline-grid;place-items:center;width:44px;padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px}
+.reader-actions .icon-action:hover:not(:disabled) {background:var(--soft);color:var(--text);border-color:var(--hover-border)}
+.reader-actions .reading-speed {order:4;width:auto;font-size:13px}
+.reader-actions .reading-speed[open] {flex-basis:100%}
+.reader-actions .reading-speed summary {font-size:13px;padding:12px 4px}
+.reader-actions .action-note,.reader-actions .read-aloud > small {order:5;font-size:14px;color:var(--secondary)}
+.reader-actions .action-note:empty {display:none}
+.reading-level {display:inline-flex;padding:4px;margin-bottom:20px;background:var(--soft);border-radius:10px}
+.reading-level button {min-height:44px;padding:0 20px;border:0;border-radius:7px;background:none;color:var(--secondary);font-size:15px;font-weight:600}
+.reading-level button[aria-pressed=true] {background:var(--action);color:var(--action-text)}
+
+.context-bar .context-story {flex:1;min-width:0;padding:0;text-align:left;font-size:14px;line-height:1.4;color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.context-bar .context-story:hover {text-decoration:underline}
+@media(max-width:1050px) {.chat-preview-rail.quiet {display:none}}
+
+@media(max-width:760px) {
+  .reader {padding:22px 18px}
+  .reader-actions .primary-button,.reader-actions .read-aloud > button {flex:1 1 auto;justify-content:center}
+  .ai-header {padding-bottom:14px}
+  .messages {padding:18px 0;min-height:0}
+  /* Touch areas of 44px. Compact chips keep their look and grow invisibly. */
+  .back-button,.site-footer a,.lens-switch button,.magazine-brief .lens-switch button,.card-headline,.firm-controls button,.firm-row .follow,
+  .editorial-card .card-footer button,.paper-layout .magazine-brief .deck-actions button,.magazine-brand,.filter-bar select,.category-tabs .tab-track button,.reading-speed summary,.digest-audio button {min-height:44px}
+  .back-button {margin-bottom:10px}
+  .site-footer a {display:inline-flex;align-items:center}
+  .context-bar > button:last-child,.preview-close {min-width:44px;min-height:44px}
+  .context-bar {padding:4px 4px 4px 14px}
+  .editorial-card .card-tags {row-gap:22px}
+  .editorial-card .card-tags button {position:relative}
+  .editorial-card .card-tags button::after {content:"";position:absolute;inset:-11px -2px}
+  .firm-controls label,.firm-controls input,.preview-actions button {min-height:44px}
+  .firm-controls label {padding-block:0}
+  .reader-print,.reader-photo {aspect-ratio:2.1;margin:16px 0}
+  .header .header-refresh,.header .theme-button,.heart-button,.magazine-cover .deck-meta button,.deck-controls button {min-width:44px;min-height:44px}
+  .hold-confirm,.global-search,.research-panel button,.reader-actions .icon-action {min-height:44px}
+  .research-panel button {min-width:44px}
+  .magazine-cover .deck-meta .focus-toggle {right:62px}
+}
+/* The charts left the front page, so Explore shows them below its stories on small screens. */
+@media(max-width:1150px) {
+  .dashboard:not(.directory,.search-results) > .right-rail:not(.has-search-preview) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px;margin-top:28px}
+  .dashboard:not(.directory) > .right-rail .ai-promo {display:none}
+  .right-rail .coverage-row {display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%}
+  .right-rail .coverage-row :is(.coverage-row-label,.coverage-meter) {width:100%}
+  .right-rail .coverage-row-label {display:flex;justify-content:space-between;font-size:14px}
+}

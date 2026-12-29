@@ -92,7 +92,7 @@ Mocked automated tests do not require paid API calls. See [December 24 developme
 
 ## Privacy and research
 
-The server does not store chat messages or search queries. The browser keeps up to 50 completed chat exchanges for 24 hours each, plus bookmark IDs, the theme and the headline animation setting. New chat clears the conversation. The gateway holds visitor IP addresses in memory for rate limiting and does not log them. The in-app `/privacy` and `/terms` pages describe this to readers; have them reviewed before a public launch and set `SYNAPTIX_CONTACT_EMAIL`. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
+The server does not store chat messages or search queries. The browser keeps up to 50 completed chat exchanges for 24 hours each, plus bookmark IDs, the theme, the reading level and the headline animation setting. New chat clears the conversation. The gateway holds visitor IP addresses in memory for rate limiting and does not log them. The in-app `/privacy` and `/terms` pages describe this to readers; have them reviewed before a public launch and set `SYNAPTIX_CONTACT_EMAIL`. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
 
 ## Release operations
 
