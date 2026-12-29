@@ -45,7 +45,18 @@ is preferable to running a public site from a personal Mac. Check port availabil
 and existing services before binding 80/443. Do not buy or create a service on
 the basis of this document. Do not share real secrets in Git, chat or screenshots.
 
-After the reviewed release commit is checked out on the server:
+After the reviewed release commit is checked out on the server, the guided script
+asks for the domain, emails and OpenAI key, generates the other secrets, and
+checks the result without starting anything:
+
+```bash
+bash deploy/setup_public.sh
+```
+
+Once the sign-off in section 3 is complete, `bash deploy/setup_public.sh --start`
+asks for confirmation, then builds and starts the site, HTTPS and the news worker.
+The rest of this section describes the same setup by hand.
+
 
 ```bash
 umask 077
