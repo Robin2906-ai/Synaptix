@@ -2,6 +2,7 @@ import { readTime } from "../lib/readTime";
 import type { Article, SourceArticle } from "../lib/api";
 import ReadAloud from "./ReadAloud";
 import ArticleImage from "./ArticleImage";
+import BasisNote from "./BasisNote";
 
 export function safeLink(url: string) {
   try {
@@ -41,6 +42,7 @@ export default function ArticlePreview({ article, source, onRead, onAsk, onClose
       <h2>{title}</h2>
       <p className="muted">{article?.source ?? source?.source}
         {article?.published_at ? ` · ${new Date(article.published_at).toLocaleDateString()}` : ""}{article && ` · ${readTime(article)}`}</p>
+      {article && <BasisNote article={article} />}
       {loading && <p role="status">Loading story context…</p>}
       {article && <>
         <p>{article.ai_summary ?? article.beginner_explanation ?? "No summary available."}</p>

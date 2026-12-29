@@ -1,0 +1,684 @@
+
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { publisherHeadlines, type WireItem } from "../lib/api";
+import Ink, { Logomark } from "./Ink";
+import CompanyIndex from "./CompanyIndex";
+import ArticlePreview from "./ArticlePreview";
+import ArticleReader from "./ArticleReader";
+import AssistantView from "./AssistantView";
+import CoveragePanels from "./CoveragePanels";
+import EditionMasthead from "./EditionMasthead";
+import HeadlineRail from "./HeadlineRail";
+import SiteFooter from "./SiteFooter";
+import StoryCard from "./StoryCard";
+import { useAssistant } from "./useAssistant";
+import { relativeDate, timestamp } from "../lib/dates";
+import { SITE_TITLE, storyIdFrom, storyPath } from "../lib/site";
+import ThemeControl from "./ThemeControl";
+import NewsReel from "./NewsReel";
+import SpotlightDeck from "./SpotlightDeck";
+import { FeedSkeleton, GlideTabs, MagneticButton } from "./MotionControls";
+import {
+  getArticles,
+  getNewsHealth,
+  type NewsHealth,
+  getArticle,
+  searchNews,
+  type NewsSearchRequest,
+  type Article,
+  sampleMode,
+} from "../lib/edition";
+
+const bookmarkKey = sampleMode ? "synaptix-demo-bookmarks" : "synaptix-bookmarks";
+
+const navigation = [
+  { label: "Home", icon: "home" },
+  { label: "Explore", icon: "explore" },
+  { label: "Companies", icon: "company" },
+  { label: "AI Assistant", icon: "ai" },
+  { label: "Saved", icon: "heart" },
+] as const;
+
+export default function SynaptixApp({ initialArticle = null }: { initialArticle?: Article | null }) {
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchPanel = useRef<HTMLElement>(null);
+
+  function previewResult(article: Article) {
+    setSearchPreview(article);
+    // Wait until the updated details element has mounted, including after a
+    // previously collapsed preview. Do not steal focus while typing a query.
+    requestAnimationFrame(() => {
+      const rail = searchPanel.current;
+      if (!rail) return;
+      const preview = rail.querySelector("details");
+      if (preview) preview.open = true;
+      rail.scrollTop = 0;
+      if (window.matchMedia("(max-width: 1050px)").matches) {
+        preview?.querySelector("summary")?.focus({ preventScroll: true });
+        rail.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      }
+    });
+  }
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInput.current?.focus();
+        searchInput.current?.select();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey) return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input,textarea,select"))) return;
+      if (event.key === "/") {
+        event.preventDefault();
+        searchInput.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+  const [articles, setArticles] = useState<Article[]>([]);
+  const assistant = useAssistant(articles);
+  const [activeNav, setActiveNav] = useState("Home");
+  const [category, setCategory] = useState("All");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<"latest" | "impact">("latest");
+  const [featuredId, setFeaturedId] = useState<number | null>(null);
+  const [motionPlaying, setMotionPlaying] = useState(true);
+  const [selected, setSelected] = useState<Article | null>(initialArticle);
+  const selectedId = useRef<number | null>(initialArticle?.id ?? null);
+  const articlesRef = useRef<Article[]>([]);
+  const [saved, setSaved] = useState<number[]>([]);
+  const [company, setCompany] = useState("");
+  const [visibleCount, setVisibleCount] = useState(12);
+  const [remoteResults, setRemoteResults] = useState<{ key: string; articles: Article[]; hasMore: boolean; nextOffset: number; error?: string } | null>(null);
+  const lastTyped = useRef(0);
+  const remoteRequest = useRef<AbortController | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [searchRevision, setSearchRevision] = useState(0);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [wire, setWire] = useState<WireItem[]>([]);
+  const wireRequest = useRef<AbortController | null>(null);
+  const [searchPreview, setSearchPreview] = useState<Article | null>(null);
+  const [lastChecked, setLastChecked] = useState<Date | null>(null);
+  const [newsHealth, setNewsHealth] = useState<NewsHealth | null>(null);
+  const healthRequest = useRef<AbortController | null>(null);
+  const [refreshError, setRefreshError] = useState("");
+  const loadingRef = useRef(false);
+  const indexedIds = useRef<Set<number> | null>(null);
+  const [newStoryCount, setNewStoryCount] = useState(0);
+
+  const loadNews = useCallback(async (silent = false) => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    if (!sampleMode) {
+      wireRequest.current?.abort();
+      const request = new AbortController();
+      wireRequest.current = request;
+      void publisherHeadlines(request.signal).catch(() => []).then(items => {
+        if (!request.signal.aborted) setWire(items);
+      });
+    }
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
+    try {
+      const result = await getArticles(100);
+      const latestArticles = result.articles ?? [];
+      if (indexedIds.current) {
+        const previous = indexedIds.current;
+        setNewStoryCount(latestArticles.filter(article => !previous.has(article.id)).length);
+      }
+      indexedIds.current = new Set(latestArticles.map(article => article.id));
+      setArticles(latestArticles);
+      setLastChecked(new Date());
+      healthRequest.current?.abort();
+      const controller = new AbortController();
+      healthRequest.current = controller;
+      // This separate, nonblocking check distinguishes indexed-feed polling
+      // from actual scheduled source collection.
+      void getNewsHealth(controller.signal).then((status) => {
+        if (!controller.signal.aborted) setNewsHealth(status);
+      }).catch(() => {
+        if (!controller.signal.aborted) setNewsHealth(null);
+      });
+      setRefreshError("");
+      setError("");
+    } catch {
+      if (silent) setRefreshError("Feed refresh failed. Showing previously loaded stories.");
+      else setError("Unable to connect to the Synaptix backend.");
+    } finally {
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  }, [setLoading, setError, setArticles, setWire]);
+
+  useEffect(() => {
+    selectedId.current = selected?.id ?? null;
+    articlesRef.current = articles;
+  }, [selected, articles]);
+
+  useEffect(() => {
+    document.title = selected ? `${selected.title} — Synaptix` : SITE_TITLE;
+  }, [selected]);
+
+  // Show the story named by the address: after Back or Forward, or when this
+  // page is restored on a story address without the story itself.
+  useEffect(() => {
+    let request: AbortController | undefined;
+    async function follow() {
+      request?.abort();
+      const id = storyIdFrom(window.location.pathname);
+      if (id === selectedId.current) return;
+      if (id === null) { setSelected(null); return; }
+      setActiveNav(old => old === "AI Assistant" ? "Home" : old);
+      const loaded = articlesRef.current.find(article => article.id === id);
+      if (loaded) { setSelected(loaded); return; }
+      const controller = request = new AbortController();
+      try {
+        const article = await getArticle(id, controller.signal);
+        if (!controller.signal.aborted) setSelected(article);
+      } catch {
+        if (controller.signal.aborted) return;
+        setSelected(null);
+        window.history.replaceState(null, "", "/");
+      }
+    }
+    const initial = window.setTimeout(follow, 0);
+    window.addEventListener("popstate", follow);
+    return () => {
+      window.clearTimeout(initial);
+      window.removeEventListener("popstate", follow);
+      request?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    const initialLoad = window.setTimeout(() => {
+      void loadNews();
+      try {
+        setMotionPlaying(localStorage.getItem("synaptix-wire") !== "off");
+        const stored = JSON.parse(localStorage.getItem(bookmarkKey) ?? "[]");
+        if (Array.isArray(stored)) setSaved(stored.filter((id) => typeof id === "number"));
+      } catch {
+        // Ignore unavailable or invalid local storage.
+      }
+    }, 0);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadNews(true);
+    }, 60_000);
+
+    return () => {
+      window.clearTimeout(initialLoad);
+      window.clearInterval(timer);
+      healthRequest.current?.abort();
+      wireRequest.current?.abort();
+    };
+  }, [loadNews]);
+
+  const categories = useMemo(
+    () => [
+      "All",
+      ...Array.from(
+        new Set(
+          articles
+            .map((a) => a.category)
+            .filter((c): c is string => Boolean(c))
+        )
+      ),
+    ],
+    [articles]
+  );
+
+  const companies = useMemo(() => {
+    const counts: Record<string, number> = {};
+
+    articles.forEach((article) => {
+      new Set(article.companies).forEach((name) => {
+        counts[name] = (counts[name] ?? 0) + 1;
+      });
+    });
+
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [articles]);
+
+  const topics = useMemo(() => {
+    const counts: Record<string, number> = {};
+
+    articles.forEach((article) => {
+      if (article.category) {
+        counts[article.category] =
+          (counts[article.category] ?? 0) + 1;
+      }
+    });
+
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [articles]);
+
+  const remoteKey = activeNav === "Explore" || activeNav === "Saved"
+    ? JSON.stringify({
+        query: search.trim(), company, category, sort,
+        ...(activeNav === "Saved" ? {ids: saved.slice(0, 200)} : {}),
+      } satisfies NewsSearchRequest)
+    : "";
+  const currentRemote = remoteKey && remoteResults?.key === remoteKey ? remoteResults : null;
+  const remotePending = !!remoteKey && !currentRemote;
+  const remoteError = currentRemote?.error;
+
+  useEffect(() => {
+    if (!remoteKey) return;
+    const controller = new AbortController();
+    remoteRequest.current?.abort();
+    remoteRequest.current = controller;
+    // Debounce typing; no paid AI calls are involved.
+    const timer = window.setTimeout(async () => {
+      setLoadingMore(false);
+      try {
+        const result = await searchNews({ ...JSON.parse(remoteKey), limit: 50, offset: 0 }, controller.signal);
+        if (!controller.signal.aborted) setRemoteResults({key: remoteKey, articles: result.articles, hasMore: result.has_more, nextOffset: result.articles.length});
+      } catch {
+        if (!controller.signal.aborted) setRemoteResults({key: remoteKey, articles: [], hasMore: false, nextOffset: 0, error: "News search unavailable. Please retry."});
+      }
+    }, Math.max(0, lastTyped.current + 145 - performance.now()));
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+      remoteRequest.current?.abort();
+    };
+  }, [remoteKey, searchRevision]);
+
+  const filtered = useMemo(() => {
+    if (remoteKey) return currentRemote?.articles ?? [];
+    return articles.filter((article) => category === "All" || article.category === category)
+      .sort((a, b) => sort === "impact"
+        ? b.importance - a.importance || timestamp(b.published_at) - timestamp(a.published_at)
+        : timestamp(b.published_at) - timestamp(a.published_at));
+  }, [articles, category, sort, remoteKey, currentRemote]);
+
+  async function loadMoreStories() {
+    if (feed.length > visibleCount) {
+      setVisibleCount((n) => n + 12);
+      return;
+    }
+    if (!currentRemote?.hasMore || loadingMore || !remoteKey) return;
+    const controller = new AbortController();
+    remoteRequest.current?.abort();
+    remoteRequest.current = controller;
+    setLoadingMore(true);
+    try {
+      const result = await searchNews({ ...JSON.parse(remoteKey), limit: 50, offset: currentRemote.nextOffset }, controller.signal);
+      if (controller.signal.aborted) return;
+      setRemoteResults((old) => old?.key === remoteKey ? {
+        key: remoteKey,
+        articles: Array.from(new Map([...old.articles, ...result.articles].map(a => [a.id, a])).values()),
+        hasMore: result.has_more && old.nextOffset + result.articles.length <= 10000,
+        nextOffset: old.nextOffset + result.articles.length,
+      } : old);
+      setVisibleCount((n) => n + 12);
+    } catch {
+      if (!controller.signal.aborted) setRemoteResults((old) => old?.key === remoteKey
+        ? {...old, error: "Unable to load additional stories. Please retry."} : old);
+    } finally {
+      if (!controller.signal.aborted) setLoadingMore(false);
+    }
+  }
+
+  const featuredCandidates = activeNav === "Home" && category === "All" && !search && !company
+    ? (() => {
+        const newest = filtered.slice(0, 6);
+        // Prefer a real publisher photograph in the opening edition, while
+        // retaining the five newest stories and keeping all others in the feed.
+        if (!newest.some(article => article.image_url)) {
+          const photographed = filtered.slice(6, 15).find(article => article.image_url);
+          if (photographed) return [...newest.slice(0, 5), photographed];
+        }
+        return newest;
+      })()
+    : [];
+  const featured = featuredCandidates.find(article => article.id === featuredId) ?? featuredCandidates.find(article => !!article.image_url) ?? featuredCandidates[0] ?? null;
+  const featuredIndex = featured ? featuredCandidates.findIndex(article => article.id === featured.id) : 0;
+
+  const filteredPreview = search.trim() && activeNav === "Explore"
+    ? filtered.find((a) => a.id === searchPreview?.id) ?? filtered[0] ?? null
+    : null;
+
+  const feed = featured ? filtered.filter(a => !featuredCandidates.some(candidate => candidate.id === a.id)) : filtered;
+
+  const directory = activeNav === "Companies";
+  const companyStories = useMemo(() => articles.filter(a => a.companies.length > 0), [articles]);
+  const suggestions = activeNav === "Saved" && saved.length === 0;
+  const shortcuts = directory ? companyStories
+    : suggestions || activeNav === "Home" ? articles : filtered;
+
+  function navigate(label: string) {
+    setActiveNav(label);
+    setFeaturedId(null);
+    setSearchPreview(null);
+    closeArticle();
+    setCategory("All");
+    setCompany("");
+    setSearch("");
+    setVisibleCount(12);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function toggleSaved(id: number) {
+    const updated = saved.includes(id)
+      ? saved.filter((value) => value !== id)
+      : [...saved, id];
+
+    setSaved(updated);
+
+    try {
+      localStorage.setItem(
+        bookmarkKey,
+        JSON.stringify(updated)
+      );
+    } catch {
+      // Bookmarks remain available for this session.
+    }
+  }
+
+  // Each story has its own address. The history entry changes without a page
+  // load; popstate below follows the browser's Back and Forward buttons.
+  function openArticle(article: Article) {
+    setSelected(article);
+    if (storyIdFrom(window.location.pathname) !== article.id) window.history.pushState(null, "", storyPath(article.id));
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+
+  function closeArticle() {
+    setSelected(null);
+    if (storyIdFrom(window.location.pathname) !== null) window.history.pushState(null, "", "/");
+  }
+
+  function openAI(article?: Article, excerpt = "", prompt = "") {
+    navigate("AI Assistant");
+    assistant.begin(article, excerpt, prompt);
+  }
+
+  const coveragePanels = <CoveragePanels stories={articles.length} topics={topics} companies={companies}
+    onTopic={name => { navigate("Explore"); setCategory(name); }}
+    onCompany={name => { navigate("Explore"); setCompany(name); }} />;
+
+  const showTicker = activeNav === "Home" && !selected && category === "All" && (wire.length > 0 || (!loading && !error && articles.length > 0));
+
+  return (
+    <main id="edition-start" className={`synaptix-app ${showTicker ? "has-news-ticker" : ""}`}>
+      <section className="workspace">
+        <header className="header magazine-header">
+          <div className="magazine-header-inner">
+            <button className="magazine-brand" onClick={() => navigate("Home")} aria-label="Synaptix home">
+              <Logomark /><strong>Synaptix</strong>
+            </button>
+            <nav className="magazine-nav" aria-label="Main navigation">
+              {navigation.filter(item => item.label !== "AI Assistant").map(item => <button key={item.label} aria-current={activeNav === item.label ? "page" : undefined}
+                onClick={() => navigate(item.label)}>
+                {item.label}
+                {item.label === "Saved" && saved.length > 0 && <small>{saved.length}</small>}
+              </button>)}
+            </nav>
+          <div className="global-search" data-filled={!!search.trim()}>
+            <Ink name="search" size={17} />
+            <input ref={searchInput} aria-keyshortcuts="/ Meta+k Control+k"
+              placeholder="Search"
+              onKeyDown={event => {
+                if (event.key === "Escape") {
+                  if (search) { setSearch(""); setSearchPreview(null); }
+                  else event.currentTarget.blur();
+                }
+              }}
+              value={search}
+              maxLength={250}
+              aria-label="Search news"
+              onChange={(event) => {
+                window.scrollTo({ top: 0, behavior: "instant" });
+                setActiveNav("Explore");
+                closeArticle();
+                setCompany("");
+                setCategory("All");
+                lastTyped.current = event.target.value.trim() ? performance.now() : 0;
+                setSearch(event.target.value);
+                setSearchPreview(null);
+                setVisibleCount(12);
+              }}
+            />
+            {search
+              ? <button className="search-clear" aria-label="Clear search" onClick={() => {setSearch(""); setSearchPreview(null); searchInput.current?.focus();}}><Ink name="close" size={16}/></button>
+              : <kbd aria-hidden="true">⌘ K</kbd>}
+          </div>
+
+          <button
+            className="header-refresh motion-refresh"
+            type="button" data-busy={loading} aria-busy={loading}
+            title="Refresh news" aria-label={loading ? "Refreshing news" : "Refresh news"}
+            onClick={() => void loadNews()}
+            disabled={loading}
+          >
+            {loading ? <span className="progress-track" aria-hidden="true"><i /></span> : <Ink name="refresh" size={20} />}
+          </button>
+
+          <ThemeControl animate={motionPlaying} onAnimate={enabled => {
+            setMotionPlaying(enabled);
+            try { localStorage.setItem("synaptix-wire", enabled ? "on" : "off"); } catch { /* Session only */ }
+          }} />
+          <MagneticButton className="header-ask" aria-label="Ask Synaptix AI Assistant" onClick={() => openAI()}>
+            <Ink name="ai" /> Ask Synaptix
+          </MagneticButton>
+          </div>
+        </header>
+
+        {showTicker && <NewsReel wire={wire} articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
+          playing={motionPlaying} />}
+        <div className={`workspace-content ${selected || activeNav === "AI Assistant" ? "" :
+          activeNav === "Home" ? "wide-edition editorial-home" : "wide-edition archive-edition"}`}>
+          {activeNav === "AI Assistant" ? (
+            <AssistantView assistant={assistant} onRead={article => { navigate("Explore"); openArticle(article); }} />
+          ) : selected ? (
+            <ArticleReader key={selected.id} article={selected} articles={articles} saved={saved.includes(selected.id)}
+              onBack={closeArticle} onSave={() => toggleSaved(selected.id)} onAsk={openAI} onOpen={openArticle} />
+          ) : (
+            <>
+              {activeNav === "Home" ? (
+                <EditionMasthead articles={articles} lastChecked={lastChecked} newsHealth={newsHealth} newStoryCount={newStoryCount}
+                  refreshError={refreshError} sample={sampleMode} explore={() => navigate("Explore")} />
+              ) : <div className="page-heading">
+                <div className="heading-copy"><h1>{activeNav}</h1><p>{activeNav === "Saved" ? "Your personal reading collection." : activeNav === "Companies" ? "Track the companies and organizations behind the news." : "Explore the world of technology."}</p></div>
+
+              </div>}
+
+              {activeNav !== "Home" && refreshError && <p className="feed-freshness" role="status">{refreshError}</p>}
+              {loading ? (
+                <FeedSkeleton featured={activeNav === "Home"} />
+              ) : error ? (
+                <div className="empty-state">
+                  <p>{error}</p>
+                  <button className="primary-button" onClick={() => void loadNews()}>
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {!directory && <>
+                    <div className="filter-bar">
+                      <GlideTabs categories={categories} active={category} onChange={(name) => {
+                        setCategory(name);
+                        setVisibleCount(12);
+                      }} />
+
+                      <select
+                        value={sort}
+                        onChange={(event) => {
+                          setSort(event.target.value === "impact" ? "impact" : "latest");
+                          setFeaturedId(null);
+                          setVisibleCount(12);
+                        }}
+                        aria-label="Sort articles"
+                      >
+                        <option value="latest">Latest first</option>
+                        <option value="impact">Highest impact</option>
+                      </select>
+                    </div>
+
+                    {company && (
+                      <div className="context-bar">
+                        <span>Company: {company}</span>
+                        <button onClick={() => setCompany("")}>×</button>
+                      </div>
+                    )}
+                  </>}
+                  {featured && <SpotlightDeck articles={featuredCandidates} index={featuredIndex} select={setFeaturedId} motionEnabled={motionPlaying}
+                    open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
+                    research={prompt => openAI(undefined, "", prompt)}
+                    reference={article => relativeDate(article.published_at, lastChecked)} />}
+                  {activeNav === "Home" && (
+                    <section aria-label="Daily briefing insights" className="daily-insights">
+                      {!featured && <div className="research-panel">
+                        <form onSubmit={event => {
+                          event.preventDefault();
+                          const prompt = String(new FormData(event.currentTarget).get("research") ?? "").trim();
+                          if (prompt) openAI(undefined, "", prompt);
+                        }}>
+                          <Ink name="ai" size={18} />
+                          <input aria-label="Ask about these stories" placeholder="Ask about these stories…"
+                            name="research" required maxLength={5000} />
+                          <button type="submit" aria-label="Open research assistant"><Ink name="up" /></button>
+                        </form>
+                      </div>}
+                      {coveragePanels}
+                    </section>
+                  )}
+                  <div className={`dashboard${activeNav === "Home" ? " front-feed" : ""}${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
+                    {activeNav !== "Home" && (
+                      <HeadlineRail
+                        articles={shortcuts}
+                        pending={remotePending}
+                        heading={directory ? "Company news" : suggestions ? "Discover" :
+                          activeNav === "Saved" ? "Reading list" : "Headlines"}
+                        reference={lastChecked}
+                        open={filteredPreview ? previewResult : openArticle}
+                      />
+                    )}
+                    {directory ? (
+                      <CompanyIndex open={openArticle} companies={companies} articles={articles} sample={sampleMode}
+                        reference={article => relativeDate(article.published_at, lastChecked)}
+                        onSelect={name => { navigate("Explore"); setCompany(name); }} />
+                    ) : (
+                      <section className="feed">
+
+                        {(!featured || feed.length > 0) && <div className="section-heading">
+                          <h2>
+                            {activeNav === "Saved"
+                              ? "Saved stories"
+                              : search.trim() ? "Search results" : "Latest developments"}
+                          </h2>
+                          <span>{feed.length}{currentRemote?.hasMore ? "+" : ""} {feed.length === 1 && !currentRemote?.hasMore ? "STORY" : "STORIES"}</span>
+                        </div>}
+
+                        <div className={`news-grid ${activeNav === "Home" ? "editorial-feed" : ""}`} aria-busy={remotePending}>
+                          {feed.slice(0, visibleCount).map((article) => (
+                            <StoryCard key={article.id} article={article} reference={lastChecked} bookmarked={saved.includes(article.id)}
+                              previewed={filteredPreview ? filteredPreview.id === article.id : undefined}
+                              onBookmark={() => toggleSaved(article.id)}
+                              onHeadline={() => {
+                                if (filteredPreview) previewResult(article);
+                                else openArticle(article);
+                              }}
+                              onOpen={() => openArticle(article)} onAsk={() => openAI(article)}
+                              onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
+                          ))}
+                        </div>
+
+                        {remotePending ? <FeedSkeleton searching />
+                          : remoteError && <div className="empty-state" role="status">
+                            <p>{remoteError}</p>
+                            <button className="secondary-button" onClick={() => {
+                              setRemoteResults(null); setSearchRevision((n) => n + 1);
+                            }}>Retry search</button>
+                          </div>}
+                        {!remotePending && !remoteError && filtered.length === 0 && (
+                          suggestions ? (
+                            <div className="empty-state saved-start">
+                              <Ink name="heart" size={30} />
+                              <h3>Save stories for later</h3>
+                              <p>Select the heart on a story to keep it here on this device.</p>
+                              <button type="button" className="primary-button" onClick={() => navigate("Explore")}>
+                                Explore stories <Ink name="arrow" size={16} />
+                              </button>
+                            </div>
+                          ) : <div className="empty-state">No matching articles found.</div>
+                        )}
+                        {activeNav === "Saved" && saved.length > 200 && <p className="muted">Showing the first 200 saved IDs.</p>}
+                        {(feed.length > visibleCount || currentRemote?.hasMore) && !remotePending && (
+                          <button className="load-more" disabled={loadingMore}
+                            onClick={() => void loadMoreStories()}>
+                            {loadingMore ? "Loading…" : "Load more stories ↓"}
+                          </button>
+                        )}
+                      </section>
+                    )}
+
+                    {activeNav !== "Home" && <aside ref={searchPanel} id={filteredPreview ? "search-preview" : undefined}
+                      aria-label={filteredPreview ? "Search preview" : "Related coverage"}
+                      className={`right-rail ${filteredPreview ? "has-search-preview" : ""}`}>
+                      {company && activeNav === "Explore" && <section className="rail-card">
+                        <div className="section-heading"><h2>{company}</h2></div>
+                        <p className="muted">Technology coverage in the indexed articles.</p>
+                        <div className="card-tags">{Array.from(new Set(filtered.flatMap(a => a.technologies))).slice(0, 10).map(tag => <span key={tag}>{tag}</span>)}</div>
+                        <button className="secondary-button" onClick={() => {
+                          const name = company;
+                          openAI(undefined, "", `Explain what ${name} does, its main technologies, and why its recent developments matter for a beginner. Cite your sources.`);
+                        }}>Ask for company background</button>
+                      </section>}
+                      {filteredPreview && (
+                        <ArticlePreview key={filteredPreview.id} article={filteredPreview}
+                          onRead={() => openArticle(filteredPreview)}
+                          onAsk={() => openAI(filteredPreview)} />
+                      )}
+                      {coveragePanels}
+
+                      {!featured && <section className="rail-card ai-promo">
+                        <span className="eyebrow">✳ SYNAPTIX AI</span>
+                        <h2>Go beyond the headlines.</h2>
+                        <p>
+                          Ask questions and explore the context behind
+                          technology developments.
+                        </p>
+                        <button onClick={() => openAI()}>
+                          Start researching ↗
+                        </button>
+                      </section>}
+                    </aside>}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </div>
+        <SiteFooter />
+      </section>
+
+      <nav className="mobile-nav">
+        {navigation.map((item) => (
+          <button
+            key={item.label}
+            aria-current={activeNav === item.label ? "page" : undefined}
+            aria-label={item.label}
+            className={activeNav === item.label ? "active" : ""}
+            onClick={() => item.label === "AI Assistant" ? openAI() : navigate(item.label)}
+          >
+            <Ink name={item.icon} size={21} />
+            <small>{item.label === "AI Assistant" ? "Ask AI" : item.label}</small>
+          </button>
+        ))}
+      </nav>
+    </main>
+  );
+}

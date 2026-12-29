@@ -143,10 +143,44 @@ def exercise(browser, options, name):
         featured.click()
         expect(page.locator(".reader")).to_be_visible()
         expect(page.locator(".reader .card-meta")).to_contain_text("sec read")
+        # Every story has its own address, and Back and Forward follow it.
+        story = page.url
+        assert "/story/" in story
+        expect(page).to_have_title(OTHER + " — Synaptix")
+        page.go_back()
+        expect(coverage).to_be_visible()
+        assert page.url == BASE + "/"
+        page.go_forward()
+        expect(page.locator(".reader").get_by_role("heading", name=OTHER)).to_be_visible()
+        assert page.url == story
+        # Opened directly, the story arrives in the HTML, for sharing and search.
+        shared = context.request.get(story)
+        assert shared.status == 200 and "An example network." in shared.text()
+        assert "<title>" + OTHER in shared.text()
+        assert context.request.get(BASE + "/story/999999").status == 404
+        for path, heading in (("/privacy", "Privacy"), ("/terms", "Terms of use")):
+            assert "<h1>" + heading in context.request.get(BASE + path).text()
+        assert "Disallow: /" in context.request.get(BASE + "/robots.txt").text()
+        visitor = context.new_page()
+        visitor.route("**/api/wire", lambda route: route.fulfill(status=200, json={"headlines":[]}))
+        visitor.on("pageerror", lambda error: page_errors.append(str(error)))
+        visitor.goto(story, wait_until="domcontentloaded")
+        expect(visitor.locator(".reader").get_by_role("heading", name=OTHER)).to_be_visible()
+        visitor.get_by_role("button", name="Back to feed", exact=False).click()
+        expect(visitor.get_by_role("region", name="Indexed coverage")).to_be_visible()
+        assert visitor.url == BASE + "/"
+        visitor.close()
         original = page.get_by_role("region", name="Original source", exact=True)
         expect(original.locator("a")).to_have_attribute("href", "https://example.invalid/cedar")
         original.get_by_role("button", name="Fetch original excerpt").click()
         expect(original.locator("blockquote")).to_contain_text("A passage from the publisher.")
+        page.get_by_role("button", name="Watch ·", exact=False).click()
+        clip = page.get_by_role("dialog", name="Video briefing")
+        clip.get_by_role("button", name="Pause", exact=True).click()
+        clip.get_by_role("button", name="Next scene").click()
+        expect(clip.locator("canvas")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(clip).not_to_be_visible()
         page.get_by_role("button", name="Back to feed", exact=False).click()
         expect(coverage).to_be_visible()
         # The desktop coverage rail opens the same category in Explore.
@@ -592,7 +626,7 @@ def exercise_reel(browser, options, name):
         page.route("**/api/wire", lambda r: r.fulfill(status=200, json={"headlines":[{
             "source":"OpenAI", "title":"Direct publisher headline", "url":"https://openai.com/news/",
             "published_at":"2026-12-24T11:00:00Z"}]}))
-        page.reload(wait_until="domcontentloaded")
+        page.goto(BASE, wait_until="domcontentloaded")
         expect(reel.locator(".reel-story-title").first).to_have_text("Direct publisher headline")
         expect(reel.locator(".reel-heading")).to_have_text("Live wire")
         assert not errors, "Unexpected news reel browser error"

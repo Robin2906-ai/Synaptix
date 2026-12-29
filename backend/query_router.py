@@ -108,6 +108,72 @@ def matches(question, patterns):
     )
 
 
+# Wording that asks for news rather than a settled explanation.
+RECENT_PATTERNS = [
+    r"\bwhat(?:'s| is) (?:new|happening|going on)\b",
+    r"\b(?:latest|newest|today|yesterday|recent|recently|currently|news|headlines|happening|breaking)\b",
+    r"\b(?:right now|as of|just announced|any new|this (?:week|month))\b",
+]
+# If nothing is left after these words, the question names no topic.
+GENERAL_NEWS_WORDS = set("""
+    a about an and any are be can companies company currently day developments do featured for
+    from give going happened happening has headlines i important in industry is it latest
+    list major me most month my new newest news now of on please recent recently right s show stories
+    story summarize summarise summary tech technology tell the there things this to today top up
+    beginner beginners simple simply terms quick quickly short single one
+    update updates us week were what whats which who world yesterday briefing big biggest explain
+""".split())
+NEWS_NOUNS = {"news", "headlines", "stories", "story", "briefing", "developments", "updates", "happening", "happened", "new"}
+
+
+def reader_question(question: str) -> str:
+    """The reader's own words, without the article context the chat adds first."""
+    return question.rsplit("Question: ", 1)[-1] if question.startswith("Regarding this published article") else question
+
+
+def wants_recent(question: str) -> bool:
+    return matches(reader_question(question).lower(), RECENT_PATTERNS)
+
+
+def wants_general_news(question: str) -> bool:
+    if question.startswith(("Regarding this published article", "Selected article excerpt")):
+        return False
+    words = set(re.findall(r"[a-z0-9]+", question.lower()))
+    return bool(words & NEWS_NOUNS) and wants_recent(question) and words <= GENERAL_NEWS_WORDS
+
+
+# Everyday words mapped to the topic labels that stories carry.
+TOPIC_LABELS = {
+    **dict.fromkeys(("ai",), r"artificial intelligence|\mai\M"),
+    **dict.fromkeys(("chip", "chips", "chipmaker", "chipmakers", "semiconductor", "semiconductors"), r"semiconductor|\mchips?\M"),
+    **dict.fromkeys(("security", "cybersecurity", "hacking", "hackers", "hacks", "breaches"), "cybersecurity"),
+    **dict.fromkeys(("programmer", "programmers", "programming", "developer", "developers", "coding", "coders"), "programming|software development"),
+    **dict.fromkeys(("robot", "robots", "robotics"), "robot"),
+    **dict.fromkeys(("space", "astronomy"), r"\mspace\M"),
+    **dict.fromkeys(("phone", "phones", "smartphone", "smartphones", "gadget", "gadgets"), "consumer technology|smartphone"),
+}
+TOPIC_FILLERS = set("""
+    announce announced announcement announcements announcing between by coming did does doing explain
+    had have he her how its just launch launched launches made make making many much no or our out
+    over read release released releases releasing saying see should so some something still than that
+    their them they through under use used using want who why will with would yet you your his if but
+    been being could may might first last days field area sector
+""".split())
+
+
+def topic_patterns(question: str) -> list[str]:
+    """Label patterns for what a news question is about. A story must match all.
+
+    Unknown wording simply matches no label, leaving the ordinary search.
+    """
+    words = re.findall(r"[a-z0-9]+", reader_question(question).lower().replace("'s", ""))
+    names = [word for word in words if word not in GENERAL_NEWS_WORDS | TOPIC_FILLERS]
+    return list(dict.fromkeys(
+        TOPIC_LABELS.get(word) or r"\m" + (word[:-1] if len(word) > 4 and word.endswith("s") else word) + r"s?\M"
+        for word in names
+    ))[:6]
+
+
 def route_query(question: str) -> RouteConfig:
     if not isinstance(question, str):
         raise TypeError("Question must be a string.")

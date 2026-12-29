@@ -1,5 +1,8 @@
 import argparse
 import hashlib
+import html
+import re
+from itertools import zip_longest
 from datetime import datetime, timedelta, timezone
 import os
 
@@ -20,7 +23,29 @@ sources = {
     "Hacker News": "https://hnrss.org/frontpage",
     "OpenAI": "https://openai.com/news/rss.xml",
     "Google AI": "https://blog.google/technology/ai/rss/",
+    "TechCrunch": "https://techcrunch.com/feed/",
+    "Krebs on Security": "https://krebsonsecurity.com/feed/",
+    "IEEE Spectrum": "https://spectrum.ieee.org/feeds/feed.rss",
+    "Semiconductor Engineering": "https://semiengineering.com/feed/",
+    "NASA": "https://www.nasa.gov/news-release/feed/",
 }
+
+
+# Publisher pages read per cycle. Other stories fall back to the feed text.
+MAX_PAGE_LOOKUPS = 8
+
+
+def has_story_text(description):
+    """False when a feed item carries only links and scores, as Hacker News items do."""
+    text = re.sub(r"<[^>]+>", " ", description or "")
+    text = re.sub(r"(?:Article URL|Comments URL):\s*\S+|(?:Points|# Comments):\s*\d+", " ", html.unescape(text))
+    return bool(re.search(r"\w", text))
+
+
+def interleaved(feeds):
+    """One item from each source in turn, so a busy feed cannot use the whole budget."""
+    for row in zip_longest(*([(name, url, entry) for entry in entries] for name, url, entries in feeds)):
+        yield from (item for item in row if item is not None)
 
 
 def published_at(entry):
@@ -137,145 +162,143 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             ordered_sources = ordered_sources[offset:] + ordered_sources[:offset]
         if cache_rejections:
             cursor.execute("DELETE FROM synaptix_news_skip WHERE expires_at <= CURRENT_TIMESTAMP")
+        feeds = []
         for source_name, rss_url in ordered_sources:
-            print("\n========================================")
-            print(f"Collecting from: {source_name}")
-            print("========================================")
-
             try:
                 feed = fetch_feed(rss_url)
             except Exception as error:
                 feed_errors += 1
-                print(f"Feed unavailable: {type(error).__name__}")
+                print(f"{source_name}: feed unavailable: {type(error).__name__}")
                 continue
-            print(f"Found {len(feed.entries)} articles in RSS feed")
-            print(f"Processing first {limit} articles")
+            print(f"{source_name}: {len(feed.entries)} entries, checking up to {limit}")
+            feeds.append((source_name, rss_url, feed.entries[:limit]))
 
-            for entry in feed.entries[:limit]:
-                values = article_values(entry, source_name)
-                if values is None:
-                    print("⚠️ Skipping invalid article")
-                    invalid_articles += 1
-                    continue
+        for source_name, rss_url, entry in interleaved(feeds):
+            values = article_values(entry, source_name)
+            if values is None:
+                print("⚠️ Skipping invalid article")
+                invalid_articles += 1
+                continue
 
-                if values["published_at"] is not None and values["published_at"] > future_limit:
-                    invalid_articles += 1
-                    continue
-                if cutoff is not None and (
-                    values["published_at"] is None or values["published_at"] < cutoff
-                ):
-                    old_articles += 1
-                    continue
-                if values["url"] in seen_urls:
-                    existing_articles += 1
-                    continue
-                seen_urls.add(values["url"])
+            if values["published_at"] is not None and values["published_at"] > future_limit:
+                invalid_articles += 1
+                continue
+            if cutoff is not None and (
+                values["published_at"] is None or values["published_at"] < cutoff
+            ):
+                old_articles += 1
+                continue
+            if values["url"] in seen_urls:
+                existing_articles += 1
+                continue
+            seen_urls.add(values["url"])
 
-                cursor.execute(
-                    """
-                    SELECT 1
-                    FROM articles
-                    WHERE url = %s
-                    LIMIT 1
-                    """,
-                    (values["url"],),
-                )
-                if cursor.fetchone():
-                    print(f"⏭️ Already exists: {values['title'][:70]}")
-                    existing_articles += 1
-                    save_image(values)
-                    continue
-
-                fingerprint = None
-                if cache_rejections:
-                    fingerprint = hashlib.sha256(values["url"].encode("utf-8")).hexdigest()
-                    cursor.execute("SELECT 1 FROM synaptix_news_skip WHERE url_hash = %s AND expires_at > CURRENT_TIMESTAMP", (fingerprint,))
-                    if cursor.fetchone():
-                        cached_rejections += 1
-                        continue
-
-                if budget_exhausted or (max_ai_calls is not None and ai_calls >= max_ai_calls):
-                    budget_skipped += 1
-                    continue
-                if reserve_analysis is not None and not reserve_analysis():
-                    budget_exhausted = True
-                    budget_skipped += 1
-                    continue
-                page_text = ""
-                if page_lookups < 4 and publisher_for(values["url"]):
-                    page_lookups += 1
-                    try:
-                        page_text, image = publisher_context(values["url"], policies)
-                        values["image_url"] = values["image_url"] or image
-                    except Exception as error:
-                        print(f"Publisher text unavailable: {type(error).__name__}")
-                origin = "page" if page_text else ("feed" if values["description"] else "title")
-                ai_calls += 1
-                print(f"\n🤖 Analyzing: {values['title'][:70]}")
-                try:
-                    analysis = analyze_article(
-                        values["title"],
-                        page_text or values["description"][:6000],
-                    )
-                    analysis = validate_analysis(analysis)
-                except Exception as error:
-                    print(f"❌ AI error: {type(error).__name__}")
-                    ai_errors += 1
-                    continue
-
-                is_tech = analysis.get("is_tech", False)
-                if not is_tech:
-                    print("🚫 Not technology — skipped")
-                    non_tech_articles += 1
-                    if cache_rejections:
-                        cursor.execute("""
-                            INSERT INTO synaptix_news_skip (url_hash, expires_at)
-                            VALUES (%s, CURRENT_TIMESTAMP + INTERVAL '7 days')
-                            ON CONFLICT (url_hash) DO UPDATE SET expires_at = EXCLUDED.expires_at
-                        """, (fingerprint,))
-                    continue
-
-                category = analysis.get("category", "")
-                companies = analysis.get("companies", [])
-                technologies = analysis.get("technologies", [])
-                importance = analysis.get("importance", 1)
-                summary = analysis.get("summary", "")
-                beginner_explanation = analysis.get("beginner_explanation", "")
-                why_it_matters = analysis.get("why_it_matters", "")
-
-                if origins_available is None:
-                    cursor.execute("SELECT to_regclass('public.article_origins') IS NOT NULL")
-                    row = cursor.fetchone()
-                    origins_available = bool(row and row[0] is True)
-
-                # One atomic statement, including provenance when bootstrapped.
-                insert = """
-                    INSERT INTO articles (
-                        title, url, source, published_at, is_tech, category,
-                        companies, technologies, importance, ai_summary,
-                        beginner_explanation, why_it_matters
-                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                    ON CONFLICT (url) DO NOTHING
+            cursor.execute(
                 """
-                params = (values["title"], values["url"], values["source"],
-                          values["published_at"], is_tech, category, companies,
-                          technologies, importance, summary, beginner_explanation, why_it_matters)
-                if origins_available:
-                    insert = "WITH added AS (" + insert + """ RETURNING id, url)
-                        INSERT INTO public.article_origins
-                            (article_id, publisher_url, feed_url, analysis_input)
-                        SELECT id, url, %s, %s FROM added"""
-                    params += (rss_url, origin)
-                cursor.execute(insert, params)
+                SELECT 1
+                FROM articles
+                WHERE url = %s
+                LIMIT 1
+                """,
+                (values["url"],),
+            )
+            if cursor.fetchone():
+                print(f"⏭️ Already exists: {values['title'][:70]}")
+                existing_articles += 1
+                save_image(values)
+                continue
 
-                if cursor.rowcount == 1:
-                    new_articles += 1
-                    print("✅ Technology article saved!")
-                    print(f"   Category: {category}")
-                    print(f"   Importance: {importance}/10")
-                    save_image(values)
-                else:
-                    existing_articles += 1
+            fingerprint = None
+            if cache_rejections:
+                fingerprint = hashlib.sha256(values["url"].encode("utf-8")).hexdigest()
+                cursor.execute("SELECT 1 FROM synaptix_news_skip WHERE url_hash = %s AND expires_at > CURRENT_TIMESTAMP", (fingerprint,))
+                if cursor.fetchone():
+                    cached_rejections += 1
+                    continue
+
+            if budget_exhausted or (max_ai_calls is not None and ai_calls >= max_ai_calls):
+                budget_skipped += 1
+                continue
+            if reserve_analysis is not None and not reserve_analysis():
+                budget_exhausted = True
+                budget_skipped += 1
+                continue
+            page_text = ""
+            if page_lookups < MAX_PAGE_LOOKUPS and publisher_for(values["url"]):
+                page_lookups += 1
+                try:
+                    page_text, image = publisher_context(values["url"], policies)
+                    values["image_url"] = values["image_url"] or image
+                except Exception as error:
+                    print(f"Publisher text unavailable: {type(error).__name__}")
+            description = values["description"] if has_story_text(values["description"]) else ""
+            origin = "page" if page_text else ("feed" if description else "title")
+            ai_calls += 1
+            print(f"\n🤖 Analyzing: {values['title'][:70]}")
+            try:
+                analysis = analyze_article(
+                    values["title"],
+                    page_text or description[:6000],
+                )
+                analysis = validate_analysis(analysis)
+            except Exception as error:
+                print(f"❌ AI error: {type(error).__name__}")
+                ai_errors += 1
+                continue
+
+            is_tech = analysis.get("is_tech", False)
+            if not is_tech:
+                print("🚫 Not technology — skipped")
+                non_tech_articles += 1
+                if cache_rejections:
+                    cursor.execute("""
+                        INSERT INTO synaptix_news_skip (url_hash, expires_at)
+                        VALUES (%s, CURRENT_TIMESTAMP + INTERVAL '7 days')
+                        ON CONFLICT (url_hash) DO UPDATE SET expires_at = EXCLUDED.expires_at
+                    """, (fingerprint,))
+                continue
+
+            category = analysis.get("category", "")
+            companies = analysis.get("companies", [])
+            technologies = analysis.get("technologies", [])
+            importance = analysis.get("importance", 1)
+            summary = analysis.get("summary", "")
+            beginner_explanation = analysis.get("beginner_explanation", "")
+            why_it_matters = analysis.get("why_it_matters", "")
+
+            if origins_available is None:
+                cursor.execute("SELECT to_regclass('public.article_origins') IS NOT NULL")
+                row = cursor.fetchone()
+                origins_available = bool(row and row[0] is True)
+
+            # One atomic statement, including provenance when bootstrapped.
+            insert = """
+                INSERT INTO articles (
+                    title, url, source, published_at, is_tech, category,
+                    companies, technologies, importance, ai_summary,
+                    beginner_explanation, why_it_matters
+                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (url) DO NOTHING
+            """
+            params = (values["title"], values["url"], values["source"],
+                      values["published_at"], is_tech, category, companies,
+                      technologies, importance, summary, beginner_explanation, why_it_matters)
+            if origins_available:
+                insert = "WITH added AS (" + insert + """ RETURNING id, url)
+                    INSERT INTO public.article_origins
+                        (article_id, publisher_url, feed_url, analysis_input)
+                    SELECT id, url, %s, %s FROM added"""
+                params += (rss_url, origin)
+            cursor.execute(insert, params)
+
+            if cursor.rowcount == 1:
+                new_articles += 1
+                print("✅ Technology article saved!")
+                print(f"   Category: {category}")
+                print(f"   Importance: {importance}/10")
+                save_image(values)
+            else:
+                existing_articles += 1
 
         # Each successful insert is already durable in autocommit mode.
     finally:

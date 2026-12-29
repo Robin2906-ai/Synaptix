@@ -5,7 +5,7 @@ import { VelocitySlider } from "./MotionControls";
 
 type Caption = { text: string; start: number; end: number };
 
-function localVoices() {
+export function localVoices() {
   const preferred = navigator.language.toLowerCase();
   const score = (v: SpeechSynthesisVoice) =>
     (/premium|natural|enhanced|neural/i.test(v.name) ? 4 : 0) +

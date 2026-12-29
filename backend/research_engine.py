@@ -15,7 +15,8 @@ from openai_config import (
     extract_token_usage,
     get_openai_client,
 )
-from rag_engine import retrieve_articles
+from query_router import topic_patterns, wants_general_news, wants_recent
+from rag_engine import article_dates, latest_articles, retrieve_articles
 from web_scraper import scrape_websites
 from web_search import search_web
 from source_validation import public_http_url, clean_web_result
@@ -248,16 +249,25 @@ def collect_web_sources(queries, *, max_sources=MAX_SOURCES, results_per_query=8
 # INTERNAL DATABASE RESEARCH
 # ============================================
 
+def iso_date(value):
+    return value.date().isoformat() if isinstance(value, datetime) else None
+
+
 def collect_database_sources(question):
 
     sources = []
 
     try:
 
-        articles = retrieve_articles(
-            question,
-            limit=12
-        )
+        if wants_general_news(question):
+            articles = latest_articles(limit=12)
+        else:
+            articles = retrieve_articles(
+                question,
+                limit=12,
+                recent=wants_recent(question),
+                labels=topic_patterns(question)
+            )
 
         for article in articles:
 
@@ -271,7 +281,8 @@ def collect_database_sources(question):
                 summary,
                 explanation,
                 why_it_matters,
-                distance
+                distance,
+                published_at
             ) = article
 
             sources.append({
@@ -280,7 +291,8 @@ def collect_database_sources(question):
                 "source": source,
                 "url": url,
                 "category": category or "Technology",
-                "distance": float(distance),
+                "distance": float(distance) if distance is not None else None,
+                "published_at": iso_date(published_at),
                 "content": (
                     f"Summary: {summary}\n"
                     f"Explanation: {explanation}\n"
@@ -343,6 +355,18 @@ def merge_sources(web_results, database_results):
     return sources
 
 
+def merge_with_dates(web_results, database_results):
+    """Chunk retrieval does not return dates, so look them up before generation."""
+    try:
+        dates = article_dates([item["article_id"] for item in database_results])
+    except Exception as error:
+        print(f"Article dates unavailable: {type(error).__name__}")
+        dates = {}
+    return merge_sources(web_results, [
+        {**item, "published_at": iso_date(dates.get(item["article_id"]))} for item in database_results
+    ])
+
+
 # ============================================
 # BUILD EVIDENCE CONTEXT
 # ============================================
@@ -359,6 +383,7 @@ def build_research_context(sources):
             "publisher": source["source"],
             "url": source["url"],
             "type": source["type"],
+            "published": source.get("published_at") or "unknown",
             "content": str(
                 source["content"] or ""
             )[:MAX_SOURCE_CHARS]
@@ -409,10 +434,26 @@ RESEARCH PRINCIPLES:
   were not provided.
 - Cite supported claims using [Article N],
   where N is a supplied evidence number.
+  Write the citation alone, without a link.
 - Use general knowledge when useful, but do
   not present it as verified live research.
 - If current information is unavailable,
   acknowledge that limitation.
+- Evidence has a "published" date. For questions
+  about recent or current events, lead with the newest
+  relevant evidence and say when it was published.
+- Never describe evidence as the latest, new or
+  current if it is more than two weeks older than the
+  current date. Say how old it is instead.
+- Ignore supplied evidence that does not address
+  the question. Do not cite it.
+- If no evidence is supplied for a question about news
+  or recent events, say that no matching story was found
+  in the Synaptix index. Any answer from general knowledge
+  must carry no citations.
+- For hypothetical or what-if questions, separate
+  known facts, assumptions, possible outcomes and
+  uncertainties. Only known facts take citations.
 - Use Markdown headings, lists, and tables
   when appropriate.
 
@@ -545,7 +586,7 @@ def _answer_question(question, *, conversation_context="", strategy=None, allow_
     answer, sources, counters = run_optimized(
         question, planner=plan_research if allow_web else local_only_plan,
         web=partial(collect_web_sources, extract_limit=4) if allow_web else lambda *a, **k: [],
-        merge=merge_sources, generate=partial(generate_research_answer, conversation_context=conversation_context),
+        merge=merge_with_dates, generate=partial(generate_research_answer, conversation_context=conversation_context),
     )
     metrics = _metrics.get()
     if metrics is not None:
@@ -601,7 +642,7 @@ def stream_answer_events(question, *, conversation_context="", allow_web=True):
         from optimized_research import prepare_optimized
         sources, config, counters = prepare_optimized(value, planner=plan_research if allow_web else local_only_plan,
             web=partial(collect_web_sources, extract_limit=4) if allow_web else lambda *a, **k: [],
-            merge=merge_sources)
+            merge=merge_with_dates)
         metrics = _metrics.get()
         if metrics is not None:
             metrics.update(counters)

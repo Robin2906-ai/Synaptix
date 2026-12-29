@@ -48,6 +48,35 @@ def main():
     model.encode.return_value = [1.0] + [0.0] * 383
     with patch.object(rag_engine, "get_embedding_model", return_value=model):
         assert rag_engine.retrieve_articles("synthetic", limit=1)[0][0] == article_id
+        # Unrelated stories are dropped, and age only matters when news is asked for.
+        with psycopg.connect(url) as conn, conn.cursor() as cur:
+            fixtures = {}
+            for name, closeness, age in (("old", 0.95, 90), ("fresh", 0.85, 1), ("unrelated", 0.05, 0)):
+                cur.execute("""INSERT INTO articles (title,url,is_tech,published_at) VALUES
+                    (%s,%s,TRUE,(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - make_interval(days => %s)) RETURNING id""",
+                    (name, "https://example.invalid/rank-" + name, age))
+                fixtures[name] = cur.fetchone()[0]
+                vector = [0.0, closeness, (1 - closeness ** 2) ** 0.5] + [0.0] * 381
+                cur.execute("INSERT INTO article_embeddings (article_id,content,embedding) VALUES (%s,'x',%s::vector)",
+                            (fixtures[name], str(vector)))
+        model.encode.return_value = [0.0, 1.0] + [0.0] * 382
+        ranked = lambda **kw: [row[0] for row in rag_engine.retrieve_articles("synthetic", limit=5, **kw)]
+        assert ranked() == [fixtures["old"], fixtures["fresh"]]
+        assert ranked(recent=True) == [fixtures["fresh"], fixtures["old"]]
+        # A recent story filed under the named company is included for news
+        # questions only, after closer stories, and only if every label matches.
+        with psycopg.connect(url) as conn, conn.cursor() as cur:
+            cur.execute("UPDATE articles SET category='Cybersecurity', companies=ARRAY['Googol'] WHERE id=%s", (fixtures["unrelated"],))
+        company = r"\mgoogol" + r"s?\M"
+        assert ranked(recent=True, labels=[company])[0] == fixtures["fresh"]
+        assert fixtures["unrelated"] in ranked(recent=True, labels=[company, "cybersecurity"])
+        assert fixtures["unrelated"] not in ranked(recent=True, labels=[company, "robot"])
+        assert ranked(labels=[company]) == [fixtures["old"], fixtures["fresh"]]
+        assert rag_engine.latest_articles(1)[0][0] == fixtures["unrelated"]
+        assert set(rag_engine.article_dates(fixtures.values())) == set(fixtures.values())
+        with psycopg.connect(url) as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM articles WHERE id = ANY(%s)", (list(fixtures.values()),))
+    print("Disposable database: relevance cutoff and recency ranking verified.")
     print("Disposable database: legacy RAG respects DATABASE_URL and retrieves a stored vector.")
     from fastapi.testclient import TestClient
     from api import app
@@ -151,6 +180,8 @@ def main():
     with TestClient(app) as client:
         response=client.get("/articles?limit=1")
         assert response.status_code==200 and response.json()["articles"][0]["title"]=="CI refresh fresh"
+        assert response.json()["articles"][0]["analysis_basis"]=="feed"
+        assert response.json()["articles"][0]["published_at"].endswith("Z")
         assert client.get("/health/news").json()["indexed_last_24h"] >= 1
     print("Disposable database: real ingestion, durable budgets, deduplication, both indexes and newest-first API verified using synthetic providers.")
     # Exercise anonymous public cookies with the real persistent quota tables.

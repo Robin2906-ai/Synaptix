@@ -1,6 +1,7 @@
 import os
 from contextlib import asynccontextmanager
 import asyncio
+from datetime import datetime
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,7 @@ from research_engine import answer_question, stream_answer_events
 from chat_guard import GuardError, get_chat_gate
 from request_limits import ChatBodyLimitMiddleware
 from article_images import image_from_html, safe_image_url
+from news_collector import has_story_text
 
 load_project_env()
 
@@ -167,16 +169,45 @@ ARTICLE_COLUMNS = """
 """
 
 
+def utc_time(value):
+    # Feed times are stored as UTC without a zone. Browsers read a bare time as local.
+    return value.isoformat() + "Z" if isinstance(value, datetime) and value.tzinfo is None else value
+
+
+def add_analysis_basis(cursor, articles, descriptions):
+    """Say what each briefing was written from: "page", "feed", "title" or unknown (null).
+
+    Databases from before source tracking lack the table, and their older rows
+    can still hold the feed text, which is enough to spot link-only items.
+    """
+    known = {}
+    if articles:
+        cursor.execute("SELECT to_regclass('public.article_origins') IS NOT NULL")
+        row = cursor.fetchone()
+        if row and row[0] is True:
+            cursor.execute("SELECT article_id, analysis_input FROM article_origins WHERE article_id = ANY(%s)",
+                           ([article["id"] for article in articles],))
+            known = dict(cursor.fetchall())
+    for article, description in zip(articles, descriptions):
+        article["analysis_basis"] = known.get(article["id"]) or (
+            None if not description else "feed" if has_story_text(description) else "title")
+    return articles
+
+
 def serialize_article(row):
     return {
         "id": row[0], "title": row[1], "source": row[2], "url": row[3],
         "category": row[4], "companies": row[5] or [], "technologies": row[6] or [],
         "importance": row[7] or 1, "ai_summary": row[8],
         "beginner_explanation": row[9], "why_it_matters": row[10],
-        "published_at": row[11],
+        "published_at": utc_time(row[11]),
         "image_url": (safe_image_url(row[12], row[3]) if len(row) > 12 else None)
             or (image_from_html(row[13], row[3]) if len(row) > 13 else None),
     }
+
+
+def story_text(row):
+    return row[13] if len(row) > 13 else None
 
 
 @app.get("/articles")
@@ -191,7 +222,8 @@ def get_articles(limit: int = Query(default=12, ge=1, le=200)):
             LIMIT %s""",
             (limit,),
         )
-        articles = [serialize_article(row) for row in cursor.fetchall()]
+        rows = cursor.fetchall()
+        articles = add_analysis_basis(cursor, [serialize_article(row) for row in rows], [story_text(row) for row in rows])
     finally:
         cursor.close()
         connection.close()
@@ -246,10 +278,12 @@ def search_articles(request: ArticleSearchRequest):
                     (*params, request.limit + 1, request.offset),
                 )
                 rows = cursor.fetchall()
+                page = rows[:request.limit]
+                articles = add_analysis_basis(cursor, [serialize_article(row) for row in page],
+                                              [story_text(row) for row in page])
     except Exception as error:
         print(f"NEWS SEARCH ERROR: {type(error).__name__}")
         raise HTTPException(status_code=503, detail="News search is unavailable.") from None
-    articles = [serialize_article(row) for row in rows[:request.limit]]
     return {"count": len(articles), "articles": articles, "has_more": len(rows) > request.limit}
 
 
@@ -266,12 +300,12 @@ def get_article(article_id: int):
             (article_id,),
         )
         row = cursor.fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Article not found.")
+        return add_analysis_basis(cursor, [serialize_article(row)], [story_text(row)])[0]
     finally:
         cursor.close()
         connection.close()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Article not found.")
-    return serialize_article(row)
 
 
 # ============================================================
