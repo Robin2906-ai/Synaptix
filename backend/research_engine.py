@@ -15,7 +15,7 @@ from openai_config import (
     extract_token_usage,
     get_openai_client,
 )
-from query_router import wants_general_news, wants_recent
+from query_router import topic_patterns, wants_general_news, wants_recent
 from rag_engine import article_dates, latest_articles, retrieve_articles
 from web_scraper import scrape_websites
 from web_search import search_web
@@ -265,7 +265,8 @@ def collect_database_sources(question):
             articles = retrieve_articles(
                 question,
                 limit=12,
-                recent=wants_recent(question)
+                recent=wants_recent(question),
+                labels=topic_patterns(question)
             )
 
         for article in articles:
@@ -433,6 +434,7 @@ RESEARCH PRINCIPLES:
   were not provided.
 - Cite supported claims using [Article N],
   where N is a supplied evidence number.
+  Write the citation alone, without a link.
 - Use general knowledge when useful, but do
   not present it as verified live research.
 - If current information is unavailable,

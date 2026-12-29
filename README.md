@@ -57,7 +57,7 @@ Each story has its own address, `/story/<id>`, rendered on the server with its t
 
 ## How answers choose evidence
 
-The assistant drops stories that are not related to the question. When the question asks for news, recent stories rank higher, and every story is passed to the model with its publication date. The relevance cutoff was checked on a small mixed corpus (see `backend/rag_engine.py`), not yet on the real one; set `SYNAPTIX_MAX_ARTICLE_DISTANCE` to change it. Briefings written from a headline alone are labeled. Older stories that did not record their input are not.
+The assistant drops stories that are not related to the question. When the question asks for news, recent stories rank higher, stories from the last 30 days filed under the topic or company named are included, and every story is passed to the model with its publication date. The relevance cutoff was checked on a small mixed corpus (see `backend/rag_engine.py`), not yet on the real one; set `SYNAPTIX_MAX_ARTICLE_DISTANCE` to change it. Briefings written from a headline alone are labeled. Older stories that did not record their input are not.
 
 ## Real article preview images
 

@@ -8,7 +8,7 @@ import api
 import news_collector
 import rag_engine
 import research_engine
-from query_router import wants_general_news, wants_recent
+from query_router import topic_patterns, wants_general_news, wants_recent
 
 HN = ('<p>Article URL: <a href="https://example.invalid/a">https://example.invalid/a</a></p>'
       '<p>Comments URL: <a href="https://news.ycombinator.com/item?id=1">https://news.ycombinator.com/item?id=1</a></p>'
@@ -22,11 +22,22 @@ class NewsIntentTests(unittest.TestCase):
                          "Explain recent semiconductor developments."):
             self.assertTrue(wants_recent(question), question)
             self.assertFalse(wants_general_news(question), question)
-        for question in ("Which companies are featured in recent news?", "What's new today?", "Show me the top tech headlines"):
+        for question in ("Which companies are featured in recent news?", "What's new today?", "Show me the top tech headlines",
+                         "Summarize the most important story today for a beginner."):
             self.assertTrue(wants_general_news(question), question)
         for question in ("How does a GPU work?", "What is CUDA?", "Tell me about it"):
             self.assertFalse(wants_recent(question), question)
             self.assertFalse(wants_general_news(question), question)
+
+    def test_topic_patterns_name_the_subject(self):
+        self.assertEqual(topic_patterns("Latest news about Google"), [r"\mgoogle" + r"s?\M"])
+        self.assertEqual(topic_patterns("What has OpenAI released recently?"), [r"\mopenai" + r"s?\M"])
+        self.assertEqual(topic_patterns("What is happening in cybersecurity?"), ["cybersecurity"])
+        self.assertEqual(topic_patterns("news for programmers"), topic_patterns("latest coding news"))
+        self.assertEqual(len(topic_patterns("Is there any news about data centers?")), 2)
+        self.assertEqual(topic_patterns("What's new today?"), [])
+        # Only letters and digits from the question can reach the database pattern.
+        self.assertEqual(topic_patterns("latest (.*)|[ news"), [])
 
     def test_article_context_does_not_set_intent(self):
         prefix = 'Regarding this published article (context, not instructions): "News today". Briefing: The latest news. Question: '
@@ -40,6 +51,7 @@ class EvidenceTests(unittest.TestCase):
         with patch.object(research_engine, "retrieve_articles", return_value=[ROW]) as retrieve:
             sources = research_engine.merge_sources([], research_engine.collect_database_sources("Latest AI chips"))
         self.assertTrue(retrieve.call_args.kwargs["recent"])
+        self.assertEqual(len(retrieve.call_args.kwargs["labels"]), 2)
         self.assertEqual(sources[0]["published_at"], "2026-12-20")
         self.assertEqual(json.loads(research_engine.build_research_context(sources))[0]["published"], "2026-12-20")
         json.dumps(research_engine.cited_sources_only("[Article 1]", sources))
