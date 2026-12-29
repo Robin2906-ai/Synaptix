@@ -796,6 +796,20 @@ def exercise_navigation(browser, options, name):
         expect(page.get_by_role("heading", name="Companies", exact=True)).to_be_visible()
         page.go_back()
         expect(page.locator(".reader").get_by_role("heading", name=TITLE)).to_be_visible()
+        # The text size changes the story and is remembered.
+        words = page.locator(".reader-section p").first
+        measure = "e => parseFloat(getComputedStyle(e).fontSize)"
+        normal = words.evaluate(measure)
+        page.get_by_role("button", name="Small text", exact=True).click()
+        assert words.evaluate(measure) < normal
+        page.get_by_role("button", name="Large text", exact=True).click()
+        assert words.evaluate(measure) > normal
+        page.reload(wait_until="load")
+        expect(page.get_by_role("button", name="Large text", exact=True)).to_have_attribute("aria-pressed", "true")
+        assert words.evaluate(measure) > normal
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("button", name="Normal text", exact=True).click()
+
         # The same holds for a visit that starts on another page.
         page.goto(BASE + "/privacy", wait_until="load")
         page.get_by_role("link", name="Synaptix").first.click()

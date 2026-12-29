@@ -462,3 +462,10 @@
   .ai-welcome .suggestion-grid {gap:8px}
   .ai-welcome .suggestion-grid button {min-height:44px;padding:10px 14px}
 }
+.reading-options {display:flex;flex-wrap:wrap;gap:0 14px}
+.text-size button {display:grid;place-items:center;min-width:48px;padding:0 12px;font-family:var(--paper-type)}
+.text-size button[data-size=small] {font-size:14px}
+.text-size button[data-size=normal] {font-size:18px}
+.text-size button[data-size=large] {font-size:24px}
+.reader[data-text-size=small] .reader-section p {font-size:16px}
+.reader[data-text-size=large] .reader-section p {font-size:clamp(23px,1.8vw,26px)}

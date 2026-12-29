@@ -48,6 +48,7 @@ The indexed feed polls every 60 seconds; RSS collection is a separate, explicitl
 - Hover over the news wire to slow it down. Move away to restore speed. A keyboard focus inside the wire stops it for reading, and a touch or trackpad scroll gives manual control temporarily. Disable **Animate headlines** in Appearance for a stationary wire. The operating system's reduced-motion preference takes priority.
 - The front page opens with important recent stories rather than the newest one (`lib/frontPage.ts`). A story loses one point of its 1–10 importance for every 12 hours behind the newest story, a briefing written from a headline alone loses half a point, and no topic takes more than two of the six places while others are available. The list below stays newest first.
 - Nearby stories without a publisher photograph get different illustrations (`lib/storyPrints.ts`).
+- On a story, choose small, normal or large text next to the reading level. The choice stays on this device.
 - Press `/` to focus search. Escape clears a query or leaves an empty search. Use the topic controls to browse more categories.
 - Select a top story, swipe the cover, use its previous and next buttons, or focus the spotlight and use the arrow keys. Automatic rotation is opt-in. The three perspectives display fields from the indexed article. Switching between them makes no AI calls.
 - Inspect the desktop publication chart by hovering over an hour or using the arrow keys. It covers the last 24 hours within the loaded articles only. Open the check time to inspect source freshness and worker status. The wire uses the ten newest distinct indexed stories in the loaded feed.
@@ -96,7 +97,7 @@ Mocked automated tests do not require paid API calls. See [December 24 developme
 
 ## Privacy and research
 
-The server does not store chat messages or search queries. The browser keeps up to 50 completed chat exchanges for 24 hours each, plus bookmark IDs, the theme, the reading level and the headline animation setting. New chat clears the conversation. The gateway holds visitor IP addresses in memory for rate limiting and does not log them. The in-app `/privacy` and `/terms` pages describe this to readers; have them reviewed before a public launch and set `SYNAPTIX_CONTACT_EMAIL`. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
+The server does not store chat messages or search queries. The browser keeps up to 50 completed chat exchanges for 24 hours each, plus bookmark IDs, the theme, the reading level, the text size and the headline animation setting. New chat clears the conversation. The gateway holds visitor IP addresses in memory for rate limiting and does not log them. The in-app `/privacy` and `/terms` pages describe this to readers; have them reviewed before a public launch and set `SYNAPTIX_CONTACT_EMAIL`. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
 
 ## Release operations
 
