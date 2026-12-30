@@ -52,6 +52,33 @@ class ProofTests(unittest.TestCase):
         found = list(sentences(TEXT))
         self.assertFalse([s for s in found if s.startswith("and this") or s.startswith("What the change")])
 
+    def test_one_word_answer_needs_the_subject_of_the_question(self):
+        text = "OpenAI is opening its first office in Canada early next year.\nWinters in Canada are long and very cold."
+        proof = proof_sentence("**Canada** [Article 1]", 1, text, "In which country is OpenAI opening a new office?")
+        self.assertIn("first office in Canada", proof)
+        self.assertIsNone(proof_sentence("**Canada** [Article 1]", 1, text, "Who won the final?"))
+
+    def test_a_citation_covers_the_sentences_before_it(self):
+        answer = "Apple will check public iCloud links for harmful content. The effect is unknown. [Article 1]"
+        self.assertIn("harmful content", proof_sentence(answer, 1, TEXT))
+        other = "Apple will check public iCloud links for harmful content [Article 2]. The effect is unknown [Article 1]."
+        self.assertIsNone(proof_sentence(other, 1, TEXT))
+
+    def test_stored_story_is_added_when_the_answer_cites_another_page(self):
+        story = {"number": 1, "article_id": 5, "title": "T", "source": "S", "url": "https://example.com/a",
+                 "type": "database", "content": TEXT, "article_text": TEXT, "coverage": "passages"}
+        page = {"number": 2, "article_id": -2, "title": "W", "source": "web.example", "url": "https://web.example/",
+                "type": "web", "content": "Extract"}
+        ask = "Which iOS version checks iCloud links?"
+        cite = research_engine.cited_sources_only
+        shown = cite("**iOS 27.3** [Article 2]", [story, page], ask)
+        self.assertEqual([source["number"] for source in shown], [2, 1])
+        self.assertIn("iOS 27.3", shown[1]["quote"])
+        self.assertFalse({"article_text", "content", "coverage"} & set(shown[1]))
+        # A story that says something else, or an answer without sources, adds nothing.
+        self.assertEqual(len(cite("**iOS 28.1** [Article 2]", [story, page], ask)), 1)
+        self.assertEqual(cite("**iOS 27.3**", [story, page], ask), [])
+
     def test_answer_rules_reach_the_model_with_the_field_they_name(self):
         story = {"number": 1, "article_id": 5, "title": "T", "source": "S", "url": "https://example.com/a",
                  "type": "database", "content": TEXT, "coverage": "passages"}

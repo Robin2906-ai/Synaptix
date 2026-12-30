@@ -46,16 +46,28 @@ def sentences(text):
                 yield sentence
 
 
-def claims(answer, number):
-    """The parts of an answer that cite this source."""
+def claims(answer, number=None):
+    """The sentences of an answer that rest on this source, or on any source.
+
+    A citation covers the sentences before it in its paragraph, back to the previous citation.
+    """
     for line in answer.splitlines():
+        waiting = []
         for part in re.split(r"(?<=[.!?])\s+(?!\[Article)", line):
-            if number in map(int, CITATION.findall(part)):
-                yield CITATION.sub(" ", part)
+            waiting.append(CITATION.sub(" ", part))
+            cited = set(map(int, CITATION.findall(part)))
+            if cited:
+                if number is None or number in cited:
+                    yield from waiting
+                waiting = []
 
 
 def proof_sentence(answer, number, text, question=""):
-    """The article sentence closest to what the answer credits to this source, or None."""
+    """The article sentence closest to what the answer credits to this source, or None.
+
+    Without a number, the answer cited something else. The article must then hold
+    every number in the claim as well.
+    """
     wanted = [found for found in (words(claim) for claim in claims(answer, number)) if found]
     asked = words(question)
     best, best_score = None, 0.0
@@ -64,7 +76,12 @@ def proof_sentence(answer, number, text, question=""):
         for claim in wanted:
             shared = claim & have
             # A short answer such as "iOS 27.3" has few words, so all of them must appear.
-            if len(shared) < min(MIN_SHARED, len(claim)) or len(shared) < 2:
+            if len(shared) < min(MIN_SHARED, len(claim)):
+                continue
+            # One word, such as "Canada", also needs the subject of the question.
+            if len(shared) < 2 and len(asked & have) < 2:
+                continue
+            if number is None and any(word[0].isdigit() for word in claim - have):
                 continue
             target = claim | asked if len(claim) <= SHORT_CLAIM else claim
             total = sum(map(weight, target & have))

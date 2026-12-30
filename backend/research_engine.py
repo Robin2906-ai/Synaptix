@@ -638,8 +638,17 @@ def _baseline_sources(question, allow_web, article_id=None):
     return sources
 
 
+def public_source(source):
+    """What the reader's browser may see of a source. Stored article text stays on the server."""
+    return {key: value for key, value in source.items()
+            if key not in ("content", "article_text", "coverage", "open_story")}
+
+
 def cited_sources_only(answer, sources, question=""):
-    """The sources cited in the answer, each with the article sentence behind it when one clearly matches."""
+    """The sources cited in the answer, each with the article sentence behind it when one clearly matches.
+
+    If none has such a sentence, a stored story that clearly says the same is added.
+    """
     from answer_proof import proof_sentence
 
     cited_numbers = {
@@ -657,14 +666,18 @@ def cited_sources_only(answer, sources, question=""):
         if source["number"] in cited_numbers:
 
             quote = proof_sentence(answer, source["number"], source.get("article_text"), reader_question(question))
-            cited_sources.append({
-                **{
-                    key: value
-                    for key, value in source.items()
-                    if key not in ("content", "article_text", "coverage", "open_story")
-                },
-                **({"quote": quote} if quote else {}),
-            })
+            cited_sources.append({**public_source(source), **({"quote": quote} if quote else {})})
+
+    # The answer may cite another page for something a stored story also says.
+    # Show that story too, so the reader can check the answer inside Synaptix.
+    if cited_sources and not any(source.get("quote") for source in cited_sources):
+        for source in sources:
+            if source["number"] in cited_numbers or not source.get("article_text"):
+                continue
+            quote = proof_sentence(answer, None, source["article_text"], reader_question(question))
+            if quote:
+                cited_sources.append({**public_source(source), "quote": quote})
+                break
 
     return cited_sources
 
