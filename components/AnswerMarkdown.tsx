@@ -59,6 +59,11 @@ export default function AnswerMarkdown({ text, sources = [], onSource }: {
   const lines = text.replace(/(\[Article\s+\d+\])\(https?:(?:[^\s()]|\([^\s()]*\))*\)?/gi, "$1").replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
+  /** A short first line is the answer itself, once it is complete. */
+  const isLead = (paragraph: string) => {
+    const plain = paragraph.replace(/\[Article\s+\d+\]|[*`]/gi, "").trim();
+    return !blocks.length && plain.length <= 64 && !plain.endsWith(":") && !/[\\$]/.test(plain) && (i < lines.length || sources.length > 0);
+  };
   while (i < lines.length) {
     const line = lines[i].trim();
     const key = i;
@@ -113,7 +118,7 @@ export default function AnswerMarkdown({ text, sources = [], onSource }: {
       if (lines[i].includes("|") && i + 1 < lines.length && cells(lines[i + 1]).every((c) => /^:?-{3,}:?$/.test(c))) break;
       para.push(lines[i++].trim());
     }
-    blocks.push(<p key={key}>{inline(para.join("\n"), sources, onSource)}</p>);
+    blocks.push(<p key={key} className={isLead(para.join(" ")) ? "answer-lead" : undefined}>{inline(para.join("\n"), sources, onSource)}</p>);
   }
   return <div className="answer-markdown">{blocks}</div>;
 }

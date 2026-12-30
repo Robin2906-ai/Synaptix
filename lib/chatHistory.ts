@@ -25,7 +25,8 @@ function citation(s: SourceArticle): SourceArticle[] {
   // Project explicitly: web extraction payloads and provider metadata stay out of storage.
   return [{number:s.number, article_id:s.article_id, title:s.title, source:s.source,
     url:s.url, category:typeof s.category === "string" ? s.category : "",
-    type:typeof s.type === "string" ? s.type : undefined, distance:null}];
+    type:typeof s.type === "string" ? s.type : undefined, distance:null,
+    ...(typeof s.quote === "string" && s.quote && s.quote.length <= 300 ? {quote:s.quote} : {})}];
 }
 
 function pairs(items: unknown, now: number): Message[] {

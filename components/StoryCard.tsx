@@ -5,19 +5,24 @@ import ArticleImage from "./ArticleImage";
 import BasisNote from "./BasisNote";
 import Ink from "./Ink";
 import { LiquidHeart } from "./MotionControls";
+import { toneStyle, topicStyle } from "../lib/posters";
+import { useStoryPrint } from "./PosterArt";
 
 export default function StoryCard({ article, reference, previewed, bookmarked, onBookmark, onHeadline, onOpen, onCompany, onAsk }: {
   article: Article; reference: Date | null; previewed?: boolean; bookmarked: boolean;
   onBookmark: () => void; onHeadline: () => void; onOpen: () => void;
   onCompany: (name: string) => void; onAsk: () => void;
 }) {
-  return <article className="news-card editorial-card" data-previewed={previewed}>
-    <button className="card-visual" tabIndex={-1} aria-label={`Open ${article.title}`} onClick={onOpen}>
+  const printOf = useStoryPrint();
+  // Printed cards take their picture's colour. Beside a publisher photograph, the topic decides.
+  return <article className="news-card editorial-card" data-previewed={previewed}
+    style={article.image_url ? topicStyle(article.category) : toneStyle(printOf(article))}>
+    <button className="card-visual" data-story-art={article.id} tabIndex={-1} aria-label={`Open ${article.title}`} onClick={onOpen}>
       <ArticleImage article={article} className="card-photo" />
     </button>
     <div className="story-content">
       <div className="card-meta">
-        <span className="category-label">{article.category ?? "Technology"}</span>
+        <span className="category-label" style={topicStyle(article.category)}>{article.category ?? "Technology"}</span>
         <button className="icon-button heart-button" type="button" aria-pressed={bookmarked}
           aria-label={bookmarked ? "Remove bookmark" : "Bookmark article"} onClick={onBookmark}><LiquidHeart active={bookmarked} /></button>
       </div>

@@ -2,6 +2,7 @@
 
 Run only against the seeded localhost container test stack.
 """
+import struct
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
@@ -10,6 +11,7 @@ TITLE = "Synaptix fixture: Aurora processor"
 OTHER = "Synaptix fixture: Cedar network"
 KEY = "disposable-browser-fixture-not-a-provider-key"
 MARKER = "Synthetic browser answer."
+QUOTE = "The Aurora part was measured at 27.3 watts in the synthetic test."
 QUESTION = "What does this synthetic processor do?"
 
 
@@ -46,7 +48,7 @@ def exercise(browser, options, name):
                 r"**`cbrt`** gives \(f(x_1) \le f(x_2)\)." "\n\n"
                 r"\[\sqrt[3]{8}=2 \times 1\]",
                 [{"number": 1, "article_id": 1, "title": TITLE, "source": "CI fixture",
-                  "url": "https://example.invalid/aurora", "category": "Semiconductors", "distance": 0.1}],
+                  "url": "https://example.invalid/aurora", "category": "Semiconductors", "distance": 0.1, "quote": QUOTE}],
             ]})
         elif url.path == "/api/articles" and not skeleton_seen:
             # At the first news request the shimmer must be visible, not a
@@ -66,7 +68,7 @@ def exercise(browser, options, name):
         }""")
         page.goto(BASE, wait_until="domcontentloaded")
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible(timeout=30000)
-        expect(page.get_by_role("button", name="Preview " + OTHER, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name=OTHER, exact=True)).to_be_visible()
         expect(page.locator(".feed-freshness")).to_contain_text("Automatic source refresh is not running.")
 
         # Initial theme must restore despite malformed bookmark storage.
@@ -128,25 +130,49 @@ def exercise(browser, options, name):
             expect(page.locator(".coverage-meter i").first).to_be_visible()
             assert page.locator(".coverage-meter i").first.evaluate("(el) => el.style.width") == "100%"
             page.locator(".magazine-nav").get_by_role("button", name="Home", exact=True).click()
-        # Featured carousel selects actual stories and restores the original,
-        # without auto-changing the article under the reader.
-        featured = page.locator(".featured-card .card-headline")
-        original_title = featured.inner_text()
-        page.get_by_role("button", name="Next featured story").click()
-        expect(featured).not_to_have_text(original_title)
-        expect(page.locator(".featured-position")).to_have_text("2 / 2")
-        page.get_by_role("button", name="Previous featured story").click()
-        expect(featured).to_have_text(original_title)
-        # Queue selection and story lenses use actual article fields, then open the reader.
-        page.get_by_role("button", name="Preview " + OTHER, exact=True).click()
-        expect(featured).to_have_text(OTHER)
-        page.get_by_role("button", name="Explain simply", exact=True).click()
-        expect(page.locator(".lens-copy")).to_contain_text("An example network.")
-        page.get_by_role("button", name="Why it matters", exact=True).click()
-        expect(page.locator(".lens-copy")).to_contain_text("This fixture verifies search.")
-        featured.click()
+        # The 60-second edition shows every top story and then ends.
+        posters = page.locator(".poster-headline")
+        expect(posters).to_have_count(2)
+        quick = page.get_by_role("button", name="60-second edition", exact=True)
+        quick.click()
+        edition = page.get_by_role("dialog", name="60-second edition")
+        shown = []
+        for step in ("1 of 2", "2 of 2"):
+            expect(edition.get_by_role("status")).to_have_text(step)
+            shown.append(edition.get_by_role("heading").inner_text())
+            edition.get_by_role("button", name="Next story").click()
+        assert sorted(shown) == sorted([TITLE, OTHER]), shown
+        expect(edition.get_by_role("heading", name="You’re caught up")).to_be_visible()
+        expect(edition.get_by_role("button", name="Next story")).to_be_disabled()
+        edition.get_by_role("button", name="Start again").click()
+        expect(edition.get_by_role("status")).to_have_text("1 of 2")
+        page.keyboard.press("ArrowRight")
+        expect(edition.get_by_role("status")).to_have_text("2 of 2")
+        page.keyboard.press("Escape")
+        expect(edition).to_have_count(0)
+        expect(quick).to_be_focused()
+        # A story opened from it closes it.
+        quick.click()
+        edition.get_by_role("button", name="Read the story").click()
+        expect(page.locator(".reader").get_by_role("heading", name=shown[0])).to_be_visible()
+        expect(edition).to_have_count(0)
+        page.get_by_role("button", name="Back to feed", exact=False).click()
+        expect(coverage).to_be_visible()
+        page.get_by_role("button", name=OTHER, exact=True).click()
         expect(page.locator(".reader")).to_be_visible()
         expect(page.locator(".reader .card-meta")).to_contain_text("sec read")
+        # The poster is a real picture, drawn here from our own artwork.
+        page.get_by_role("button", name="Make a poster").click()
+        maker = page.get_by_role("dialog", name="Story poster")
+        expect(maker.locator("canvas")).to_have_attribute("data-ready", "true")
+        with page.expect_download() as download:
+            maker.get_by_role("button", name="Save picture").click()
+        assert download.value.suggested_filename == "synaptix-synaptix-fixture-cedar-network.png"
+        with open(download.value.path(), "rb") as picture:
+            header = picture.read(24)
+        assert header[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", header[16:24]) == (1080, 1350)
+        page.keyboard.press("Escape")
+        expect(maker).to_have_count(0)
         # Every story has its own address, and Back and Forward follow it.
         story = page.url
         assert "/story/" in story
@@ -217,16 +243,12 @@ def exercise(browser, options, name):
         page.wait_for_timeout(450)
         assert category.evaluate("(b) => Math.abs(b.getBoundingClientRect().left-b.parentElement.querySelector('.tab-pill').getBoundingClientRect().left)<2")
         page.locator(".category-tabs").get_by_role("button", name="All", exact=True).click()
-        # Desktop returned through Explore, while mobile kept the chosen lead.
-        lead, teaser = (TITLE, OTHER) if name == "desktop" else (OTHER, TITLE)
-        expect(featured).to_have_text(lead)
-        expect(page.get_by_role("button", name="Preview " + teaser, exact=True)).to_be_visible()
-        expect(page.get_by_role("button", name="Preview " + lead, exact=True)).to_have_count(0)
-        heart = page.locator(".featured-card").get_by_role("button", name="Bookmark article")
-        heart.click()
-        expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "true")
-        page.locator(".featured-card").get_by_role("button", name="Remove bookmark").click()
-        expect(page.locator(".featured-card .liquid-heart")).to_have_attribute("data-active", "false")
+        expect(posters).to_have_count(2)
+        cover = page.locator(".poster-cover")
+        cover.get_by_role("button", name="Bookmark article").click()
+        expect(cover.locator(".liquid-heart")).to_have_attribute("data-active", "true")
+        cover.get_by_role("button", name="Remove bookmark").click()
+        expect(cover.locator(".liquid-heart")).to_have_attribute("data-active", "false")
         # Wide pages share the same side columns, including an empty collection.
         nav = page.locator(".mobile-nav" if name == "mobile" else ".magazine-nav")
         shortcuts = page.locator(".headline-rail")
@@ -263,7 +285,7 @@ def exercise(browser, options, name):
         expect(page.get_by_role("button", name=TITLE, exact=True)).to_be_visible()
         expect(page.get_by_role("button", name=OTHER, exact=True)).to_have_count(0)
         nav.get_by_role("button", name="Home", exact=True).click()
-        expect(page.locator(".featured-card")).to_be_visible()
+        expect(page.locator(".poster-cover")).to_be_visible()
         # Search really expands and still uses the database.
         search_field = page.locator(".global-search")
         old_width = search_field.bounding_box()["width"]
@@ -316,6 +338,11 @@ def exercise(browser, options, name):
         expect(answer.locator("b code")).to_have_text("cbrt")
         expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
         expect(page.locator(".source-list").get_by_role("button", name=TITLE, exact=False)).to_be_visible()
+        # The sentence behind the answer is shown, with a link to where it came from.
+        proof = page.locator(".proof")
+        expect(proof.locator("mark")).to_have_text(QUOTE)
+        expect(proof.get_by_role("link")).to_have_attribute("href", "https://example.invalid/aurora")
+        expect(page.locator(".answer-lead")).to_contain_text(MARKER)
         assert len(mock_calls) == 1 and progress_seen
         if name == "mobile":
             # An answer keeps the chat in view; choosing a source opens its story.
@@ -336,6 +363,7 @@ def exercise(browser, options, name):
         page.reload(wait_until="domcontentloaded")
         page.get_by_role("button", name="AI Assistant", exact=False).click()
         expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
+        expect(proof.locator("mark")).to_have_text(QUOTE)
         expect(page.locator("#beta-access-key")).to_have_value("")
         # Simulate missed cross-tab events while a page was suspended.
         history = page.evaluate("""() => {
@@ -423,7 +451,7 @@ def exercise_reel(browser, options, name):
     def intercept(route):
         url = urlsplit(route.request.url)
         if route.request.url == "https://cdn.arstechnica.net/publisher-fixture.png":
-            import struct, zlib
+            import zlib
             def chunk(kind, data):
                 return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
             fixture_png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\x00\x22\x88\xaa")) + chunk(b"IEND", b"")
@@ -455,8 +483,8 @@ def exercise_reel(browser, options, name):
         expect(reel.locator(".reel-heading")).to_have_attribute("title", "Latest indexed news")
         assert reel.evaluate("(el) => getComputedStyle(el).position") == "relative"
         rect = reel.bounding_box()
-        header = page.locator(".header").bounding_box()
-        assert rect and header and abs(rect["y"] - header["y"] - header["height"]) <= 2
+        front = page.locator(".poster-front").bounding_box()
+        assert rect and front and abs(rect["y"] - front["y"] - front["height"]) <= 2
         assert rect["height"] >= (60 if name == "desktop" else 48)
         assert reel.locator(".reel-story-title").first.evaluate(
             "(el) => parseFloat(getComputedStyle(el).fontSize)") >= 15
@@ -478,45 +506,69 @@ def exercise_reel(browser, options, name):
         assert all(abs(y - metrics[0][0]) <= 1 and abs(h - metrics[0][1]) <= 1
                    and overflow <= 1 for y, h, overflow in metrics), metrics
         # The most important recent story opens the page, though others are newer.
-        expect(page.locator(".featured-card .card-headline")).to_have_text("Reel fixture 2")
-        expect(page.locator(".deck-print")).to_have_count(1)
-        page.get_by_role("button", name="Preview Reel fixture 7", exact=True).click()
         page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
-        # Only allowlisted publisher images are photos. Others get decorative canvas art.
-        expect(page.locator(".deck-photo img")).to_have_attribute("src", "https://cdn.arstechnica.net/publisher-fixture.png")
-        expect(page.locator(".deck-photo img")).to_have_attribute("referrerpolicy", "no-referrer")
-        expect(page.locator(".deck-print")).to_have_count(0)
-        poster = page.locator(".deck-lead")
-        expect(page.locator(".paper-pair article")).to_have_count(2)
-        expect(page.locator(".paper-strip article")).to_have_count(3)
-        expect(page.locator(".spotlight-deck .paper-time")).to_have_count(6)
-        expect(page.locator(".spotlight-deck .deck-queue")).to_have_count(0)
-        play = page.get_by_role("button", name="Automatic story rotation")
-        expect(play).to_have_count(0)
+        cover = page.locator(".poster-cover")
+        expect(cover.locator(".poster-headline")).to_have_text("Reel fixture 2")
+        expect(page.locator(".poster-band")).to_have_count(3)
+        # Posters use our own art. Every headline fits inside its poster.
+        page.wait_for_function("document.querySelector('.poster-cover img').naturalWidth > 0")
+        assert cover.locator("img").evaluate("e => e.currentSrc.endsWith('-small.webp')") == (name == "mobile")
+        assert page.locator(".poster").evaluate_all("""all => all.every(poster => {
+            const box = poster.getBoundingClientRect(), text = poster.querySelector('.poster-headline').getBoundingClientRect();
+            return text.top >= box.top && text.bottom <= box.bottom && text.left >= 0 && text.right <= innerWidth;
+        })""")
+        # The cover picture stays clear of the topic name.
+        assert cover.evaluate("""poster => {
+            const art = poster.querySelector('.poster-art').getBoundingClientRect(), topic = poster.querySelector('.poster-topic').getBoundingClientRect();
+            return art.bottom <= topic.top + 6 || art.left >= topic.right;
+        }""")
+        # On every screen the way into the story is visible without scrolling.
+        expect(cover.get_by_role("button", name="Read the story", exact=True)).to_be_in_viewport(ratio=1)
+        # The sheets drift apart with the pointer, and rest when it leaves.
         if name == "desktop":
-            page.mouse.move(2, 2)
-            expect(poster).to_have_attribute("data-playing", "true")
-            poster.locator(".magazine-cover").hover(position={"x": 10, "y": 10})
-            expect(poster).to_have_attribute("data-playing", "false")
-            expect(poster.locator(".story-segments b")).to_have_css("animation-play-state", "paused")
-            page.mouse.move(2, 2)
-            expect(poster.locator(".card-headline")).to_have_text("Reel fixture 6", timeout=16000)
-            expect(page.locator(".featured-position")).to_have_text("3 / 6")
-        else:
-            page.get_by_role("button", name="Preview Reel fixture 6", exact=True).click()
-        expect(play).to_have_count(0)
-        expect(page.locator(".deck-photo")).to_have_count(0)
-        expect(page.locator(".deck-print canvas")).to_be_visible()
-        expect(page.locator(".deck-print canvas")).to_have_attribute("aria-hidden", "true")
-        expand = page.get_by_role("button", name="Expand story in focus view")
-        expand.click()
-        focus = page.get_by_role("dialog", name="Featured story focus view")
-        expect(focus).to_be_visible()
-        page.keyboard.press("ArrowRight")
-        expect(focus.locator(".card-headline")).to_have_text("Reel fixture 5")
-        page.keyboard.press("Escape")
-        expect(focus).to_have_count(0)
-        expect(expand).to_be_focused()
+            page.mouse.move(1300, 300)
+            page.wait_for_function("e => parseFloat(e.style.getPropertyValue('--dx')) > .5", arg=cover.element_handle())
+            page.mouse.move(300, 20)
+            page.wait_for_function("e => parseFloat(e.style.getPropertyValue('--dx')) === 0", arg=cover.element_handle())
+        # The edition runs by itself, and stops when asked.
+        page.get_by_role("button", name="60-second edition", exact=True).click()
+        edition = page.get_by_role("dialog", name="60-second edition")
+        expect(edition.get_by_role("status")).to_have_text("1 of 6")
+        fill = edition.locator(".quick-progress b")
+        expect(fill).to_have_css("animation-duration", "10s")
+        edition.get_by_role("button", name="Pause", exact=True).click()
+        expect(fill).to_have_css("animation-play-state", "paused")
+        edition.get_by_role("button", name="Play", exact=True).click()
+        expect(edition.get_by_role("status")).to_have_text("2 of 6", timeout=16000)
+        if name == "mobile":
+            for x, y, wanted in ((0, -160, "3 of 6"), (-160, 0, "4 of 6"), (0, 160, "3 of 6")):
+                edition.evaluate("""(e, [x, y]) => {
+                    const at = (dx, dy) => new Touch({identifier: 1, target: e, clientX: 200 + dx, clientY: 400 + dy});
+                    e.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, touches: [at(0, 0)], changedTouches: [at(0, 0)]}));
+                    e.dispatchEvent(new TouchEvent('touchend', {bubbles: true, touches: [], changedTouches: [at(x, y)]}));
+                }""", [x, y])
+                expect(edition.get_by_role("status")).to_have_text(wanted)
+        edition.get_by_role("button", name="Close 60-second edition").click()
+        expect(edition).to_have_count(0)
+        # The clicked picture is the one that grows into the page.
+        page.evaluate("""() => {
+            const start = document.startViewTransition.bind(document);
+            document.startViewTransition = update => {
+                window.grew = document.querySelector('[style*=view-transition-name]')?.dataset.storyArt;
+                return start(update);
+            };
+        }""")
+        page.get_by_role("button", name="Reel fixture 2", exact=True).click()
+        expect(page.locator(".reader").get_by_role("heading", name="Reel fixture 2")).to_be_visible()
+        assert page.evaluate("window.grew") == "102"
+        expect(page.locator(".reader-photo")).to_have_count(0)
+        page.get_by_role("button", name="Back to feed", exact=False).click()
+        # Only allowlisted publisher images are photos, always credited and without a referrer.
+        page.get_by_role("button", name="Reel fixture 7", exact=True).click()
+        photo = page.locator(".reader-photo img")
+        expect(photo).to_have_attribute("src", "https://cdn.arstechnica.net/publisher-fixture.png")
+        expect(photo).to_have_attribute("referrerpolicy", "no-referrer")
+        page.get_by_role("button", name="Back to feed", exact=False).click()
         # No OS voice dependency or external audio service in CI.
         page.evaluate("""() => {
             window.speechSynthesis.getVoices = () => [{lang:"en-US",localService:true}];
@@ -526,7 +578,6 @@ def exercise_reel(browser, options, name):
         }""")
         page.get_by_role("button", name="Listen to top stories").click()
         assert "Reel fixture 2" in page.evaluate("window.firstPhrase")
-        expect(poster).to_have_attribute("data-playing", "false")
         expect(page.locator(".spoken-caption mark")).to_have_text("Story")
         page.evaluate("""() => {
             const index = window.firstPhrase.indexOf('fixture');
@@ -547,9 +598,6 @@ def exercise_reel(browser, options, name):
         }""")
         expect(page.locator(".spoken-caption")).to_have_count(0)
         expect(page.get_by_role("button", name="Listen to top stories")).to_be_visible()
-        page.get_by_role("button", name="Preview Reel fixture 7", exact=True).click()
-        page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
-        expect(page.locator(".deck-photo img")).to_be_visible()
         page.wait_for_function("(el) => el.scrollLeft > 7", arg=rail.element_handle())
         expect(reel.locator(".reel-toggle")).to_have_count(0)
         expect(reel.get_by_role("button", name="Pause news reel")).to_have_count(0)
@@ -580,9 +628,7 @@ def exercise_reel(browser, options, name):
                                    arg=[rail.element_handle(), initial])
 
         # Keyboard users can read without chasing a moving target.
-        page.get_by_role("button", name="Appearance: system").focus()
-        if name == "desktop":
-            page.keyboard.press("Tab")  # Ask Synaptix
+        page.locator(".poster-front button").last.focus()
         page.keyboard.press("Tab")
         expect(rail).to_be_focused()
         expect(reel).to_have_attribute("data-moving", "false")
@@ -596,7 +642,6 @@ def exercise_reel(browser, options, name):
         motion = page.get_by_role("checkbox", name="Animate headlines")
         motion.uncheck()
         expect(reel).to_have_attribute("data-moving", "false")
-        expect(play).to_have_count(0)
         expect(reel.locator(".reel-repeat")).to_have_count(0)
         page.reload(wait_until="domcontentloaded")
         expect(reel).to_have_attribute("data-moving", "false")
@@ -614,9 +659,13 @@ def exercise_reel(browser, options, name):
 
         page.emulate_media(reduced_motion="reduce")
         expect(reel).to_have_attribute("data-moving", "false")
-        expect(play).to_have_count(0)
-        expect(poster).to_have_attribute("data-playing", "false")
-        assert page.locator(".featured-card").evaluate("(el) => getComputedStyle(el).animationName") == "none"
+        # Without motion the edition waits for the reader.
+        page.get_by_role("button", name="60-second edition", exact=True).click()
+        expect(edition).to_be_visible()
+        expect(edition.locator(".quick-progress b")).to_have_count(0)
+        expect(edition.get_by_role("button", name="Pause", exact=True)).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(edition).to_have_count(0)
         expect(reel.locator(".reel-repeat")).to_have_count(0)
         expect(reel.get_by_role("button", name="Pause news reel")).to_have_count(0)
         initial = rail.evaluate("(el) => el.scrollLeft")
@@ -631,9 +680,9 @@ def exercise_reel(browser, options, name):
         index = page.get_by_role("complementary", name="Headline shortcuts")
         expect(index).to_have_count(0)
         expect(page.locator(".front-feed .right-rail")).to_have_count(0)
-        expect(page.locator(".front-feed .news-card")).to_have_count(2)
-        expect(page.locator(".spotlight-deck input")).to_have_count(1)
-        expect(page.locator(".spotlight-deck + .front-feed")).to_have_count(1)
+        expect(page.locator(".front-feed .news-card")).to_have_count(4)
+        expect(page.locator(".daily-insights input")).to_have_count(1)
+        expect(page.locator(".daily-insights + .front-feed")).to_have_count(1)
         expect(page.get_by_role("heading", name="Top covered topics", exact=True)).to_have_count(0)
         if name == "desktop":
             # The shortcut rail and impact ranking belong to Explore.
@@ -709,10 +758,10 @@ def exercise_navigation(browser, options, name):
         page.on("request", lambda request: refetched.append(request.url)
                 if "_rsc=" in request.url and urlsplit(request.url).path == "/" else None)
         page.goto(BASE, wait_until="domcontentloaded")
-        expect(page.locator(".featured-card")).to_be_visible(timeout=30000)
+        expect(page.locator(".poster-cover")).to_be_visible(timeout=30000)
         # Stories side by side never share an illustration.
-        page.wait_for_function("document.querySelectorAll('.spotlight-deck canvas.story-print').length === 6")
-        prints = page.locator(".spotlight-deck canvas.story-print").evaluate_all("all => all.map(c => c.dataset.subject)")
+        expect(page.locator(".poster-front .poster-art")).to_have_count(4)
+        prints = page.locator(".poster-front .poster-art").evaluate_all("all => all.map(c => c.dataset.print)")
         assert all(a != b for a, b in zip(prints, prints[1:])), prints
         # Keyboard readers can go straight to the news.
         page.keyboard.press("Tab")
@@ -783,9 +832,9 @@ def exercise_navigation(browser, options, name):
         assert not refetched, refetched
         page.goto(BASE + "/story/1", wait_until="load")
         page.get_by_role("button", name="Back to feed", exact=False).click()
-        expect(page.locator(".featured-card")).to_be_visible()
+        expect(page.locator(".poster-cover")).to_be_visible()
         page.reload(wait_until="load")
-        expect(page.locator(".featured-card")).to_be_visible()
+        expect(page.locator(".poster-cover")).to_be_visible()
         page.go_back()
         expect(page.locator(".reader").get_by_role("heading", name=TITLE)).to_be_visible()
         nav.get_by_role("button", name="Companies", exact=True).click()

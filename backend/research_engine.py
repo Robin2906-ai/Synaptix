@@ -299,6 +299,7 @@ def full_text_sources(question, article_id=None):
             "article_id": found, "title": title, "source": source, "url": url,
             "category": category or "Technology", "distance": None, "published_at": iso_date(published_at),
             "content": f"{briefing}\n\nArticle text:\n{text}" if text else briefing,
+            "article_text": text,
             "type": "database", "coverage": coverage, "open_story": found == article_id,
         })
     return sources
@@ -487,6 +488,9 @@ retrieved articles.
 RESEARCH PRINCIPLES:
 
 - Answer the user's actual question directly.
+- When a question has a short factual answer, such as a
+  name, number, date or yes, give only that on the first
+  line with its citation. Explain in the next paragraph.
 - Adapt depth and length to question complexity.
 - Explain technical concepts clearly.
 - Analyze causes, consequences, trade-offs,
@@ -623,7 +627,8 @@ def _baseline_sources(question, allow_web, article_id=None):
 
 
 def cited_sources_only(answer, sources):
-    # Return only sources cited in the answer.
+    """The sources cited in the answer, each with the article sentence behind it when one clearly matches."""
+    from answer_proof import proof_sentence
 
     cited_numbers = {
         int(number)
@@ -639,10 +644,14 @@ def cited_sources_only(answer, sources):
 
         if source["number"] in cited_numbers:
 
+            quote = proof_sentence(answer, source["number"], source.get("article_text"))
             cited_sources.append({
-                key: value
-                for key, value in source.items()
-                if key not in ("content", "coverage", "open_story")
+                **{
+                    key: value
+                    for key, value in source.items()
+                    if key not in ("content", "article_text", "coverage", "open_story")
+                },
+                **({"quote": quote} if quote else {}),
             })
 
     return cited_sources

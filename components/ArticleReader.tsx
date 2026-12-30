@@ -13,7 +13,10 @@ import Ink from "./Ink";
 import { LiquidHeart, MagneticButton } from "./MotionControls";
 import OriginalSource from "./OriginalSource";
 import ReadingTools from "./ReadingTools";
+import PosterArt, { useStoryPrint } from "./PosterArt";
+import SharePoster from "./SharePoster";
 import ShareStory from "./ShareStory";
+import { headlineSize, toneStyle, tornPath } from "../lib/posters";
 import VideoBrief from "./VideoBrief";
 
 /** Give this component a key of the article ID, so a text selection never outlives its story. */
@@ -27,6 +30,7 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
   const level = useReadingLevel();
   const textSize = useTextSize();
   const body = levelBody(article, level);
+  const print = useStoryPrint()(article);
   const [selectedText, setSelectedText] = useState("");
 
   useEffect(() => {
@@ -46,7 +50,10 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
   }, []);
 
   return (
-    <section className="reader" ref={readerRef} data-text-size={textSize}>
+    <section className="reader" ref={readerRef} data-text-size={textSize} style={toneStyle(print)}>
+      <header className="reader-hero">
+      <PosterArt article={article} print={print} eager />
+      <div className="reader-hero-words">
       <button
         className="back-button"
         onClick={onBack}
@@ -55,15 +62,19 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
       </button>
 
       <div className="card-meta">
-        <span className="category-label">
+        <span className="poster-topic">
           {article.category ?? "Technology"}
         </span>
-        <span className="muted" suppressHydrationWarning>
+        <span suppressHydrationWarning>
           {article.source} · {formatDate(article.published_at)} · {readTime(article)}
         </span>
       </div>
 
-      <h1>{article.title}</h1>
+      <h1 data-size={headlineSize(article.title)}>{article.title}</h1>
+      </div>
+      </header>
+      <div className="reader-page" style={{ clipPath: tornPath(article.id) }}>
+      <div className="reader-body">
       <BasisNote article={article} />
       <ArticleImage article={article} priority className="reader-photo" />
 
@@ -82,6 +93,7 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
           <LiquidHeart active={saved} />
         </button>
         <ShareStory article={article} />
+        <SharePoster article={article} print={print} />
         <VideoBrief key={article.id} article={article} text={briefingText(article, level)} sample={sampleMode} onAsk={excerpt => onAsk(article, excerpt)} />
       </div>
 
@@ -132,6 +144,8 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
         onAsk(article, "", "What might have happened if the main decision or finding in this story were different? Separate evidence from assumptions.");
       }}><Ink name="ai"/> Explore a what-if scenario <Ink name="arrow"/></button>
       <ReadingTools sample={sampleMode} article={article} articles={articles} open={onOpen} />
+      </div>
+      </div>
 
     </section>
   );
