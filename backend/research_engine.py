@@ -492,15 +492,17 @@ retrieved articles.
 RESEARCH PRINCIPLES:
 
 - Answer the user's actual question directly.
-- When a question has a short factual answer, such as a
-  name, number, date or yes, put only those few words and
-  the citation on the first line, for example
-  "**14 March** [Article 1]", not a full sentence.
-  Explain in the next paragraph.
-- Evidence of type "database" is a story stored in Synaptix.
-  When it answers the question, answer from it and cite it.
-  Add web evidence for what the story lacks, or when it is newer
-  or contradicts the story.
+- When the answer is a name, number, date, version or yes/no,
+  the first line holds ONLY that answer and its citation, then
+  a blank line, then the explanation.
+  Right: "**14 March** [Article 1]"
+  Wrong: "**14 March** is the date the law takes effect. [Article 1]"
+- Evidence with a "coverage" field is a news story the reader can
+  open and check inside Synaptix. If its text supports a claim,
+  that claim MUST cite it, also when a web page or an official
+  source says the same. You may cite the other source after it.
+  Rely on web evidence alone only for what these stories lack, or
+  when it is newer or contradicts them, and then say so.
 - Adapt depth and length to question complexity.
 - Explain technical concepts clearly.
 - Analyze causes, consequences, trade-offs,
@@ -513,7 +515,8 @@ RESEARCH PRINCIPLES:
   were not provided.
 - Cite supported claims using [Article N],
   where N is a supplied evidence number.
-  Write the citation alone, without a link.
+  Write the citation alone, without a link. For two
+  sources write [Article N] [Article M].
 - Use general knowledge when useful, but do
   not present it as verified live research.
 - If current information is unavailable,
@@ -636,33 +639,40 @@ def _baseline_sources(question, allow_web, article_id=None):
     return sources
 
 
-def cited_sources_only(answer, sources, question=""):
-    """The sources cited in the answer, each with the article sentence behind it when one clearly matches."""
-    from answer_proof import proof_sentence
+def public_source(source):
+    """What the reader's browser may see of a source. Stored article text stays on the server."""
+    return {key: value for key, value in source.items()
+            if key not in ("content", "article_text", "coverage", "open_story")}
 
-    cited_numbers = {
-        int(number)
-        for number in re.findall(
-            r"\[Article\s+(\d+)\]",
-            answer
-        )
-    }
+
+def cited_sources_only(answer, sources, question=""):
+    """The sources cited in the answer, each with the article sentence behind it when one clearly matches.
+
+    If none has such a sentence, a stored story that clearly says the same is added.
+    """
+    from answer_proof import cited_numbers, proof_sentence
+
+    cited = cited_numbers(answer)
 
     cited_sources = []
 
     for source in sources:
 
-        if source["number"] in cited_numbers:
+        if source["number"] in cited:
 
             quote = proof_sentence(answer, source["number"], source.get("article_text"), reader_question(question))
-            cited_sources.append({
-                **{
-                    key: value
-                    for key, value in source.items()
-                    if key not in ("content", "article_text", "coverage", "open_story")
-                },
-                **({"quote": quote} if quote else {}),
-            })
+            cited_sources.append({**public_source(source), **({"quote": quote} if quote else {})})
+
+    # The answer may cite another page for something a stored story also says.
+    # Show that story too, so the reader can check the answer inside Synaptix.
+    if cited_sources and not any(source.get("quote") for source in cited_sources):
+        for source in sources:
+            if source["number"] in cited or not source.get("article_text"):
+                continue
+            quote = proof_sentence(answer, None, source["article_text"], reader_question(question))
+            if quote:
+                cited_sources.append({**public_source(source), "quote": quote})
+                break
 
     return cited_sources
 
@@ -785,7 +795,8 @@ def measure_answer(question, strategy, *, allow_web=False):
     finally:
         _metrics.reset(token)
     calls = metrics["calls"]
-    numbers = {int(n) for n in re.findall(r"\[Article\s+(\d+)\]", answer)}
+    from answer_proof import cited_numbers
+    numbers = cited_numbers(answer)
     actual = {source["number"] for source in cited}
     return {
         "status": status, "strategy": strategy,

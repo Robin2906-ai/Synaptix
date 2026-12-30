@@ -14,7 +14,7 @@ SHORT_CLAIM = 4
 COMMON = frozenset("""
 a about after all also an and any are as at be because been before being but by can could did do does for from had
 has have he her his how i if in into is it its just like may more most my no not of on one only or other our out over
-said say says she should so some such than that the their them then there these they this those to too up use used
+said corp corporation inc ltd say says she should so some such than that the their them then there these they this those to too up use used
 uses using very was we were what when where which while who why will with would you your article story according
 """.split())
 
@@ -22,6 +22,7 @@ SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"'”’)]))\s+(?=[\"'“�
 # Two sentences run together on the page: "when it rolls out. but users should".
 RUN_ON = re.compile(r"[a-z]{3}[.!?]\s+[a-z]")
 CITATION = re.compile(r"\[Article\s+(\d+)\]", re.I)
+GROUP = re.compile(r"\[Articles?\s+\d+(?:(?:\s*,\s*(?:and\s+)?|\s*(?:and|&|;)\s*)(?:Articles?\s+)?\d+)*\]", re.I)
 
 
 def words(text):
@@ -46,16 +47,37 @@ def sentences(text):
                 yield sentence
 
 
-def claims(answer, number):
-    """The parts of an answer that cite this source."""
-    for line in answer.splitlines():
+def single_citations(text):
+    """Answers sometimes group sources, as in [Articles 1, 12]. Give each its own citation."""
+    return GROUP.sub(lambda match: " ".join(f"[Article {n}]" for n in re.findall(r"\d+", match[0])), text)
+
+
+def cited_numbers(answer):
+    return {int(number) for number in CITATION.findall(single_citations(answer))}
+
+
+def claims(answer, number=None):
+    """The sentences of an answer that rest on this source, or on any source.
+
+    A citation covers the sentences before it in its paragraph, back to the previous citation.
+    """
+    for line in single_citations(answer).splitlines():
+        waiting = []
         for part in re.split(r"(?<=[.!?])\s+(?!\[Article)", line):
-            if number in map(int, CITATION.findall(part)):
-                yield CITATION.sub(" ", part)
+            waiting.append(CITATION.sub(" ", part))
+            cited = cited_numbers(part)
+            if cited:
+                if number is None or number in cited:
+                    yield from waiting
+                waiting = []
 
 
 def proof_sentence(answer, number, text, question=""):
-    """The article sentence closest to what the answer credits to this source, or None."""
+    """The article sentence closest to what the answer credits to this source, or None.
+
+    Without a number, the answer cited something else. The article must then hold
+    every number in the claim as well.
+    """
     wanted = [found for found in (words(claim) for claim in claims(answer, number)) if found]
     asked = words(question)
     best, best_score = None, 0.0
@@ -64,7 +86,12 @@ def proof_sentence(answer, number, text, question=""):
         for claim in wanted:
             shared = claim & have
             # A short answer such as "iOS 27.3" has few words, so all of them must appear.
-            if len(shared) < min(MIN_SHARED, len(claim)) or len(shared) < 2:
+            if len(shared) < min(MIN_SHARED, len(claim)):
+                continue
+            # One word, such as "Canada", also needs the subject of the question.
+            if len(shared) < 2 and len(asked & have) < 2:
+                continue
+            if number is None and any(word[0].isdigit() for word in claim - have):
                 continue
             target = claim | asked if len(claim) <= SHORT_CLAIM else claim
             total = sum(map(weight, target & have))

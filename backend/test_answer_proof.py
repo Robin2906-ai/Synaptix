@@ -52,6 +52,56 @@ class ProofTests(unittest.TestCase):
         found = list(sentences(TEXT))
         self.assertFalse([s for s in found if s.startswith("and this") or s.startswith("What the change")])
 
+    def test_one_word_answer_needs_the_subject_of_the_question(self):
+        text = "OpenAI is opening its first office in Canada early next year.\nWinters in Canada are long and very cold."
+        proof = proof_sentence("**Canada** [Article 1]", 1, text, "In which country is OpenAI opening a new office?")
+        self.assertIn("first office in Canada", proof)
+        self.assertIsNone(proof_sentence("**Canada** [Article 1]", 1, text, "Who won the final?"))
+
+    def test_a_citation_covers_the_sentences_before_it(self):
+        answer = "Apple will check public iCloud links for harmful content. The effect is unknown. [Article 1]"
+        self.assertIn("harmful content", proof_sentence(answer, 1, TEXT))
+        other = "Apple will check public iCloud links for harmful content [Article 2]. The effect is unknown [Article 1]."
+        self.assertIsNone(proof_sentence(other, 1, TEXT))
+
+    def test_stored_story_is_added_when_the_answer_cites_another_page(self):
+        story = {"number": 1, "article_id": 5, "title": "T", "source": "S", "url": "https://example.com/a",
+                 "type": "database", "content": TEXT, "article_text": TEXT, "coverage": "passages"}
+        page = {"number": 2, "article_id": -2, "title": "W", "source": "web.example", "url": "https://web.example/",
+                "type": "web", "content": "Extract"}
+        ask = "Which iOS version checks iCloud links?"
+        cite = research_engine.cited_sources_only
+        shown = cite("**iOS 27.3** [Article 2]", [story, page], ask)
+        self.assertEqual([source["number"] for source in shown], [2, 1])
+        self.assertIn("iOS 27.3", shown[1]["quote"])
+        self.assertFalse({"article_text", "content", "coverage"} & set(shown[1]))
+        # A story that says something else, or an answer without sources, adds nothing.
+        self.assertEqual(len(cite("**iOS 28.1** [Article 2]", [story, page], ask)), 1)
+        self.assertEqual(cite("**iOS 27.3**", [story, page], ask), [])
+
+    def test_grouped_citations_keep_every_source(self):
+        page = {"title": "W", "source": "S", "url": "https://web.example/", "type": "web", "content": "Extract"}
+        pages = [{**page, "number": number} for number in range(1, 14)]
+        for text, wanted in (("It is limited [Articles 1, 12].", [1, 12]), ("So [Article 3 and Article 6].", [3, 6]),
+                             ("So [Articles 2, 4, and 5].", [2, 4, 5]), ("So [Article 7] [Article 8].", [7, 8]),
+                             ("The [Articles of 1776] and [12].", [])):
+            shown = research_engine.cited_sources_only(text, pages)
+            self.assertEqual([source["number"] for source in shown], wanted, text)
+
+    def test_company_endings_do_not_hide_a_match(self):
+        text = "Fox acquired Roku in November after months of talks."
+        self.assertEqual(proof_sentence("**Fox Corporation** [Article 1]", 1, text, "Who acquired Roku?"), text)
+        # Naming both without saying it is not proof.
+        self.assertIsNone(proof_sentence("**Fox Corporation** [Article 1]", 1,
+                                         "The Roku home screen now recommends several Fox apps.", "Who acquired Roku?"))
+
+    def test_answer_rules_reach_the_model_with_the_field_they_name(self):
+        story = {"number": 1, "article_id": 5, "title": "T", "source": "S", "url": "https://example.com/a",
+                 "type": "database", "content": TEXT, "coverage": "passages"}
+        system, user = research_engine.research_messages("Which version?", [story])
+        self.assertIn('Evidence with a "coverage" field', system["content"])
+        self.assertIn('"coverage": "passages"', user["content"])
+
     def test_only_stored_article_text_is_quoted(self):
         briefing = "Summary: Apple will check public iCloud links for harmful content in iOS 27.3."
         source = {"number": 1, "article_id": 5, "title": "T", "source": "S", "url": "https://example.com/a",
