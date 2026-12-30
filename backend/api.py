@@ -28,10 +28,13 @@ load_project_env()
 async def lifespan(_app):
     if os.getenv("SYNAPTIX_WARM_LOCAL_MODELS") == "1":
         from model_warmup import warm_models
-        report = await asyncio.to_thread(
-            warm_models, reranker=os.getenv("SYNAPTIX_EXPERIMENTAL_RESEARCH") == "1"
-        )
-        print("Local retrieval warmup:", report)
+        try:
+            report = await asyncio.to_thread(warm_models)
+            print("Local retrieval warmup:", report)
+            await asyncio.to_thread(warm_models, reranker=True)
+        except Exception as error:
+            # Stories still load, and questions still work in search order.
+            print(f"Local model unavailable: {type(error).__name__}")
     yield
 
 

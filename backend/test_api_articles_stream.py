@@ -93,21 +93,14 @@ class PreviewAndStreamingApiTests(unittest.TestCase):
             run("What is RAM?", conversation_context="Previous turn")
             self.assertEqual(search.call_count, 2)
 
-    def test_local_retrieval_overlaps_planning(self):
-        from threading import Event
-        started = Event()
-        planned = Event()
-        def local(question):
-            started.set()
-            self.assertTrue(planned.wait(3))
-            return []
-        def plan(question):
-            self.assertTrue(started.wait(3))
-            planned.set()
-            return {"needs_web": False}
-        with (patch.object(research_engine, "collect_database_sources", local),
-              patch.object(research_engine, "plan_research", plan)):
-            self.assertEqual(research_engine._baseline_sources("news", True), [])
+    def test_no_extra_ai_call_plans_the_search(self):
+        with (patch.object(research_engine, "collect_database_sources", return_value=([], False)),
+              patch.object(research_engine, "collect_web_sources", return_value=[]) as web,
+              patch.object(research_engine, "plan_research") as plan):
+            self.assertEqual(research_engine._baseline_sources("Who bought Acme Robotics?", True), [])
+        plan.assert_not_called()
+        self.assertEqual(web.call_args.args[0], ["Who bought Acme Robotics?"])
+        self.assertLessEqual(web.call_args.kwargs["max_sources"], 4)
 
     def test_stream_default_without_experimental_retrieval(self):
         with (patch.dict(os.environ, {"SYNAPTIX_EXPERIMENTAL_RESEARCH": "0"}),

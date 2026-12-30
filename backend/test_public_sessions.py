@@ -91,7 +91,7 @@ class PublicSessionTests(unittest.TestCase):
             self.assertTrue(all(call.kwargs['max_results']==5 for call in search.call_args_list))
 
     def test_local_only_baseline_never_calls_paid_planner(self):
-        with patch.dict(os.environ, {'SYNAPTIX_DEPLOYMENT_MODE':'public', 'SYNAPTIX_PUBLIC_WEB_RESEARCH':'0','SYNAPTIX_EXPERIMENTAL_RESEARCH':'0'}), patch.object(research_engine,'plan_research') as plan, patch.object(research_engine,'collect_database_sources',return_value=[]), patch.object(research_engine,'generate_research_answer',return_value='Synthetic answer') as generate:
+        with patch.dict(os.environ, {'SYNAPTIX_DEPLOYMENT_MODE':'public', 'SYNAPTIX_PUBLIC_WEB_RESEARCH':'0','SYNAPTIX_EXPERIMENTAL_RESEARCH':'0'}), patch.object(research_engine,'plan_research') as plan, patch.object(research_engine,'collect_database_sources',return_value=([], False)), patch.object(research_engine,'generate_research_answer',return_value='Synthetic answer') as generate:
             answer, sources = research_engine.answer_question('fixture')
             self.assertEqual(answer,'Synthetic answer')
             self.assertEqual(sources,[])
