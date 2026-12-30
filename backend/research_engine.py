@@ -515,7 +515,8 @@ RESEARCH PRINCIPLES:
   were not provided.
 - Cite supported claims using [Article N],
   where N is a supplied evidence number.
-  Write the citation alone, without a link.
+  Write the citation alone, without a link. For two
+  sources write [Article N] [Article M].
 - Use general knowledge when useful, but do
   not present it as verified live research.
 - If current information is unavailable,
@@ -649,21 +650,15 @@ def cited_sources_only(answer, sources, question=""):
 
     If none has such a sentence, a stored story that clearly says the same is added.
     """
-    from answer_proof import proof_sentence
+    from answer_proof import cited_numbers, proof_sentence
 
-    cited_numbers = {
-        int(number)
-        for number in re.findall(
-            r"\[Article\s+(\d+)\]",
-            answer
-        )
-    }
+    cited = cited_numbers(answer)
 
     cited_sources = []
 
     for source in sources:
 
-        if source["number"] in cited_numbers:
+        if source["number"] in cited:
 
             quote = proof_sentence(answer, source["number"], source.get("article_text"), reader_question(question))
             cited_sources.append({**public_source(source), **({"quote": quote} if quote else {})})
@@ -672,7 +667,7 @@ def cited_sources_only(answer, sources, question=""):
     # Show that story too, so the reader can check the answer inside Synaptix.
     if cited_sources and not any(source.get("quote") for source in cited_sources):
         for source in sources:
-            if source["number"] in cited_numbers or not source.get("article_text"):
+            if source["number"] in cited or not source.get("article_text"):
                 continue
             quote = proof_sentence(answer, None, source["article_text"], reader_question(question))
             if quote:
@@ -800,7 +795,8 @@ def measure_answer(question, strategy, *, allow_web=False):
     finally:
         _metrics.reset(token)
     calls = metrics["calls"]
-    numbers = {int(n) for n in re.findall(r"\[Article\s+(\d+)\]", answer)}
+    from answer_proof import cited_numbers
+    numbers = cited_numbers(answer)
     actual = {source["number"] for source in cited}
     return {
         "status": status, "strategy": strategy,

@@ -49,4 +49,8 @@ const lines = image.wrap(title, 20, text => text.length);
 assert.equal(lines.join(" "), title);
 assert.ok(lines.every(line => line.length <= 20));
 assert.deepEqual(image.wrap("Antidisestablishmentarianism now", 10, t => t.length), ["Antidisestablishmentarianism", "now"]);
-console.log("Poster colours, torn edges, headline sizes, neighbours and line breaks passed.");
+// Sources written as a group open one by one.
+const { singleCitations } = await load("citations");
+assert.equal(singleCitations("Limited [Articles 1, 12]. So [Article 3 and Article 6]."), "Limited [Article 1] [Article 12]. So [Article 3] [Article 6].");
+for (const same of ["Known [Article 4].", "The [Articles of 1776] stay.", "a [1, 2] list"]) assert.equal(singleCitations(same), same);
+console.log("Poster colours, torn edges, headline sizes, neighbours, line breaks and grouped sources passed.");

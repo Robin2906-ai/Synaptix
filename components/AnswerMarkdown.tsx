@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, type ReactNode } from "react";
 import type { SourceArticle } from "../lib/api";
+import { singleCitations } from "../lib/citations";
 
 // Load math only for answers that contain it. React never interprets model HTML.
 const Equation = memo(function Equation({tex, display}: {tex: string; display: boolean}) {
@@ -56,7 +57,7 @@ export default function AnswerMarkdown({ text, sources = [], onSource }: {
   onSource: (source: SourceArticle) => void;
 }) {
   // Citations open the source preview, so a link the model adds after one is noise.
-  const lines = text.replace(/(\[Article\s+\d+\])\(https?:(?:[^\s()]|\([^\s()]*\))*\)?/gi, "$1").replace(/\r\n/g, "\n").split("\n");
+  const lines = singleCitations(text).replace(/(\[Article\s+\d+\])\(https?:(?:[^\s()]|\([^\s()]*\))*\)?/gi, "$1").replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
   /** A short first line is the answer itself, once it is complete. */
