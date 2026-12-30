@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 const source = readFileSync(new URL("../lib/textSize.ts", import.meta.url), "utf8")
   .replace(/^import .*react.*$/m, "const useSyncExternalStore = () => {};");
 const load = tag => import("data:text/javascript;base64," +
-  Buffer.from(stripTypeScriptTypes(source, { mode: "transform" }) + "\n// " + tag).toString("base64"));
+  Buffer.from(stripTypeScriptTypes(source, { mode: "strip" }) + "\n// " + tag).toString("base64"));
 
 const prefs = new Map([["synaptix-text-size", "large"]]);
 globalThis.window = new EventTarget();

@@ -3,7 +3,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
-const code = stripTypeScriptTypes(readFileSync(new URL("../lib/api.ts", import.meta.url), "utf8"), { mode: "transform" });
+const code = stripTypeScriptTypes(readFileSync(new URL("../lib/api.ts", import.meta.url), "utf8"), { mode: "strip" });
 const { askTechAI, searchNews, publisherHeadlines } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 process.env.NEXT_PUBLIC_SYNAPTIX_STREAM = "1";
 const payload = new TextEncoder().encode([

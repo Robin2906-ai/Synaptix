@@ -14,7 +14,7 @@ registerHooks({
   },
   load(url, context, next) {
     if (!url.startsWith(lib.href)) return next(url, context);
-    const source = stripTypeScriptTypes(readFileSync(new URL(url), "utf8"), { mode: "transform" });
+    const source = stripTypeScriptTypes(readFileSync(new URL(url), "utf8"), { mode: "strip" });
     return { format: "module", source, shortCircuit: true };
   },
 });

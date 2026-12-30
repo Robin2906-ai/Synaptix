@@ -1,7 +1,7 @@
 import { stripTypeScriptTypes } from "node:module";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-const code = stripTypeScriptTypes(readFileSync(new URL("../lib/sample.ts", import.meta.url), "utf8"), { mode: "transform" });
+const code = stripTypeScriptTypes(readFileSync(new URL("../lib/sample.ts", import.meta.url), "utf8"), { mode: "strip" });
 globalThis.fetch = () => { throw new Error("Sample mode must stay offline"); };
 const demo = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 const feed = await demo.getArticles(100);
@@ -65,7 +65,7 @@ assert.equal(readTime({title:"word ".repeat(220)}),"1 min read");
 assert.equal(readTime({title:"word ".repeat(110),ai_summary:"word ".repeat(110), beginner_explanation:"word ".repeat(220),why_it_matters:"word ".repeat(220)}),"3 min read");
 console.log("Reading times for short and long briefings passed.");
 
-const videoCode = stripTypeScriptTypes(readFileSync(new URL("../lib/video.ts", import.meta.url), "utf8"), {mode:"transform"});
+const videoCode = stripTypeScriptTypes(readFileSync(new URL("../lib/video.ts", import.meta.url), "utf8"), {mode:"strip"});
 const {storyboard, lengthOf} = await import("data:text/javascript;base64,"+Buffer.from(videoCode).toString("base64"));
 for(const a of feed.articles.slice(0,5)) {
   const scenes = storyboard(a);

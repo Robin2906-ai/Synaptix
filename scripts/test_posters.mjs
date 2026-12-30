@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 
 const load = async (name, replace = []) => {
-  let code = stripTypeScriptTypes(readFileSync(new URL(`../lib/${name}.ts`, import.meta.url), "utf8"), { mode: "transform" });
+  let code = stripTypeScriptTypes(readFileSync(new URL(`../lib/${name}.ts`, import.meta.url), "utf8"), { mode: "strip" });
   for (const [from, to] of replace) code = code.replace(from, to);
   const url = "data:text/javascript;base64," + Buffer.from(code).toString("base64");
   return { url, ...await import(url) };

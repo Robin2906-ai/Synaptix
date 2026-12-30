@@ -374,10 +374,15 @@ def briefing_sources(question):
 
 def merge_sources(web_results, database_results):
 
+    # Stories read from their stored text come first. Each is more complete than
+    # a web extract, and readers can check the answer against its own words.
     sources = []
-    # A stored article is more complete than a web extract of the same page.
-    seen = {item["url"].rstrip("/") for item in database_results if item.get("coverage") and item.get("url")}
-    stored = set(seen)
+    seen = set()
+    for item in database_results:
+        key = item.get("url", "").rstrip("/")
+        if item.get("coverage") and public_http_url(item.get("url", "")) and key not in seen:
+            seen.add(key)
+            sources.append(dict(item))
 
     for raw in web_results:
         item = clean_web_result(raw)
@@ -406,11 +411,10 @@ def merge_sources(web_results, database_results):
         url = item.get("url", "")
 
         key = url.rstrip("/")
-        if not public_http_url(url) or (key in seen and key not in stored):
+        if not public_http_url(url) or key in seen:
             continue
-        stored.discard(key)
 
-        seen.add(url.rstrip("/"))
+        seen.add(key)
         sources.append(dict(item))
 
     for number, item in enumerate(sources, start=1):
@@ -489,8 +493,14 @@ RESEARCH PRINCIPLES:
 
 - Answer the user's actual question directly.
 - When a question has a short factual answer, such as a
-  name, number, date or yes, give only that on the first
-  line with its citation. Explain in the next paragraph.
+  name, number, date or yes, put only those few words and
+  the citation on the first line, for example
+  "**14 March** [Article 1]", not a full sentence.
+  Explain in the next paragraph.
+- Evidence of type "database" is a story stored in Synaptix.
+  When it answers the question, answer from it and cite it.
+  Add web evidence for what the story lacks, or when it is newer
+  or contradicts the story.
 - Adapt depth and length to question complexity.
 - Explain technical concepts clearly.
 - Analyze causes, consequences, trade-offs,
@@ -594,7 +604,7 @@ def _answer_question_baseline(question, *, conversation_context="", allow_web=Tr
         conversation_context=conversation_context,
     )
 
-    return answer, cited_sources_only(answer, sources)
+    return answer, cited_sources_only(answer, sources, question)
 
 
 def story_option(article_id):
@@ -626,7 +636,7 @@ def _baseline_sources(question, allow_web, article_id=None):
     return sources
 
 
-def cited_sources_only(answer, sources):
+def cited_sources_only(answer, sources, question=""):
     """The sources cited in the answer, each with the article sentence behind it when one clearly matches."""
     from answer_proof import proof_sentence
 
@@ -644,7 +654,7 @@ def cited_sources_only(answer, sources):
 
         if source["number"] in cited_numbers:
 
-            quote = proof_sentence(answer, source["number"], source.get("article_text"))
+            quote = proof_sentence(answer, source["number"], source.get("article_text"), reader_question(question))
             cited_sources.append({
                 **{
                     key: value
@@ -678,7 +688,7 @@ def _answer_question(question, *, conversation_context="", strategy=None, allow_
     if metrics is not None:
         metrics.update(counters)
     print(f"Experimental route: {counters['route']}; sources: {len(sources)}")
-    return answer, cited_sources_only(answer, sources)
+    return answer, cited_sources_only(answer, sources, question)
 
 
 def stream_research_answer(question, sources, config, *, conversation_context=""):
@@ -736,7 +746,7 @@ def stream_answer_events(question, *, conversation_context="", allow_web=True, a
 
     return stream_events(question, prepare=prepare,
                          generate=partial(stream_research_answer, conversation_context=conversation_context),
-                         cite=cited_sources_only)
+                         cite=partial(cited_sources_only, question=question))
 
 
 def measure_answer(question, strategy, *, allow_web=False):

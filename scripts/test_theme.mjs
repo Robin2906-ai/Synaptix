@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 
-const code = stripTypeScriptTypes(readFileSync(new URL("../lib/theme.ts", import.meta.url), "utf8"), { mode: "transform" });
+const code = stripTypeScriptTypes(readFileSync(new URL("../lib/theme.ts", import.meta.url), "utf8"), { mode: "strip" });
 const theme = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 const { normalizeTheme, resolveTheme, THEME_BOOTSTRAP, setThemePreference, themeSnapshot, subscribeTheme } = theme;
 assert.equal(normalizeTheme("invalid"), "system");
