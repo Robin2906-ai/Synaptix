@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { limitMessage } from "../lib/chatLimit.ts";
-import { leadStories } from "../lib/frontPage.ts";
+import { leadStories, mixPublishers } from "../lib/frontPage.ts";
 import { assignPrints, suitablePrints } from "../lib/storyPrints.ts";
 import { viewFrom, viewPath } from "../lib/view.ts";
 
@@ -23,6 +23,21 @@ assert.deepEqual(leadStories([]), []);
 const busy = [1, 2, 3, 4, 5, 6, 7].map(id => story(id, 9, id / 10, "AI"));
 assert.deepEqual(ids([...busy, story(8, 4, 1, "Space"), story(9, 4, 1, "Energy")]).sort(), [1, 2, 3, 4, 8, 9]);
 assert.equal(ids(busy).length, 6);
+// One busy publisher takes one place while others have recent stories, but old news never leads for variety.
+const from = (id, source, importance = 9, hoursAgo = id / 10) => ({ ...story(id, importance, hoursAgo), source });
+const wires = [1, 2, 3, 4, 5, 6, 7, 8].map(id => from(id, "Busy"));
+const others = [11, 12, 13, 14, 15].map(id => from(id, "Paper " + id, 4, 5));
+assert.deepEqual(ids([...wires, ...others]), [1, 11, 12, 13, 14, 15]);
+assert.deepEqual(ids([...wires, ...others.map(item => ({ ...item, published_at: story(1, 1, 24 * 30).published_at }))]), [1, 2, 3, 4, 5, 6]);
+
+// The list keeps every story and spreads one publisher out, without reaching far back for another.
+const mixed = mixPublishers([...wires, from(20, "A"), from(21, "B"), from(22, "C"), from(23, "A")]);
+assert.deepEqual(mixed.map(item => item.id).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 20, 21, 22, 23]);
+assert.deepEqual(mixed.slice(0, 5).map(item => item.source), ["Busy", "A", "B", "C", "Busy"]);
+const long = Array.from({ length: 40 }, (_, i) => from(100 + i, "Busy"));
+assert.equal(mixPublishers([...long, from(1, "Late")])[1].id, 101);
+assert.deepEqual(mixPublishers([]), []);
+
 // A photograph is included without displacing the lead.
 const plain = [1, 2, 3, 4, 5, 6].map(id => story(id, 8, id / 10));
 const pictured = ids([...plain, story(7, 6, 1, "Photo", "https://example.invalid/a.png")]);

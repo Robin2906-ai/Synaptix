@@ -17,7 +17,7 @@ import BackToTop from "./BackToTop";
 import StoryCard from "./StoryCard";
 import { useAssistant } from "./useAssistant";
 import { relativeDate, timestamp } from "../lib/dates";
-import { leadStories } from "../lib/frontPage";
+import { leadStories, mixPublishers } from "../lib/frontPage";
 import { assignPrints } from "../lib/storyPrints";
 import { onBackForward } from "../lib/backForward";
 import { viewFrom, viewPath } from "../lib/view";
@@ -28,7 +28,7 @@ import PosterFront from "./PosterFront";
 import QuickEdition from "./QuickEdition";
 import ReadAloud from "./ReadAloud";
 import { topicStyle } from "../lib/posters";
-import { openWithPicture } from "../lib/storyTransition";
+import { closeWithPicture, openWithPicture } from "../lib/storyTransition";
 import { FeedSkeleton, GlideTabs, MagneticButton } from "./MotionControls";
 import {
   getArticles,
@@ -42,6 +42,9 @@ import {
 } from "../lib/edition";
 
 const bookmarkKey = sampleMode ? "synaptix-demo-bookmarks" : "synaptix-bookmarks";
+
+/** Stories shown at first and added by "Load more". */
+const PAGE_STORIES = 24;
 
 const navigation = [
   { label: "Home", icon: "home" },
@@ -100,10 +103,11 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   const [motionPlaying, setMotionPlaying] = useState(true);
   const [selected, setSelected] = useState<Article | null>(initialArticle);
   const selectedId = useRef<number | null>(initialArticle?.id ?? null);
+  const motionRef = useRef(true);
   const articlesRef = useRef<Article[]>([]);
   const [saved, setSaved] = useState<number[]>([]);
   const [company, setCompany] = useState("");
-  const [visibleCount, setVisibleCount] = useState(12);
+  const [visibleCount, setVisibleCount] = useState(PAGE_STORIES);
   // The front page already leads with posters, so its list starts shorter.
   const shownCount = visibleCount - (activeNav === "Home" ? 6 : 0);
   const [remoteResults, setRemoteResults] = useState<{ key: string; articles: Article[]; hasMore: boolean; nextOffset: number; error?: string } | null>(null);
@@ -142,7 +146,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
       setError("");
     }
     try {
-      const result = await getArticles(100);
+      const result = await getArticles(200);
       const latestArticles = result.articles ?? [];
       if (indexedIds.current) {
         const previous = indexedIds.current;
@@ -175,7 +179,8 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   useEffect(() => {
     selectedId.current = selected?.id ?? null;
     articlesRef.current = articles;
-  }, [selected, articles]);
+    motionRef.current = motionPlaying;
+  }, [selected, articles, motionPlaying]);
 
   useEffect(() => {
     document.title = selected ? `${selected.title} — Synaptix` : SITE_TITLE;
@@ -253,9 +258,18 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
         const view = viewFrom(window.location.search);
         const path = viewPath(view);
         if (window.location.search && window.location.pathname + window.location.search !== path) window.history.replaceState(null, "", path);
-        setSelected(null);
         // Returning to the list a story was opened from keeps its search and length.
-        if (path === listPathRef.current) return;
+        if (path === listPathRef.current) {
+          const closing = selectedId.current;
+          // Some browsers already animate a swipe back.
+          const animate = !!event && closing !== null && motionRef.current && !("hasUAVisualTransition" in event && event.hasUAVisualTransition);
+          closeWithPicture(closing ?? 0, animate, () => {
+            // Forward may have been pressed before the animation began.
+            if (storyIdFrom(window.location.pathname) === null) setSelected(null);
+          });
+          return;
+        }
+        setSelected(null);
         listPlace.current = null;
         if (event) window.scrollTo({ top: 0, behavior: "instant" });
         setActiveNav(view.page);
@@ -263,7 +277,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
         setCompany(view.company);
         setSearch("");
         setSearchPreview(null);
-        setVisibleCount(12);
+        setVisibleCount(PAGE_STORIES);
         return;
       }
       if (id === selectedId.current) return;
@@ -395,7 +409,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
 
   async function loadMoreStories() {
     if (feed.length > shownCount) {
-      setVisibleCount((n) => n + 12);
+      setVisibleCount((n) => n + PAGE_STORIES);
       return;
     }
     if (!currentRemote?.hasMore || loadingMore || !remoteKey) return;
@@ -412,7 +426,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
         hasMore: result.has_more && old.nextOffset + result.articles.length <= 10000,
         nextOffset: old.nextOffset + result.articles.length,
       } : old);
-      setVisibleCount((n) => n + 12);
+      setVisibleCount((n) => n + PAGE_STORIES);
     } catch {
       if (!controller.signal.aborted) setRemoteResults((old) => old?.key === remoteKey
         ? {...old, error: "Unable to load additional stories. Please retry."} : old);
@@ -433,7 +447,9 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     ? filtered.find((a) => a.id === searchPreview?.id) ?? filtered[0] ?? null
     : null;
 
-  const feed = posters.length ? filtered.filter(a => !posters.some(poster => poster.id === a.id)) : filtered;
+  const rest = posters.length ? filtered.filter(a => !posters.some(poster => poster.id === a.id)) : filtered;
+  // Search results and impact keep their exact order.
+  const feed = sort === "latest" && !search.trim() && !company ? mixPublishers(rest) : rest;
 
   const prints = assignPrints([...featuredCandidates, ...feed, ...articles]);
 
@@ -452,7 +468,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     setCategory("All");
     setCompany("");
     setSearch("");
-    setVisibleCount(12);
+    setVisibleCount(PAGE_STORIES);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -484,6 +500,10 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
 
   function closeArticle() {
     setSelected(null);
+  }
+
+  function goBack() {
+    if (selected) closeWithPicture(selected.id, motionPlaying, closeArticle);
   }
 
   function openAI(article?: Article, excerpt = "", prompt = "") {
@@ -538,7 +558,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                 lastTyped.current = event.target.value.trim() ? performance.now() : 0;
                 setSearch(event.target.value);
                 setSearchPreview(null);
-                setVisibleCount(12);
+                setVisibleCount(PAGE_STORIES);
               }}
             />
             {search
@@ -578,7 +598,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
           {selected ? (
             <ArticleReader key={selected.id} article={selected} articles={articles} saved={saved.includes(selected.id)}
               backLabel={activeNav === "AI Assistant" ? "Back to chat" : "Back to feed"}
-              onBack={closeArticle} onSave={() => toggleSaved(selected.id)} onAsk={openAI} onOpen={openArticle}
+              onBack={goBack} onSave={() => toggleSaved(selected.id)} onAsk={openAI} onOpen={openArticle}
               onCompany={name => { navigate("Explore"); setCompany(name); }} />
           ) : activeNav === "AI Assistant" ? (
             <AssistantView assistant={assistant} onRead={openArticle} />
@@ -610,14 +630,14 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                         setCategory(name);
                         // The posters come and go with "All", so start again from the top.
                         if (activeNav === "Home") window.scrollTo({ top: 0, behavior: "instant" });
-                        setVisibleCount(12);
+                        setVisibleCount(PAGE_STORIES);
                       }} />
 
                       <select
                         value={sort}
                         onChange={(event) => {
                           setSort(event.target.value === "impact" ? "impact" : "latest");
-                          setVisibleCount(12);
+                          setVisibleCount(PAGE_STORIES);
                         }}
                         aria-label="Sort articles"
                       >

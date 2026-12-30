@@ -32,6 +32,14 @@ class LiveTest(unittest.TestCase):
             db.assert_not_called()
             llm.assert_not_called()
 
+    def test_a_busy_publisher_leaves_room_for_the_others(self):
+        now = datetime.now(timezone.utc)
+        entries = [{"title": f"Story {i}", "link": f"https://openai.com/news/{i}",
+                    "published_parsed": (now - timedelta(hours=i)).utctimetuple()} for i in range(20)]
+        with patch.object(live_wire, "fetch_feed", return_value=SimpleNamespace(entries=entries[::-1])):
+            rows = live_wire._read("OpenAI")
+        self.assertEqual([row["title"] for row in rows], [f"Story {i}" for i in range(live_wire.PER_PUBLISHER)])
+
     def test_robots_and_publisher_guards(self):
         with patch.object(publisher_text, "_fetch", return_value="User-agent: *\nDisallow: /") as request:
             self.assertEqual(publisher_text.publisher_context("https://unknown.invalid/x", {}), ("", None))

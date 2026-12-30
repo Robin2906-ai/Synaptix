@@ -14,10 +14,12 @@ function visiblePicture(id: number): HTMLElement | null {
   return best;
 }
 
+const canAnimate = () => "startViewTransition" in document && document.visibilityState === "visible"
+  && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /** Let the story's picture grow into its page. Without support, or when motion is off, just open it. */
 export function openWithPicture(id: number, animate: boolean, update: () => void) {
-  const picture = animate && "startViewTransition" in document && document.visibilityState === "visible"
-    && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? visiblePicture(id) : null;
+  const picture = animate && canAnimate() ? visiblePicture(id) : null;
   if (!picture) { update(); return; }
   picture.style.viewTransitionName = NAME;
   const transition = document.startViewTransition(() => {
@@ -26,4 +28,18 @@ export function openWithPicture(id: number, animate: boolean, update: () => void
   });
   // A skipped animation still opens the story, so it is not a failure.
   transition.ready.catch(() => undefined);
+}
+
+/** The way back: the story's picture returns to its place in the list, or fades with the page when it has none. */
+export function closeWithPicture(id: number, animate: boolean, update: () => void) {
+  if (!animate || !canAnimate()) { update(); return; }
+  let picture: HTMLElement | null = null;
+  const transition = document.startViewTransition(() => {
+    // This also puts the reader back at the same place in the list.
+    flushSync(update);
+    picture = visiblePicture(id);
+    if (picture) picture.style.viewTransitionName = NAME;
+  });
+  transition.ready.catch(() => undefined);
+  void transition.finished.catch(() => undefined).then(() => { if (picture) picture.style.viewTransitionName = ""; });
 }

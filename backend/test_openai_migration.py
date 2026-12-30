@@ -183,7 +183,7 @@ class GenerativeModulesMockTests(unittest.TestCase):
         kwargs = mock_client.chat.completions.create.call_args.kwargs
         self.assertIs(kwargs["store"], False)
         self._assert_luna_compatible(kwargs)
-        self.assertEqual(kwargs["max_completion_tokens"], 1000)
+        self.assertEqual(kwargs["max_completion_tokens"], 1800)
         self.assertEqual(kwargs["reasoning_effort"], "low")
         self.assertEqual(kwargs["response_format"], {"type": "json_object"})
 

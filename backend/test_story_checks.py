@@ -1,6 +1,9 @@
 import gzip
 import io
+import json
+import re
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from urllib.request import Request
@@ -89,6 +92,19 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(report["new_articles"], 1)
         self.assertEqual(analyze.call_args.args[1], page)
 
+    def test_publishers_with_few_stories_go_first(self):
+        feeds = {name: [self.entry(name, f"https://{host}/x", )] for name, host in
+                 (("Busy", "a.example"), ("Quiet", "b.example"), ("New", "c.example"))}
+        known = [("Busy", f"Old {i}", "") for i in range(5)] + [("Quiet", "Older", "")]
+        _, analyze, _, cursor = collect(feeds, known=known, max_ai_calls=2)
+        self.assertEqual([call.args[0] for call in analyze.call_args_list], ["Fixture New", "Fixture Quiet"])
+
+    def test_larger_runs_may_read_more_pages(self):
+        feeds = {"OpenAI": [self.entry(str(i), f"https://openai.com/{i}", summary="") for i in range(6)]}
+        with patch.object(news_collector, "MAX_PAGE_LOOKUPS", 1):
+            _, _, page, _ = collect(feeds, max_ai_calls=2)
+        self.assertEqual(page.call_count, 4)
+
     def test_page_limit_defers_instead_of_storing_a_teaser(self):
         feeds = {"OpenAI": [self.entry(str(i), f"https://openai.com/{i}") for i in range(3)]}
         with patch.object(news_collector, "MAX_PAGE_LOOKUPS", 1):
@@ -121,10 +137,21 @@ class PublisherPageTests(unittest.TestCase):
         with patch.object(publisher_text, "_allows", return_value=False):
             self.assertIsNone(handler.redirect_request(request, None, 308, "", {}, "https://openai.com/private/"))
 
+    def test_the_website_accepts_every_publisher_and_picture_host(self):
+        root = Path(__file__).resolve().parent.parent
+        images = (root / "components/ArticleImage.tsx").read_text()
+        listed = json.loads(re.search(r"const MEDIA_HOSTS = new Set\((\[.*?\])\)", images, re.S)[1])
+        self.assertEqual(set(listed), {host for hosts in article_images.MEDIA_HOSTS.values() for host in hosts})
+        api = (root / "lib/api.ts").read_text()
+        for name in live_wire.PUBLISHERS:
+            found = re.search(rf'^    {re.escape(json.dumps(name))}: (\[.*?\]),$', api, re.M)
+            self.assertIsNotNone(found, name)
+            self.assertEqual(set(json.loads(found[1])), set(article_images.PUBLISHERS[name]), name)
+
     def test_every_source_has_a_known_secure_publisher(self):
         for name, url in news_collector.sources.items():
             self.assertTrue(url.startswith("https://"), name)
-            if name not in ("Hacker News", "Microsoft Research"):
+            if name not in ("Hacker News", "Microsoft Research", "Microsoft Security", "Google"):
                 self.assertIn(name, article_images.PUBLISHERS)
                 self.assertIn(name, article_images.MEDIA_HOSTS)
                 self.assertIn(name, live_wire.PUBLISHERS)

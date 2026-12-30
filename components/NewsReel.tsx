@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Article, WireItem } from "../lib/api";
+import { mixPublishers } from "../lib/frontPage";
 
 const MOTION = "(prefers-reduced-motion: reduce)";
 const SPEED = 42; // CSS pixels per second, independent of display refresh rate
+const SLOW_SPEED = 12; // While the cursor is over the wire
+const HEADLINES = 24;
 type Story = Article | WireItem;
 
 function subscribeMotion(listener: () => void) {
@@ -24,12 +27,12 @@ function newestStories(articles: Story[]) {
   const seen = new Set<string>();
   const newest = [...articles].sort((a, b) =>
     (Date.parse(b.published_at ?? "") || 0) - (Date.parse(a.published_at ?? "") || 0));
-  return newest.filter(article => {
+  return mixPublishers(newest.filter(article => {
     const key = storyKey(article);
     if (!article.title.trim() || seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).slice(0, 10);
+  })).slice(0, HEADLINES);
 }
 
 /** Use direct headlines first, then fall back to indexed articles.
@@ -56,7 +59,9 @@ export default function NewsReel({ articles, wire, sourceActive, onOpen, playing
 
   const touching = useRef(false);
   const resumeAfter = useRef(0);
-  const moving = playing && overflow && !focused && !held && !reduce;
+  const moving = playing && overflow && !focused && !reduce;
+  const pace = useRef(SPEED);
+  useEffect(() => { pace.current = held ? SLOW_SPEED : SPEED; }, [held]);
 
   function openStory(story: Story) {
     const indexed = "id" in story ? story : articles.find(item => item.url === story.url);
@@ -103,7 +108,7 @@ export default function NewsReel({ articles, wire, sourceActive, onOpen, playing
         strip.style.removeProperty("transform");
       } else if (cycle.current > 0) {
         if (Math.abs(offset - position) > 2) position = offset;
-        speed += (SPEED - speed) * (1 - Math.exp(-elapsed / .26));
+        speed += (pace.current - speed) * (1 - Math.exp(-elapsed / .26));
         position = (position + speed * elapsed) % cycle.current;
         // Native scrolling keeps touch, focus and wheel navigation intact.
         // Paint the fraction lost to scrollLeft rounding on the composited track.
@@ -131,7 +136,7 @@ export default function NewsReel({ articles, wire, sourceActive, onOpen, playing
 
   return (
     <section className="news-reel" aria-label="Rolling news reel" data-moving={moving}
-      data-pace={moving ? "normal" : "still"}
+      data-pace={!moving ? "still" : held ? "slow" : "normal"}
       onPointerEnter={event => { if (event.pointerType === "mouse") setHeld(stories); }}
       onPointerLeave={() => setHeld(null)}>
       <div className="reel-heading" title={wire.length ? "Headlines directly from publisher feeds" : sourceActive ? "Source refresh in progress" : "Latest indexed news"}>

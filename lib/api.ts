@@ -251,6 +251,34 @@ const publisherHosts: Record<string, string[]> = {
     "NVIDIA": ["blogs.nvidia.com", "developer.nvidia.com", "nvidianews.nvidia.com"],
     "Apple": ["apple.com", "www.apple.com"],
     "Stack Overflow": ["stackoverflow.blog"],
+    "MacRumors": ["www.macrumors.com"],
+    "New Atlas": ["newatlas.com"],
+    "InfoQ": ["www.infoq.com"],
+    "The Hacker News": ["thehackernews.com"],
+    "SecurityWeek": ["www.securityweek.com"],
+    "EFF": ["www.eff.org"],
+    "Space.com": ["www.space.com"],
+    "CleanTechnica": ["cleantechnica.com"],
+    "GitHub Blog": ["github.blog", "blog.github.com"],
+    "Google Cloud": ["cloud.google.com"],
+    "Android Developers": ["developer.android.com"],
+    "Apple Developer": ["developer.apple.com"],
+    "Apple Machine Learning": ["machinelearning.apple.com"],
+    "WebKit": ["webkit.org"],
+    "Windows": ["blogs.windows.com"],
+    "PlayStation": ["blog.playstation.com"],
+    "Meta": ["about.fb.com"],
+    "TechRadar": ["www.techradar.com"],
+    "AppleInsider": ["appleinsider.com"],
+    "SlashGear": ["www.slashgear.com"],
+    "TechSpot": ["www.techspot.com"],
+    "Hackaday": ["hackaday.com"],
+    "Tech.eu": ["tech.eu"],
+    "The Next Web": ["thenextweb.com"],
+    "Universe Today": ["www.universetoday.com"],
+    "MarkTechPost": ["www.marktechpost.com"],
+    "Help Net Security": ["www.helpnetsecurity.com"],
+    "Droid Life": ["www.droid-life.com"],
 };
 
 function isPublisherItem(item: WireItem) {
@@ -276,7 +304,7 @@ export async function publisherHeadlines(signal: AbortSignal): Promise<WireItem[
         const response = await fetch(API_URL + "/wire", {signal:request.signal, cache:"no-store"});
         if (!response.ok) return [];
         const data = await response.json();
-        return Array.isArray(data?.headlines) ? data.headlines.filter(isPublisherItem).slice(0, 10) : [];
+        return Array.isArray(data?.headlines) ? data.headlines.filter(isPublisherItem).slice(0, 60) : [];
     } catch {
         return [];
     } finally {

@@ -6,8 +6,8 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage: bash scripts/run_local.sh [--news] [--plan]
-  --news  Start budgeted continuous RSS collection (48 analysis calls/day,
-          max 4 per cycle, every 15 minutes). Requires the prepared schema.
+  --news  Start budgeted continuous RSS collection (144 analysis calls/day,
+          max 6 per cycle, every 15 minutes). Requires the prepared schema.
   --plan  Print the launch plan only; no processes, DB or network access.
 Optional: SYNAPTIX_PYTHON=/path/to/venv/bin/python
 The app binds to loopback only. No public deployment or schema changes.
@@ -55,7 +55,7 @@ if [[ "$news" == 1 ]]; then
   (cd "$root/backend" && SYNAPTIX_ENABLE_AUTO_REFRESH=1 "$python_bin" - <<'PYTHON'
 from refresh_news import preflight, RefreshPreflightError
 try:
-    preflight(continuous=True, max_ai_calls=4)
+    preflight(continuous=True, max_ai_calls=6)
 except RefreshPreflightError as error:
     raise SystemExit(str(error)) from None
 except Exception as error:
@@ -79,7 +79,7 @@ pids+=("$!")
 (cd "$root" && exec ./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3000) &
 pids+=("$!")
 if [[ "$news" == 1 ]]; then
-  (cd "$root/backend" && SYNAPTIX_ENABLE_AUTO_REFRESH=1 exec "$python_bin" refresh_news.py --apply --continuous --interval-minutes 15 --daily-ai-budget 48 --max-ai-calls 4) &
+  (cd "$root/backend" && SYNAPTIX_ENABLE_AUTO_REFRESH=1 exec "$python_bin" refresh_news.py --apply --continuous --interval-minutes 15 --daily-ai-budget 144 --max-ai-calls 6 --max-age-hours 168) &
   pids+=("$!")
 fi
 printf 'Open http://localhost:3000 after startup. Ctrl+C stops the local stack.\n'

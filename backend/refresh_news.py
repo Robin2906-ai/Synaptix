@@ -181,8 +181,8 @@ def main():
     from refresh_status import mark_started, mark_finished, cycle_status
     with worker_lock() as lock_connection:
         with lock_connection.cursor() as cur:
-            cur.execute("SELECT to_regclass('synaptix_refresh_state')")
-            status_available = bool(cur.fetchone()[0])
+            cur.execute("SELECT to_regclass('synaptix_refresh_state'), to_regclass('synaptix_news_skip')")
+            status_available, skip_available = map(bool, cur.fetchone())
         for i in range(args.cycles):
             verify_lock_connection(lock_connection)
             if status_available:
@@ -193,7 +193,9 @@ def main():
                     status_available = False
             try:
                 report = run_cycle(feed_limit=args.feed_limit, max_ai_calls=args.max_ai_calls,
-                                   max_age_hours=args.max_age_hours)
+                                   max_age_hours=args.max_age_hours,
+                                   # Never pay twice for a story already turned down.
+                                   cache_rejections=skip_available)
             except BaseException:
                 if status_available:
                     try:
