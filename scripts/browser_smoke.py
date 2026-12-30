@@ -713,6 +713,21 @@ def exercise_reel(browser, options, name):
         page.goto(BASE, wait_until="domcontentloaded")
         expect(reel.locator(".reel-story-title").first).to_have_text("Direct publisher headline")
         expect(reel.locator(".reel-heading")).to_have_text("Live wire")
+        expect(page.locator(".newsstand")).to_have_count(0)
+        page.route("**/api/wire", lambda r: r.fulfill(status=200, json={"headlines":[{
+            "source": source, "title": f"{source} headline {i}", "url": f"https://{host}/{i}",
+            "published_at": f"2026-12-24T{10 + i}:00:00Z"}
+            for source, host in [("OpenAI", "openai.com"), ("NASA", "www.nasa.gov"), ("EFF", "www.eff.org"),
+                                 ("Apple", "www.apple.com"), ("Cloudflare", "blog.cloudflare.com")] for i in range(6)]}))
+        page.goto(BASE, wait_until="domcontentloaded")
+        stands = page.locator(".newsstand .stand")
+        expect(stands).to_have_count(5)
+        expect(page.locator(".newsstand-heading p")).to_have_text("20 fresh headlines from 5 publishers")
+        links = stands.nth(1).get_by_role("link")
+        expect(links).to_have_count(4)
+        assert links.first.get_attribute("href").startswith("https://"), "Newsstand links must open the publisher"
+        expect(links.first).to_have_attribute("rel", "noopener noreferrer")
+        assert page.evaluate("document.documentElement.scrollWidth") <= page.viewport_size["width"], "Newsstand overflows"
         assert not errors, "Unexpected news reel browser error"
         print(f"{name}: inline news wire, hover easing, seamless loop, keyboard and motion preferences, publisher images and story art, reduced motion and reader navigation passed")
     finally:
@@ -731,8 +746,8 @@ def exercise_navigation(browser, options, name):
          "url": f"https://example.invalid/navigation-{i}", "category": "Robotics" if i % 4 == 3 else "Artificial Intelligence",
          "companies": ["Aurora & Co"] if i < 3 else [], "technologies": [], "importance": 5,
          "ai_summary": "Synthetic news summary.", "beginner_explanation": "Synthetic explanation.",
-         "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-24T{23 - i:02d}:00:00Z", "image_url": None}
-        for i in range(20)
+         "why_it_matters": "Synthetic impact.", "published_at": f"2026-12-{24 - i // 20}T{23 - i % 20:02d}:00:00Z", "image_url": None}
+        for i in range(30)
     ]
 
     def intercept(route):
@@ -774,14 +789,15 @@ def exercise_navigation(browser, options, name):
         topic = page.locator(".category-tabs").get_by_role("button", name="Robotics", exact=True)
         topic.click()
         expect(page).to_have_url(BASE + "/?view=explore&topic=Robotics")
-        expect(page.locator(".news-card")).to_have_count(5)
+        expect(page.locator(".news-card")).to_have_count(7)
         # The browser restores the position after a reload, so let that finish first.
         page.reload(wait_until="load")
         expect(page.get_by_role("heading", name="Explore", exact=True)).to_be_visible()
         expect(topic).to_have_attribute("aria-pressed", "true")
         page.go_back()
         expect(page).to_have_url(BASE + "/?view=explore")
-        expect(page.locator(".news-card")).to_have_count(12)
+        expect(page.locator(".news-card")).to_have_count(24)
+        expect(page.get_by_role("button", name="Load more stories")).to_be_visible()
         # Reading a story keeps one's place in the list, with either way back.
         for leave in (page.go_back, page.get_by_role("button", name="Back to feed", exact=False).click):
             headline = page.get_by_role("button", name="Navigation fixture 9", exact=True).last
@@ -794,7 +810,7 @@ def exercise_navigation(browser, options, name):
             expect(page.locator(".reader").get_by_role("heading", name="Navigation fixture 9")).to_be_visible()
             assert page.evaluate("scrollY") == 0
             leave()
-            expect(page.locator(".news-card")).to_have_count(12)
+            expect(page.locator(".news-card")).to_have_count(24)
             page.wait_for_function("y => Math.abs(scrollY - y) <= 2", arg=place)
         # A search is kept when returning to it, and never appears in the address.
         search = page.get_by_role("textbox", name="Search news")
@@ -809,7 +825,7 @@ def exercise_navigation(browser, options, name):
         search.fill("no such story")
         expect(page.get_by_role("heading", name="No stories found for “no such story”")).to_be_visible()
         page.get_by_role("button", name="Show all stories").click()
-        expect(page.locator(".news-card")).to_have_count(12)
+        expect(page.locator(".news-card")).to_have_count(24)
         # A company named in a story leads to its other coverage.
         page.get_by_role("button", name="Navigation fixture 1", exact=True).last.click()
         page.locator(".reader").get_by_role("button", name="Aurora & Co", exact=True).click()
@@ -867,7 +883,7 @@ def exercise_navigation(browser, options, name):
         # Back to top appears only well down a page.
         top = page.get_by_role("button", name="Back to top", exact=True)
         nav.get_by_role("button", name="Explore", exact=True).click()
-        expect(page.locator(".news-card")).to_have_count(12)
+        expect(page.locator(".news-card")).to_have_count(24)
         expect(top).to_have_count(0)
         page.evaluate("window.scrollTo(0, innerHeight * 2)")
         top.click()

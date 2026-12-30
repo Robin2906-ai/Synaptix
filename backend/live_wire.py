@@ -11,6 +11,9 @@ from story_checks import is_promotion
 
 # HN links can point anywhere and require the separate classification pipeline.
 PUBLISHERS = tuple(name for name in sources if name in KNOWN)
+# Enough for a full newsstand without one busy publisher filling it.
+PER_PUBLISHER = 8
+REFRESH_SECONDS = 300
 _lock = Lock()
 _snapshot = ()
 _refresh_at = 0.0
@@ -35,7 +38,10 @@ def _read(name):
                                    published_at=date.isoformat() + "Z"))
         except (ValueError, TypeError, AttributeError, KeyError):
             continue
-    return result
+    newest = {}
+    for item in sorted(result, key=lambda item: item["published_at"], reverse=True):
+        newest.setdefault(item["url"], item)
+    return list(newest.values())[:PER_PUBLISHER]
 
 
 def headlines():
@@ -48,8 +54,8 @@ def headlines():
                 rows = [item for batch in pool.map(_read, PUBLISHERS) for item in batch]
             rows.sort(key=lambda r: r["published_at"])
             unique = {item["url"]: item for item in rows}
-            _snapshot = tuple(sorted(unique.values(), key=lambda r: r["published_at"], reverse=True)[:10])
-            _refresh_at = monotonic() + 60
+            _snapshot = tuple(sorted(unique.values(), key=lambda r: r["published_at"], reverse=True))
+            _refresh_at = monotonic() + REFRESH_SECONDS
         return _snapshot
     finally:
         _lock.release()

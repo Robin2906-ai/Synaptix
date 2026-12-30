@@ -74,7 +74,7 @@ Once verified, stop that command if it is still running and start the continuous
 worker in a dedicated terminal:
 
 ```bash
-SYNAPTIX_ENABLE_AUTO_REFRESH=1 ../../venv/bin/python refresh_news.py --apply --continuous --interval-minutes 15 --daily-ai-budget 48 --max-ai-calls 4
+SYNAPTIX_ENABLE_AUTO_REFRESH=1 ../../venv/bin/python refresh_news.py --apply --continuous --interval-minutes 15 --daily-ai-budget 144 --max-ai-calls 6
 ```
 
 The schedule and cap are example operator choices, not a guaranteed number of

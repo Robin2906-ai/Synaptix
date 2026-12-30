@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Article, WireItem } from "../lib/api";
+import { mixPublishers } from "../lib/frontPage";
 
 const MOTION = "(prefers-reduced-motion: reduce)";
 const SPEED = 42; // CSS pixels per second, independent of display refresh rate
@@ -24,12 +25,12 @@ function newestStories(articles: Story[]) {
   const seen = new Set<string>();
   const newest = [...articles].sort((a, b) =>
     (Date.parse(b.published_at ?? "") || 0) - (Date.parse(a.published_at ?? "") || 0));
-  return newest.filter(article => {
+  return mixPublishers(newest.filter(article => {
     const key = storyKey(article);
     if (!article.title.trim() || seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).slice(0, 10);
+  })).slice(0, 10);
 }
 
 /** Use direct headlines first, then fall back to indexed articles.

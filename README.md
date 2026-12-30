@@ -45,11 +45,13 @@ The indexed feed polls every 60 seconds; RSS collection is a separate, explicitl
 
 ### Where the news comes from
 
-`sources` in `backend/news_collector.py` lists 27 feeds:
+`sources` in `backend/news_collector.py` lists 36 feeds:
 
-- **News:** TechCrunch, Ars Technica, Engadget, MIT Technology Review, Tom's Hardware, ServeTheHome, The Robot Report, IEEE Spectrum, Semiconductor Engineering, Krebs on Security, Quanta Magazine, Hacker News
+- **News:** TechCrunch, Ars Technica, Engadget, MIT Technology Review, Tom's Hardware, ServeTheHome, The Robot Report, IEEE Spectrum, Semiconductor Engineering, Krebs on Security, Quanta Magazine, MacRumors, New Atlas, InfoQ, The Hacker News, SecurityWeek, EFF, Space.com, CleanTechnica, Hacker News
 - **Research and science:** MIT News, Google DeepMind, Google Research, Microsoft Research, Hugging Face, NASA
-- **Companies:** OpenAI, Google AI, Microsoft, Meta Engineering, AWS Machine Learning, Cloudflare, NVIDIA, Apple, Stack Overflow
+- **Companies:** OpenAI, Google AI, Microsoft, Meta Engineering, AWS Machine Learning, Cloudflare, NVIDIA, Apple, Stack Overflow, GitHub Blog
+
+Publishers with the fewest stories in the last 14 days are read first, one story from each in turn, so a small budget widens the mix. The front page also has a **Newsstand** with the latest headlines of every publisher. It comes straight from the feeds, needs no AI calls, and links to the publisher until a story has a briefing.
 
 For each new story the collector:
 
@@ -72,7 +74,7 @@ Stories without stored text are still found by their briefings. The experimental
 ## Reading the Daily Briefing
 
 - Hover over the news wire to slow it down. Move away to restore speed. A keyboard focus inside the wire stops it for reading, and a touch or trackpad scroll gives manual control temporarily. Disable **Animate headlines** in Appearance for a stationary wire. The operating system's reduced-motion preference takes priority.
-- The front page opens with important recent stories rather than the newest one (`lib/frontPage.ts`). A story loses one point of its 1–10 importance for every 12 hours behind the newest story, a briefing written from a headline alone loses half a point, and no topic takes more than two of the six places while others are available. The list below stays newest first.
+- The front page opens with important recent stories rather than the newest one (`lib/frontPage.ts`). A story loses one point of its 1–10 importance for every 12 hours behind the newest story, a briefing written from a headline alone loses half a point, and no topic takes more than two of the six places and no publisher more than one, while others from the last week are available. The list below is close to newest first, with one publisher's stories spread out (`mixPublishers`).
 - Nearby stories without a publisher photograph get different illustrations (`lib/storyPrints.ts`).
 - On a story, choose small, normal or large text next to the reading level. The choice stays on this device.
 - Print a story, or save it as a PDF, from the browser's own print command. Buttons and menus are left out and the text is always dark on white.

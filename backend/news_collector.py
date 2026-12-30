@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import html
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import zip_longest
 from datetime import datetime, timedelta, timezone
@@ -48,6 +49,15 @@ sources = {
     "NVIDIA": "https://blogs.nvidia.com/feed/",
     "Apple": "https://www.apple.com/newsroom/rss-feed.rss",
     "Stack Overflow": "https://stackoverflow.blog/feed/",
+    "MacRumors": "https://feeds.macrumors.com/MacRumors-All",
+    "New Atlas": "https://newatlas.com/index.rss",
+    "InfoQ": "https://feed.infoq.com/",
+    "The Hacker News": "https://feeds.feedburner.com/TheHackersNews",
+    "SecurityWeek": "https://www.securityweek.com/feed/",
+    "EFF": "https://www.eff.org/rss/updates.xml",
+    "Space.com": "https://www.space.com/feeds.xml",
+    "CleanTechnica": "https://cleantechnica.com/feed/",
+    "GitHub Blog": "https://github.blog/feed/",
 }
 
 # These publish whole articles in their feeds and ask AI crawlers to stay off
@@ -55,7 +65,8 @@ sources = {
 FEED_ONLY = {"MIT Technology Review", "IEEE Spectrum", "Semiconductor Engineering"}
 
 
-# Publisher pages read per cycle. Later stories wait for the next cycle.
+# Publisher pages read per cycle, or two for each analysis call in a larger run.
+# Later stories wait for the next cycle.
 MAX_PAGE_LOOKUPS = 40
 # The start of the article given to the analyzer. The whole text is stored.
 MAX_ANALYSIS_CHARS = 20_000
@@ -198,6 +209,7 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
     seen_urls = set()
     image_column_available = True
     page_lookups = 0
+    page_limit = max(MAX_PAGE_LOOKUPS, 2 * (max_ai_calls or 0))
     duplicates = 0
     promotions = 0
     thin_articles = 0
@@ -244,7 +256,12 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             WHERE a.collected_at >= CURRENT_TIMESTAMP - INTERVAL '14 days'
             ORDER BY a.id DESC LIMIT 1500
         """)
-        recent = StoryIndex(cursor.fetchall())
+        stored = list(cursor.fetchall())
+        recent = StoryIndex(stored)
+        # Publishers with the fewest recent stories go first, so a small budget
+        # widens the mix. The rotation above settles ties.
+        held = Counter(row[0] for row in stored)
+        ordered_sources.sort(key=lambda source: held[source[0]])
 
         def read_feed(item):
             # One retry: some publishers occasionally send a feed that is cut short.
@@ -319,7 +336,7 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
                 continue
             publisher = publisher_for(values["url"])
             if publisher and publisher not in FEED_ONLY:
-                if page_lookups >= MAX_PAGE_LOOKUPS:
+                if page_lookups >= page_limit:
                     budget_skipped += 1
                     continue
                 page_lookups += 1

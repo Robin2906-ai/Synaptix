@@ -251,6 +251,15 @@ const publisherHosts: Record<string, string[]> = {
     "NVIDIA": ["blogs.nvidia.com", "developer.nvidia.com", "nvidianews.nvidia.com"],
     "Apple": ["apple.com", "www.apple.com"],
     "Stack Overflow": ["stackoverflow.blog"],
+    "MacRumors": ["www.macrumors.com"],
+    "New Atlas": ["newatlas.com"],
+    "InfoQ": ["www.infoq.com"],
+    "The Hacker News": ["thehackernews.com"],
+    "SecurityWeek": ["www.securityweek.com"],
+    "EFF": ["www.eff.org"],
+    "Space.com": ["www.space.com"],
+    "CleanTechnica": ["cleantechnica.com"],
+    "GitHub Blog": ["github.blog", "blog.github.com"],
 };
 
 function isPublisherItem(item: WireItem) {
@@ -276,7 +285,7 @@ export async function publisherHeadlines(signal: AbortSignal): Promise<WireItem[
         const response = await fetch(API_URL + "/wire", {signal:request.signal, cache:"no-store"});
         if (!response.ok) return [];
         const data = await response.json();
-        return Array.isArray(data?.headlines) ? data.headlines.filter(isPublisherItem).slice(0, 10) : [];
+        return Array.isArray(data?.headlines) ? data.headlines.filter(isPublisherItem).slice(0, 400) : [];
     } catch {
         return [];
     } finally {

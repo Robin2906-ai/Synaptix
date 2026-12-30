@@ -17,13 +17,14 @@ import BackToTop from "./BackToTop";
 import StoryCard from "./StoryCard";
 import { useAssistant } from "./useAssistant";
 import { relativeDate, timestamp } from "../lib/dates";
-import { leadStories } from "../lib/frontPage";
+import { leadStories, mixPublishers } from "../lib/frontPage";
 import { assignPrints } from "../lib/storyPrints";
 import { onBackForward } from "../lib/backForward";
 import { viewFrom, viewPath } from "../lib/view";
 import { SITE_TITLE, storyIdFrom, storyPath } from "../lib/site";
 import ThemeControl from "./ThemeControl";
 import NewsReel from "./NewsReel";
+import Newsstand from "./Newsstand";
 import PosterFront from "./PosterFront";
 import QuickEdition from "./QuickEdition";
 import ReadAloud from "./ReadAloud";
@@ -42,6 +43,9 @@ import {
 } from "../lib/edition";
 
 const bookmarkKey = sampleMode ? "synaptix-demo-bookmarks" : "synaptix-bookmarks";
+
+/** Stories shown at first and added by "Load more". */
+const PAGE_STORIES = 24;
 
 const navigation = [
   { label: "Home", icon: "home" },
@@ -103,7 +107,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   const articlesRef = useRef<Article[]>([]);
   const [saved, setSaved] = useState<number[]>([]);
   const [company, setCompany] = useState("");
-  const [visibleCount, setVisibleCount] = useState(12);
+  const [visibleCount, setVisibleCount] = useState(PAGE_STORIES);
   // The front page already leads with posters, so its list starts shorter.
   const shownCount = visibleCount - (activeNav === "Home" ? 6 : 0);
   const [remoteResults, setRemoteResults] = useState<{ key: string; articles: Article[]; hasMore: boolean; nextOffset: number; error?: string } | null>(null);
@@ -142,7 +146,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
       setError("");
     }
     try {
-      const result = await getArticles(100);
+      const result = await getArticles(200);
       const latestArticles = result.articles ?? [];
       if (indexedIds.current) {
         const previous = indexedIds.current;
@@ -263,7 +267,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
         setCompany(view.company);
         setSearch("");
         setSearchPreview(null);
-        setVisibleCount(12);
+        setVisibleCount(PAGE_STORIES);
         return;
       }
       if (id === selectedId.current) return;
@@ -395,7 +399,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
 
   async function loadMoreStories() {
     if (feed.length > shownCount) {
-      setVisibleCount((n) => n + 12);
+      setVisibleCount((n) => n + PAGE_STORIES);
       return;
     }
     if (!currentRemote?.hasMore || loadingMore || !remoteKey) return;
@@ -412,7 +416,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
         hasMore: result.has_more && old.nextOffset + result.articles.length <= 10000,
         nextOffset: old.nextOffset + result.articles.length,
       } : old);
-      setVisibleCount((n) => n + 12);
+      setVisibleCount((n) => n + PAGE_STORIES);
     } catch {
       if (!controller.signal.aborted) setRemoteResults((old) => old?.key === remoteKey
         ? {...old, error: "Unable to load additional stories. Please retry."} : old);
@@ -433,7 +437,9 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     ? filtered.find((a) => a.id === searchPreview?.id) ?? filtered[0] ?? null
     : null;
 
-  const feed = posters.length ? filtered.filter(a => !posters.some(poster => poster.id === a.id)) : filtered;
+  const rest = posters.length ? filtered.filter(a => !posters.some(poster => poster.id === a.id)) : filtered;
+  // Search results and impact keep their exact order.
+  const feed = sort === "latest" && !search.trim() && !company ? mixPublishers(rest) : rest;
 
   const prints = assignPrints([...featuredCandidates, ...feed, ...articles]);
 
@@ -452,7 +458,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     setCategory("All");
     setCompany("");
     setSearch("");
-    setVisibleCount(12);
+    setVisibleCount(PAGE_STORIES);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -538,7 +544,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                 lastTyped.current = event.target.value.trim() ? performance.now() : 0;
                 setSearch(event.target.value);
                 setSearchPreview(null);
-                setVisibleCount(12);
+                setVisibleCount(PAGE_STORIES);
               }}
             />
             {search
@@ -610,14 +616,14 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                         setCategory(name);
                         // The posters come and go with "All", so start again from the top.
                         if (activeNav === "Home") window.scrollTo({ top: 0, behavior: "instant" });
-                        setVisibleCount(12);
+                        setVisibleCount(PAGE_STORIES);
                       }} />
 
                       <select
                         value={sort}
                         onChange={(event) => {
                           setSort(event.target.value === "impact" ? "impact" : "latest");
-                          setVisibleCount(12);
+                          setVisibleCount(PAGE_STORIES);
                         }}
                         aria-label="Sort articles"
                       >
@@ -650,6 +656,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                       {digest && <ReadAloud digest text={digest} />}
                     </section>
                   )}
+                  {showTicker && <Newsstand wire={wire} articles={articles} reference={lastChecked} open={openArticle} />}
                   <div className={`dashboard${activeNav === "Home" ? " front-feed" : ""}${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
                     {activeNav !== "Home" && (
                       <HeadlineRail

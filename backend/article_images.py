@@ -16,7 +16,7 @@ PUBLISHERS = {
     "Wired": ("wired.com", "www.wired.com"),
     "Apple": ("apple.com", "www.apple.com"),
     "Anthropic": ("anthropic.com", "www.anthropic.com"),
-    "GitHub Blog": ("github.blog",),
+    "GitHub Blog": ("github.blog", "blog.github.com"),
     "Microsoft": ("news.microsoft.com", "blogs.microsoft.com", "www.microsoft.com"),
     "NVIDIA": ("blogs.nvidia.com", "developer.nvidia.com", "nvidianews.nvidia.com"),
     "Krebs on Security": ("krebsonsecurity.com", "www.krebsonsecurity.com"),
@@ -37,6 +37,14 @@ PUBLISHERS = {
     "The Robot Report": ("www.therobotreport.com",),
     "Quanta Magazine": ("www.quantamagazine.org",),
     "Hugging Face": ("huggingface.co",),
+    "MacRumors": ("www.macrumors.com",),
+    "New Atlas": ("newatlas.com",),
+    "InfoQ": ("www.infoq.com",),
+    "The Hacker News": ("thehackernews.com",),
+    "SecurityWeek": ("www.securityweek.com",),
+    "EFF": ("www.eff.org",),
+    "Space.com": ("www.space.com",),
+    "CleanTechnica": ("cleantechnica.com",),
 }
 MEDIA_HOSTS = {
     "Ars Technica": (*PUBLISHERS["Ars Technica"], "cdn.arstechnica.net", "images.arstechnica.net"),
@@ -68,6 +76,14 @@ MEDIA_HOSTS = {
     "The Robot Report": PUBLISHERS["The Robot Report"],
     "Quanta Magazine": PUBLISHERS["Quanta Magazine"],
     "Hugging Face": (*PUBLISHERS["Hugging Face"], "cdn-uploads.huggingface.co"),
+    "MacRumors": (*PUBLISHERS["MacRumors"], "images.macrumors.com"),
+    "New Atlas": (*PUBLISHERS["New Atlas"], "assets.newatlas.com"),
+    "InfoQ": (*PUBLISHERS["InfoQ"], "res.infoq.com"),
+    "The Hacker News": (*PUBLISHERS["The Hacker News"], "blogger.googleusercontent.com"),
+    "SecurityWeek": PUBLISHERS["SecurityWeek"],
+    "EFF": PUBLISHERS["EFF"],
+    "Space.com": (*PUBLISHERS["Space.com"], "cdn.mos.cms.futurecdn.net"),
+    "CleanTechnica": PUBLISHERS["CleanTechnica"],
 }
 
 
