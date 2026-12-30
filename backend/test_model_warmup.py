@@ -1,7 +1,7 @@
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import Mock, patch
+from unittest.mock import call, Mock, patch
 from threading import Event
 
 from model_warmup import warm_models
@@ -49,10 +49,14 @@ class WarmupTests(unittest.TestCase):
             with TestClient(app) as client:
                 self.assertEqual(client.get("/health/live").status_code, 200)
             warm.assert_not_called()
-        with patch.dict(os.environ, {"SYNAPTIX_WARM_LOCAL_MODELS":"1","SYNAPTIX_EXPERIMENTAL_RESEARCH":"1"}), patch("model_warmup.warm_models", return_value={"elapsed_ms":1}) as warm:
+        with patch.dict(os.environ, {"SYNAPTIX_WARM_LOCAL_MODELS":"1"}), patch("model_warmup.warm_models", return_value={"elapsed_ms":1}) as warm:
             with TestClient(app) as client:
                 self.assertEqual(client.get("/health/live").status_code, 200)
-            warm.assert_called_once_with(reranker=True)
+            self.assertEqual(warm.call_args_list, [call(), call(reranker=True)])
+        # Ask AI still starts without the ranking model.
+        with patch.dict(os.environ, {"SYNAPTIX_WARM_LOCAL_MODELS":"1"}), patch("model_warmup.warm_models", side_effect=[{"elapsed_ms":1}, OSError]):
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/health/live").status_code, 200)
 
 
 if __name__ == "__main__":

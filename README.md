@@ -68,8 +68,13 @@ An existing database needs `db_setup.py --apply` once to add the table. After th
 
 1. `article_passages.py` splits each stored article into passages of up to 200 tokens, on paragraph and sentence boundaries. No text is left out, and neighbours overlap slightly. The news worker indexes new articles. Run `article_passages.py --apply` once after a backfill.
 2. A question is matched against every passage by meaning and by its words, with rare words counting more. The two rankings are combined. Unrelated passages are dropped.
-3. The best passages go to the AI with their neighbours, up to six stories, followed by the briefings of related stories.
-4. With a story open, the AI gets that whole article, up to 60,000 characters. A longer one is given as its opening and best passages.
+3. A small ranking model on this computer (`local_reranker.py`, no AI calls) reads the question next to the 15 best passages. The four best go to the AI, about 800 tokens. If none clearly answers, it looks again inside the likely stories and sends up to eight.
+4. With a story open, only that story's best passages are sent. A short story is sent whole, a summary question gets the briefing and the opening, and a question such as "list every company" gets up to 10,000 characters.
+5. The web is searched once, and only when the stored stories don't clearly answer, are older than two weeks for a question about recent news, or the question compares things or asks what if. At most four pages are used, 800 characters each.
+6. Earlier messages are sent only with a follow-up question, and then only the last turn.
+7. On your own computer (`SYNAPTIX_DEPLOYMENT_MODE=local`, the default), the same question over the same evidence within an hour is answered from memory without the AI. Answers are not written to disk, and shared servers don't keep them.
+
+The API prints how many tokens each answer used, never the question. The choices are in `answer_context.py`.
 
 Stories without stored text are still found by their briefings. The experimental engine (`SYNAPTIX_EXPERIMENTAL_RESEARCH=1`) doesn't use passages. Measurements are in [BENCHMARK.md](BENCHMARK.md).
 
@@ -134,7 +139,7 @@ Mocked automated tests do not require paid API calls. See [December 24 developme
 
 ## Privacy and research
 
-The server does not store chat messages or search queries. The browser keeps up to 50 completed chat exchanges for 24 hours each, plus bookmark IDs, the theme, the reading level, the text size and the headline animation setting. New chat clears the conversation. The gateway holds visitor IP addresses in memory for rate limiting and does not log them. The in-app `/privacy` and `/terms` pages describe this to readers; have them reviewed before a public launch and set `SYNAPTIX_CONTACT_EMAIL`. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
+The server does not store chat messages or search queries. On your own computer the API keeps recent answers in memory for up to an hour, under a scrambled key, and loses them when it stops. The browser keeps up to 50 completed chat exchanges for 24 hours each, plus bookmark IDs, the theme, the reading level, the text size and the headline animation setting. New chat clears the conversation. The gateway holds visitor IP addresses in memory for rate limiting and does not log them. The in-app `/privacy` and `/terms` pages describe this to readers; have them reviewed before a public launch and set `SYNAPTIX_CONTACT_EMAIL`. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
 
 ## Release operations
 

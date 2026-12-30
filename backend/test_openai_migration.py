@@ -234,13 +234,6 @@ class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
         mock_client = MagicMock()
         mock_client.chat.completions.create.side_effect = [
             make_mock_response(
-                '{"needs_web": true, "queries": ["sensitive search query"]}',
-                prompt_tokens=100,
-                completion_tokens=20,
-                cached_tokens=0,
-                reasoning_tokens=5,
-            ),
-            make_mock_response(
                 "Private answer citing [Article 1].",
                 prompt_tokens=200,
                 completion_tokens=30,
@@ -262,6 +255,10 @@ class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
             None,
         )
         return mock_client, [fake_db_row]
+
+    def setUp(self):
+        research_engine.answers.items.clear()
+        research_engine.web_pages.items.clear()
 
     def test_production_mode_disables_benchmark_and_redacts_logs(self):
         mock_client, fake_db_rows = self._mock_research_calls()
@@ -291,8 +288,10 @@ class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
             " ".join(str(a) for a in c.args) for c in mock_print.call_args_list
         )
         self.assertNotIn("Secret private user question", printed)
-        self.assertNotIn("sensitive search query", printed)
         self.assertNotIn("BENCHMARK", printed)
+        # One paid call per question, and its size is always shown.
+        self.assertEqual(mock_client.chat.completions.create.call_count, 1)
+        self.assertIn("AI tokens for this answer: 200 read, 30 written", printed)
 
     def test_opt_in_benchmark_mode_records_without_logging_question(self):
         mock_client, fake_db_rows = self._mock_research_calls()
@@ -317,7 +316,6 @@ class ResearchPrivacyAndBenchmarkTests(unittest.TestCase):
         self.assertIn("BENCHMARK", printed)
         self.assertIn("[redacted:28chars]", printed)
         self.assertNotIn("Secret private user question", printed)
-        self.assertNotIn("sensitive search query", printed)
 
     def test_web_search_does_not_print_query(self):
         mock_tavily = MagicMock()

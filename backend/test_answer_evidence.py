@@ -49,13 +49,13 @@ class NewsIntentTests(unittest.TestCase):
 class EvidenceTests(unittest.TestCase):
     def setUp(self):
         # These cover the briefing search. Full articles are tested in test_article_passages.py.
-        full_text = patch.object(research_engine, "full_text_sources", return_value=[])
+        full_text = patch.object(research_engine, "stored_sources", return_value=([], False))
         full_text.start()
         self.addCleanup(full_text.stop)
 
     def test_sources_and_prompt_carry_dates(self):
         with patch.object(research_engine, "retrieve_articles", return_value=[ROW]) as retrieve:
-            sources = research_engine.merge_sources([], research_engine.collect_database_sources("Latest AI chips"))
+            sources = research_engine.merge_sources([], research_engine.collect_database_sources("Latest AI chips")[0])
         self.assertTrue(retrieve.call_args.kwargs["recent"])
         self.assertEqual(len(retrieve.call_args.kwargs["labels"]), 2)
         self.assertEqual(sources[0]["published_at"], "2026-12-20")
@@ -65,7 +65,7 @@ class EvidenceTests(unittest.TestCase):
     def test_general_news_skips_the_embedding_search(self):
         with (patch.object(research_engine, "latest_articles", return_value=[(*ROW[:9], None, ROW[10])]),
               patch.object(research_engine, "retrieve_articles") as retrieve):
-            self.assertEqual(research_engine.collect_database_sources("What is the latest tech news?")[0]["article_id"], 7)
+            self.assertEqual(research_engine.collect_database_sources("What is the latest tech news?")[0][0]["article_id"], 7)
             retrieve.assert_not_called()
 
     def test_date_lookup_failure_keeps_evidence(self):

@@ -44,3 +44,31 @@ have not yet been validated.
 - 4 of 16 off-topic questions still returned one loosely related source; the rest returned none.
 - Finding sources took a median of about 85 ms. Passage search alone took 430 ms over 98,725 passages (about a year of news), comparing every passage.
 - This measures whether the evidence is found, not whether the written answer is correct. No live AI answers were scored.
+
+## Tokens per question (30 December 2026)
+
+The same 283 articles, counted with the public `gpt-4o` tokenizer, so the provider's own count can differ slightly. No paid calls were made.
+
+| Sent to the AI for one question (median) | Before | After |
+| --- | ---: | ---: |
+| No story open, stored stories only | 3,582 | 974 |
+| Story open | 6,366 | 1,010 |
+| Instructions, included above | 742 | 411 |
+| Added when the web is searched | about 7,400 (10 pages) to 21,800 (30 pages) | at most about 900 |
+| Extra AI call to plan the search | 1 | 0 |
+
+"Before" is the median of 18 of the 54 questions and "after" of all 54. The web rows are estimates from stored articles cut to the page limits, because no live search was made.
+
+| Does the exact fact reach the AI? | Before | After |
+| --- | ---: | ---: |
+| 54 earlier questions, no story open | 54 | 54 |
+| 54 earlier questions, story open | 54 | 54 |
+| 21 new questions, no story open | 19 | 19 |
+| 21 new questions, story open | 21 | 21 |
+| 16 final questions, no story open | 12 | 14 |
+| 16 final questions, story open | 16 | 15 |
+
+- The 21 questions were worded differently from the articles. Their first run found 18 and 20, which led to sending more passages when none clearly answers. The 16 final questions were asked once, after the rules were fixed.
+- Choosing the passages took a median of about 0.2 to 0.4 seconds.
+- A fact counts only when it comes from the expected article, so another article with the same answer counts as a miss.
+- This measures what is sent, not the written answers. The thinking level was lowered from medium to low for most questions, and its effect on tokens and quality needs live answers to measure.

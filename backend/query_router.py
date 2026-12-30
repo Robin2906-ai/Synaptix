@@ -128,7 +128,9 @@ NEWS_NOUNS = {"news", "headlines", "stories", "story", "briefing", "developments
 
 def reader_question(question: str) -> str:
     """The reader's own words, without the article context the chat adds first."""
-    return question.rsplit("Question: ", 1)[-1] if question.startswith("Regarding this published article") else question
+    if not question.startswith("Regarding this published article"):
+        return question
+    return question.split(". Question: ", 1)[-1]
 
 
 def wants_recent(question: str) -> bool:

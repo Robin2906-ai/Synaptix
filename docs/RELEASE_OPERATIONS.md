@@ -125,8 +125,8 @@ and contract settings still need separate review. No conversation data is
 persisted by Synaptix. In experimental research, short search excerpts are
 enriched only for up to four top candidates; the baseline route is retained for
 comparison. Tavily calls have explicit 15-second request timeouts. Enable
-`SYNAPTIX_WARM_LOCAL_MODELS=1` in staging to prewarm the embedding model and,
-when experimental research is enabled, the reranker during API startup.
+`SYNAPTIX_WARM_LOCAL_MODELS=1` in staging to prewarm the embedding model and
+the local ranking model during API startup. Ask AI uses both.
 This is opt-in because it may download local model weights; there are no paid
 provider calls or database operations in prewarming. Model loading is serialized
 within each process to avoid simultaneous duplicate initialization.

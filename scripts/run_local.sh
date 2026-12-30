@@ -74,7 +74,8 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-(cd "$root/backend" && exec "$python_bin" -m uvicorn api:app --host 127.0.0.1 --port 8000 --no-access-log) &
+# Loads the local search models now, so the first question is not slow.
+(cd "$root/backend" && SYNAPTIX_WARM_LOCAL_MODELS=${SYNAPTIX_WARM_LOCAL_MODELS:-1} exec "$python_bin" -m uvicorn api:app --host 127.0.0.1 --port 8000 --no-access-log) &
 pids+=("$!")
 (cd "$root" && exec ./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3000) &
 pids+=("$!")
