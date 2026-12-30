@@ -70,14 +70,3 @@ export function mixPublishers<T extends { source: string }>(stories: T[]): T[] {
   }
   return mixed;
 }
-
-export interface Stand<T> { publisher: string; headlines: T[] }
-
-/** Headlines grouped by publisher, the most recently updated publisher first. */
-export function newsstand<T extends { source: string; published_at: string | null }>(headlines: T[]): Stand<T>[] {
-  const when = (item: T) => Date.parse(item.published_at ?? "") || 0;
-  const stands = new Map<string, T[]>();
-  for (const item of [...headlines].sort((a, b) => when(b) - when(a)))
-    stands.set(item.source, [...(stands.get(item.source) ?? []), item]);
-  return [...stands].map(([publisher, items]) => ({ publisher, headlines: items }));
-}

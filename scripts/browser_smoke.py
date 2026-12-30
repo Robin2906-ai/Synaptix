@@ -604,11 +604,17 @@ def exercise_reel(browser, options, name):
 
         if name == "desktop":
             rail.hover(position={"x": 30, "y": 20})
-            expect(reel).to_have_attribute("data-moving", "false")
-            expect(reel).to_have_attribute("data-pace", "still")
-            initial = rail.evaluate("(el) => el.scrollLeft")
-            page.wait_for_timeout(500)
-            assert rail.evaluate("(el) => el.scrollLeft") == initial
+            # The cursor slows the wire down without stopping it.
+            expect(reel).to_have_attribute("data-moving", "true")
+            expect(reel).to_have_attribute("data-pace", "slow")
+            page.wait_for_timeout(1300)
+            travel = """async strip => {
+                const at = () => strip.getBoundingClientRect().left, x = at(), t = performance.now();
+                await new Promise(done => setTimeout(done, 1000));
+                return (x - at()) / (performance.now() - t) * 1000;
+            }"""
+            slow = rail.locator(".reel-track").evaluate(travel)
+            assert 6 < slow < 20, f"Slow wire speed: {slow}"
             page.mouse.move(2, 2)
             expect(reel).to_have_attribute("data-pace", "normal")
             # Measure the rendered strip, not just its rounded native offset.
@@ -626,6 +632,29 @@ def exercise_reel(browser, options, name):
             initial = rail.evaluate("(el) => el.scrollLeft")
             page.wait_for_function("([el, start]) => el.scrollLeft > start + 16",
                                    arg=[rail.element_handle(), initial])
+
+        # A story's picture grows into its page, and returns to its place on the way back.
+        page.evaluate("""() => {
+            const start = document.startViewTransition.bind(document);
+            window.pictures = [];
+            document.startViewTransition = update => {
+                const transition = start(update);
+                transition.updateCallbackDone.then(() => window.pictures.push(
+                    [...document.querySelectorAll('[data-story-art]')].filter(e => e.style.viewTransitionName === 'story-picture').length));
+                window.lastTransition = transition.finished;
+                return transition;
+            };
+        }""")
+        for count, leave in enumerate((page.go_back, page.get_by_role("button", name="Back to feed", exact=False).click), 1):
+            page.locator(".front-feed .card-headline").first.click()
+            expect(page.locator(".reader")).to_be_visible()
+            page.evaluate("window.lastTransition")
+            leave()
+            expect(page.locator(".reader")).to_have_count(0)
+            page.wait_for_function("n => window.pictures.length === n", arg=count * 2)
+            assert page.evaluate("window.pictures.at(-1)") == 1, "The picture must return to the list"
+            page.evaluate("window.lastTransition")
+            assert page.locator('[data-story-art][style*="view-transition-name"]').count() == 0
 
         # Keyboard users can read without chasing a moving target.
         page.locator(".poster-front button").last.focus()
@@ -713,21 +742,6 @@ def exercise_reel(browser, options, name):
         page.goto(BASE, wait_until="domcontentloaded")
         expect(reel.locator(".reel-story-title").first).to_have_text("Direct publisher headline")
         expect(reel.locator(".reel-heading")).to_have_text("Live wire")
-        expect(page.locator(".newsstand")).to_have_count(0)
-        page.route("**/api/wire", lambda r: r.fulfill(status=200, json={"headlines":[{
-            "source": source, "title": f"{source} headline {i}", "url": f"https://{host}/{i}",
-            "published_at": f"2026-12-24T{10 + i}:00:00Z"}
-            for source, host in [("OpenAI", "openai.com"), ("NASA", "www.nasa.gov"), ("EFF", "www.eff.org"),
-                                 ("Apple", "www.apple.com"), ("Cloudflare", "blog.cloudflare.com")] for i in range(6)]}))
-        page.goto(BASE, wait_until="domcontentloaded")
-        stands = page.locator(".newsstand .stand")
-        expect(stands).to_have_count(5)
-        expect(page.locator(".newsstand-heading p")).to_have_text("20 fresh headlines from 5 publishers")
-        links = stands.nth(1).get_by_role("link")
-        expect(links).to_have_count(4)
-        assert links.first.get_attribute("href").startswith("https://"), "Newsstand links must open the publisher"
-        expect(links.first).to_have_attribute("rel", "noopener noreferrer")
-        assert page.evaluate("document.documentElement.scrollWidth") <= page.viewport_size["width"], "Newsstand overflows"
         assert not errors, "Unexpected news reel browser error"
         print(f"{name}: inline news wire, hover easing, seamless loop, keyboard and motion preferences, publisher images and story art, reduced motion and reader navigation passed")
     finally:
@@ -865,15 +879,25 @@ def exercise_navigation(browser, options, name):
         words = page.locator(".reader-section p").first
         measure = "e => parseFloat(getComputedStyle(e).fontSize)"
         normal = words.evaluate(measure)
-        page.get_by_role("button", name="Small text", exact=True).click()
-        assert words.evaluate(measure) < normal
-        page.get_by_role("button", name="Large text", exact=True).click()
-        assert words.evaluate(measure) > normal
+        slider = page.get_by_role("slider", name="Text size")
+        slider.evaluate("e => e.scrollIntoView({block: 'center', behavior: 'instant'})")
+        box = slider.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 4, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 2, box["y"] + box["height"] / 2, steps=4)
+        assert words.evaluate(measure) < normal, "Text must follow the slider while dragging"
+        page.mouse.move(box["x"] + box["width"] - 2, box["y"] + box["height"] / 2, steps=6)
+        page.mouse.up()
+        largest = words.evaluate(measure)
+        assert largest > normal * 1.5
         page.reload(wait_until="load")
-        expect(page.get_by_role("button", name="Large text", exact=True)).to_have_attribute("aria-pressed", "true")
-        assert words.evaluate(measure) > normal
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        page.get_by_role("button", name="Normal text", exact=True).click()
+        expect(slider).to_have_value("160")
+        assert words.evaluate(measure) == largest
+        assert page.evaluate("document.documentElement.scrollWidth") <= page.viewport_size["width"]
+        slider.press("ArrowLeft")
+        expect(slider).to_have_value("155")
+        slider.fill("100")
+        assert words.evaluate(measure) == normal
         # A printed story leaves out the menus and buttons.
         page.emulate_media(media="print")
         expect(words).to_be_visible()

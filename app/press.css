@@ -292,12 +292,22 @@
   .ai-welcome .suggestion-grid button {min-height:44px;padding:10px 14px}
 }
 .reading-options {display:flex;flex-wrap:wrap;gap:0 14px}
-.text-size button {display:grid;place-items:center;min-width:48px;padding:0 12px;font-family:var(--paper-type)}
-.text-size button[data-size=small] {font-size:14px}
-.text-size button[data-size=normal] {font-size:18px}
-.text-size button[data-size=large] {font-size:24px}
-.reader[data-text-size=small] .reader-section p {font-size:16px}
-.reader[data-text-size=large] .reader-section p {font-size:clamp(23px,1.8vw,26px)}
+.text-size {display:flex;align-items:center;gap:12px;min-height:48px;color:var(--text);font-family:var(--paper-type);line-height:1}
+.text-size-small {font-size:15px}
+.text-size-large {font-size:26px}
+.text-size input {appearance:none;width:clamp(150px,16vw,210px);height:44px;margin:0;background:none;cursor:grab;touch-action:pan-y}
+.text-size input:active {cursor:grabbing}
+.text-size input::-webkit-slider-runnable-track {height:6px;border-radius:9px;background:linear-gradient(90deg,var(--text) calc(var(--filled)*100%),var(--border) 0)}
+.text-size input::-moz-range-track {height:6px;border-radius:9px;background:linear-gradient(90deg,var(--text) calc(var(--filled)*100%),var(--border) 0)}
+.text-size input::-webkit-slider-thumb {appearance:none;width:26px;height:26px;margin-top:-10px;border:3px solid var(--bg);border-radius:50%;background:var(--text);box-shadow:0 0 0 1px var(--text)}
+.text-size input::-moz-range-thumb {box-sizing:border-box;width:26px;height:26px;border:3px solid var(--bg);border-radius:50%;background:var(--text);box-shadow:0 0 0 1px var(--text)}
+.text-size input:focus-visible {outline:3px solid var(--accent);outline-offset:2px;border-radius:9px}
+.reader[data-text-size] .reader-section p {font-size:calc(clamp(18px,1.4vw,21px)*var(--text-scale,1))}
+.messages .message {font-size:calc(16px*var(--text-scale,1))}
+.messages .answer-markdown li {font-size:calc(15px*var(--text-scale,1))}
+.ai-header {flex-wrap:wrap;gap:8px 16px}
+.ai-header > div:first-child {margin-right:auto}
+.reading-options .text-size {align-self:flex-start;min-height:52px;margin-bottom:18px}
 /* A printed or PDF story keeps the words, picture and source, on white paper. */
 @media print {
   :root,:root[data-theme=dark],:root[data-theme=light] {

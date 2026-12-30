@@ -79,7 +79,7 @@ pids+=("$!")
 (cd "$root" && exec ./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3000) &
 pids+=("$!")
 if [[ "$news" == 1 ]]; then
-  (cd "$root/backend" && SYNAPTIX_ENABLE_AUTO_REFRESH=1 exec "$python_bin" refresh_news.py --apply --continuous --interval-minutes 15 --daily-ai-budget 144 --max-ai-calls 6) &
+  (cd "$root/backend" && SYNAPTIX_ENABLE_AUTO_REFRESH=1 exec "$python_bin" refresh_news.py --apply --continuous --interval-minutes 15 --daily-ai-budget 144 --max-ai-calls 6 --max-age-hours 168) &
   pids+=("$!")
 fi
 printf 'Open http://localhost:3000 after startup. Ctrl+C stops the local stack.\n'

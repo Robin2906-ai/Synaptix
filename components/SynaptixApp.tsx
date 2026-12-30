@@ -24,12 +24,11 @@ import { viewFrom, viewPath } from "../lib/view";
 import { SITE_TITLE, storyIdFrom, storyPath } from "../lib/site";
 import ThemeControl from "./ThemeControl";
 import NewsReel from "./NewsReel";
-import Newsstand from "./Newsstand";
 import PosterFront from "./PosterFront";
 import QuickEdition from "./QuickEdition";
 import ReadAloud from "./ReadAloud";
 import { topicStyle } from "../lib/posters";
-import { openWithPicture } from "../lib/storyTransition";
+import { closeWithPicture, openWithPicture } from "../lib/storyTransition";
 import { FeedSkeleton, GlideTabs, MagneticButton } from "./MotionControls";
 import {
   getArticles,
@@ -104,6 +103,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   const [motionPlaying, setMotionPlaying] = useState(true);
   const [selected, setSelected] = useState<Article | null>(initialArticle);
   const selectedId = useRef<number | null>(initialArticle?.id ?? null);
+  const motionRef = useRef(true);
   const articlesRef = useRef<Article[]>([]);
   const [saved, setSaved] = useState<number[]>([]);
   const [company, setCompany] = useState("");
@@ -179,7 +179,8 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   useEffect(() => {
     selectedId.current = selected?.id ?? null;
     articlesRef.current = articles;
-  }, [selected, articles]);
+    motionRef.current = motionPlaying;
+  }, [selected, articles, motionPlaying]);
 
   useEffect(() => {
     document.title = selected ? `${selected.title} — Synaptix` : SITE_TITLE;
@@ -257,9 +258,18 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
         const view = viewFrom(window.location.search);
         const path = viewPath(view);
         if (window.location.search && window.location.pathname + window.location.search !== path) window.history.replaceState(null, "", path);
-        setSelected(null);
         // Returning to the list a story was opened from keeps its search and length.
-        if (path === listPathRef.current) return;
+        if (path === listPathRef.current) {
+          const closing = selectedId.current;
+          // Some browsers already animate a swipe back.
+          const animate = !!event && closing !== null && motionRef.current && !("hasUAVisualTransition" in event && event.hasUAVisualTransition);
+          closeWithPicture(closing ?? 0, animate, () => {
+            // Forward may have been pressed before the animation began.
+            if (storyIdFrom(window.location.pathname) === null) setSelected(null);
+          });
+          return;
+        }
+        setSelected(null);
         listPlace.current = null;
         if (event) window.scrollTo({ top: 0, behavior: "instant" });
         setActiveNav(view.page);
@@ -492,6 +502,10 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     setSelected(null);
   }
 
+  function goBack() {
+    if (selected) closeWithPicture(selected.id, motionPlaying, closeArticle);
+  }
+
   function openAI(article?: Article, excerpt = "", prompt = "") {
     navigate("AI Assistant");
     assistant.begin(article, excerpt, prompt);
@@ -584,7 +598,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
           {selected ? (
             <ArticleReader key={selected.id} article={selected} articles={articles} saved={saved.includes(selected.id)}
               backLabel={activeNav === "AI Assistant" ? "Back to chat" : "Back to feed"}
-              onBack={closeArticle} onSave={() => toggleSaved(selected.id)} onAsk={openAI} onOpen={openArticle}
+              onBack={goBack} onSave={() => toggleSaved(selected.id)} onAsk={openAI} onOpen={openArticle}
               onCompany={name => { navigate("Explore"); setCompany(name); }} />
           ) : activeNav === "AI Assistant" ? (
             <AssistantView assistant={assistant} onRead={openArticle} />
@@ -656,7 +670,6 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                       {digest && <ReadAloud digest text={digest} />}
                     </section>
                   )}
-                  {showTicker && <Newsstand wire={wire} articles={articles} reference={lastChecked} open={openArticle} />}
                   <div className={`dashboard${activeNav === "Home" ? " front-feed" : ""}${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
                     {activeNav !== "Home" && (
                       <HeadlineRail

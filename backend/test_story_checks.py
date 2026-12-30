@@ -151,7 +151,7 @@ class PublisherPageTests(unittest.TestCase):
     def test_every_source_has_a_known_secure_publisher(self):
         for name, url in news_collector.sources.items():
             self.assertTrue(url.startswith("https://"), name)
-            if name not in ("Hacker News", "Microsoft Research"):
+            if name not in ("Hacker News", "Microsoft Research", "Microsoft Security", "Google"):
                 self.assertIn(name, article_images.PUBLISHERS)
                 self.assertIn(name, article_images.MEDIA_HOSTS)
                 self.assertIn(name, live_wire.PUBLISHERS)

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { sampleMode, type Article } from "../lib/edition";
 import { formatDate } from "../lib/dates";
 import { setReadingLevel, useReadingLevel } from "../lib/readingLevel";
 import { readTime } from "../lib/readTime";
-import { setTextSize, useTextSize } from "../lib/textSize";
+import { useTextSize } from "../lib/textSize";
+import TextSizeSlider from "./TextSizeSlider";
 import ArticleImage from "./ArticleImage";
 import { briefingText, levelBody } from "./ArticlePreview";
 import BasisNote from "./BasisNote";
@@ -50,7 +51,7 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
   }, []);
 
   return (
-    <section className="reader" ref={readerRef} data-text-size={textSize} style={toneStyle(print)}>
+    <section className="reader" ref={readerRef} data-text-size={textSize} style={{ ...toneStyle(print), "--text-scale": textSize / 100 } as CSSProperties}>
       <header className="reader-hero">
       <PosterArt article={article} print={print} eager />
       <div className="reader-hero-words">
@@ -111,12 +112,7 @@ export default function ArticleReader({ article, articles, saved, backLabel, onB
           <button type="button" aria-pressed={level === "simple"} onClick={() => setReadingLevel("simple")}>Simple</button>
           <button type="button" aria-pressed={level === "standard"} onClick={() => setReadingLevel("standard")}>Standard</button>
         </div>}
-        <div className="reading-level text-size" role="group" aria-label="Text size">
-          {(["small", "normal", "large"] as const).map(size => (
-            <button type="button" key={size} data-size={size} title={`Text size: ${size}`} aria-label={`${size[0].toUpperCase()}${size.slice(1)} text`}
-              aria-pressed={textSize === size} onClick={() => setTextSize(size)}><span aria-hidden="true">A</span></button>
-          ))}
-        </div>
+        <TextSizeSlider />
       </div>
 
       {[

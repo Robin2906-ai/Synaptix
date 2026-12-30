@@ -2,7 +2,9 @@
 
 import type { SourceArticle } from "../lib/api";
 import { sampleMode, type Article } from "../lib/edition";
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
+import { useTextSize } from "../lib/textSize";
+import TextSizeSlider from "./TextSizeSlider";
 import AnswerMarkdown from "./AnswerMarkdown";
 import CopyAnswer from "./CopyAnswer";
 import ProofClipping from "./ProofClipping";
@@ -31,6 +33,7 @@ export default function AssistantView({ assistant, onRead }: {
     showBetaKey, streamedAnswer, chatPhase, chatContext, chatExcerpt, setChatExcerpt, previewSource,
     previewLoading, activePreview, reset, clearContext, clearSourcePreview, showSource, sendQuestion, stop,
   } = assistant;
+  const textSize = useTextSize();
   const rail = useRef<HTMLElement | null>(null);
   // Small screens keep the chat in view: the story opens there only on request.
   const [requested, setRequested] = useState(false);
@@ -56,6 +59,7 @@ export default function AssistantView({ assistant, onRead }: {
 
         <HoldConfirmButton disabled={asking} requiresConfirmation={messages.length > 0 || !!question.trim()}
           onConfirm={reset} />
+        <TextSizeSlider />
       </div>
 
       {publicMode && (
@@ -85,7 +89,7 @@ export default function AssistantView({ assistant, onRead }: {
         <button type="button" aria-label="Clear selected text" onClick={() => setChatExcerpt("")}>×</button>
       </div>}
 
-      <div className="messages">
+      <div className="messages" style={{ "--text-scale": textSize / 100 } as CSSProperties}>
         {messages.length === 0 && (
           <div className="ai-welcome">
             <div className="ai-symbol">✳</div>

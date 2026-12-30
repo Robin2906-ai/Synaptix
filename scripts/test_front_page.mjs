@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { limitMessage } from "../lib/chatLimit.ts";
-import { leadStories, mixPublishers, newsstand } from "../lib/frontPage.ts";
+import { leadStories, mixPublishers } from "../lib/frontPage.ts";
 import { assignPrints, suitablePrints } from "../lib/storyPrints.ts";
 import { viewFrom, viewPath } from "../lib/view.ts";
 
@@ -37,9 +37,6 @@ assert.deepEqual(mixed.slice(0, 5).map(item => item.source), ["Busy", "A", "B", 
 const long = Array.from({ length: 40 }, (_, i) => from(100 + i, "Busy"));
 assert.equal(mixPublishers([...long, from(1, "Late")])[1].id, 101);
 assert.deepEqual(mixPublishers([]), []);
-
-const stands = newsstand([from(1, "A", 5, 3), from(2, "B", 5, 1), from(3, "A", 5, 2)]);
-assert.deepEqual(stands.map(stand => [stand.publisher, stand.headlines.map(item => item.id)]), [["B", [2]], ["A", [3, 1]]]);
 
 // A photograph is included without displacing the lead.
 const plain = [1, 2, 3, 4, 5, 6].map(id => story(id, 8, id / 10));

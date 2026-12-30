@@ -11,8 +11,8 @@ from story_checks import is_promotion
 
 # HN links can point anywhere and require the separate classification pipeline.
 PUBLISHERS = tuple(name for name in sources if name in KNOWN)
-# Enough for a full newsstand without one busy publisher filling it.
-PER_PUBLISHER = 8
+# One busy publisher must not fill the wire.
+PER_PUBLISHER = 4
 REFRESH_SECONDS = 300
 _lock = Lock()
 _snapshot = ()
@@ -50,7 +50,7 @@ def headlines():
         return _snapshot
     try:
         if monotonic() >= _refresh_at:
-            with ThreadPoolExecutor(max_workers=len(PUBLISHERS)) as pool:
+            with ThreadPoolExecutor(max_workers=32) as pool:
                 rows = [item for batch in pool.map(_read, PUBLISHERS) for item in batch]
             rows.sort(key=lambda r: r["published_at"])
             unique = {item["url"]: item for item in rows}

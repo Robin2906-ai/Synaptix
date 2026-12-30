@@ -106,28 +106,6 @@
 .editorial-home .editorial-card .heart-button {color:var(--tone-ink);--heart-color:var(--tone-ink)}
 .news-grid .editorial-card .card-headline {line-height:1.06}
 
-/* Every publisher's latest headlines */
-.newsstand {min-width:0;margin:8px 0 44px;padding-top:22px;border-top:6px solid var(--text)}
-.newsstand-heading {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 24px;margin-bottom:22px}
-.newsstand-heading h2 {margin:0;font-family:Geist,var(--editorial-heading);font-weight:800;font-size:clamp(34px,4vw,60px);letter-spacing:-.05em;line-height:1}
-.newsstand-heading p {margin:0;font-size:17px;color:var(--secondary)}
-.newsstand-grid {position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:34px 30px}
-.stand {min-width:0;border-top:2px solid var(--text);padding-top:10px}
-.stand h3 {margin:0 0 4px;font-family:Geist,var(--editorial-heading);font-weight:800;font-size:21px;letter-spacing:-.03em}
-.stand ul {margin:0;padding:0;list-style:none}
-.stand li {padding:10px 0;border-bottom:1px solid var(--border)}
-.stand li:last-child {border:0}
-.stand :is(a,button) {display:block;width:100%;padding:0;border:0;background:none;color:var(--text);font:inherit;font-size:16px;font-weight:550;line-height:1.35;text-align:left;text-decoration:none;overflow-wrap:anywhere;cursor:pointer}
-.stand :is(a,button):hover {text-decoration:underline;text-underline-offset:.16em}
-.stand time {display:block;margin-top:3px;font-size:14px;color:var(--secondary)}
-.newsstand-more {margin-top:26px;color:var(--text)}
-@media(max-width:760px) {
-  /* Swipe between publishers, so the list below stays close */
-  .newsstand-grid {grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(78vw,300px);gap:22px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:8px}
-  .stand {scroll-snap-align:start}
-  .newsstand-more {margin-top:14px}
-}
-
 /* 60-second edition */
 html:has(.quick-edition[open],.poster-dialog[open]) {overflow:hidden}
 .quick-edition {position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:var(--tone);color:var(--tone-ink);touch-action:none;transition:background-color .35s ease}
