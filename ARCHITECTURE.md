@@ -18,7 +18,7 @@ Vector index
 ## Frontend
 
 `components/SynaptixApp.tsx` holds navigation, feed and search state. `useAssistant.ts` owns the chat;
-`AssistantView`, `ArticleReader`, `EditionMasthead`, `StoryCard`, `HeadlineRail` and `CoveragePanels` render each part.
+`PosterFront`, `QuickEdition`, `SharePoster`, `ProofClipping`, `AssistantView`, `ArticleReader`, `EditionMasthead`, `StoryCard`, `HeadlineRail` and `CoveragePanels` render each part.
 `app/page.tsx` and `app/story/[id]/page.tsx` both render the app, the second with a story loaded on the server.
 
 ## Experimental V5 Retrieval

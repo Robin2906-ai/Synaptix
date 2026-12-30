@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:sample": "NEXT_PUBLIC_SYNAPTIX_SAMPLE=1 next dev --hostname 127.0.0.1",
-    "test": "node scripts/test_sample.mjs && node scripts/test_edition.mjs && node scripts/test_chat_client.mjs && node scripts/test_theme.mjs && node scripts/test_history.mjs && node scripts/test_site.mjs && node scripts/test_reading_level.mjs && node scripts/test_text_size.mjs && node scripts/test_small_talk.mjs && node scripts/test_front_page.mjs",
+    "test": "node scripts/test_sample.mjs && node scripts/test_edition.mjs && node scripts/test_chat_client.mjs && node scripts/test_theme.mjs && node scripts/test_history.mjs && node scripts/test_site.mjs && node scripts/test_reading_level.mjs && node scripts/test_text_size.mjs && node scripts/test_small_talk.mjs && node scripts/test_front_page.mjs && node scripts/test_posters.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

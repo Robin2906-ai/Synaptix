@@ -121,8 +121,9 @@ export async function askTechAI(question: string, callbacks?: { signal?: AbortSi
   }
   const a = best.article;
   return { answer: [
-    ["**From the sample edition**", a.ai_summary, a.why_it_matters].join("\n\n") + " [Article 1]",
+    `From the sample edition: ${a.ai_summary} [Article 1]\n\n${a.why_it_matters}`,
     [{number: 1, article_id: a.id, title: a.title, source: a.source,
-      url: "", category: a.category ?? "Technology", distance: 0}],
+      url: "", category: a.category ?? "Technology", distance: 0,
+      ...(a.samplePassage ? { quote: a.samplePassage } : {})}],
   ] };
 }

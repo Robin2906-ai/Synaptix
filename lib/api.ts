@@ -49,6 +49,8 @@ export interface SourceArticle {
     distance: number | null;
     chunk_ids?: number[];
     type?: string;
+    /** One sentence copied from the stored article, when it clearly matches the answer. */
+    quote?: string;
 }
 
 export interface ChatResponse {

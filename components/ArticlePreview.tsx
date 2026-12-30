@@ -4,6 +4,7 @@ import type { ReadingLevel } from "../lib/readingLevel";
 import ReadAloud from "./ReadAloud";
 import ArticleImage from "./ArticleImage";
 import BasisNote from "./BasisNote";
+import { topicStyle } from "../lib/posters";
 
 export function safeLink(url: string) {
   try {
@@ -46,7 +47,7 @@ export default function ArticlePreview({ article, source, onRead, onAsk, onClose
     <details className="article-preview rail-card" open>
       <summary>Story preview</summary>
       <div className="preview-heading">
-        <span className="category-label">{article?.category ?? source?.category ?? "Technology"}</span>
+        <span className="category-label" style={topicStyle(article?.category ?? source?.category)}>{article?.category ?? source?.category ?? "Technology"}</span>
         {onClose && <button className="preview-close" type="button" onClick={onClose} aria-label="Close preview">×</button>}
       </div>
       {article && <ArticleImage article={article} className="preview-photo" />}

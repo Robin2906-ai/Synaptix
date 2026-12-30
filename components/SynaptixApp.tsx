@@ -24,7 +24,11 @@ import { viewFrom, viewPath } from "../lib/view";
 import { SITE_TITLE, storyIdFrom, storyPath } from "../lib/site";
 import ThemeControl from "./ThemeControl";
 import NewsReel from "./NewsReel";
-import SpotlightDeck from "./SpotlightDeck";
+import PosterFront from "./PosterFront";
+import QuickEdition from "./QuickEdition";
+import ReadAloud from "./ReadAloud";
+import { topicStyle } from "../lib/posters";
+import { openWithPicture } from "../lib/storyTransition";
 import { FeedSkeleton, GlideTabs, MagneticButton } from "./MotionControls";
 import {
   getArticles,
@@ -92,7 +96,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"latest" | "impact">("latest");
-  const [featuredId, setFeaturedId] = useState<number | null>(null);
+  const [quickEdition, setQuickEdition] = useState<Article[] | null>(null);
   const [motionPlaying, setMotionPlaying] = useState(true);
   const [selected, setSelected] = useState<Article | null>(initialArticle);
   const selectedId = useRef<number | null>(initialArticle?.id ?? null);
@@ -100,7 +104,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   const [saved, setSaved] = useState<number[]>([]);
   const [company, setCompany] = useState("");
   const [visibleCount, setVisibleCount] = useState(12);
-  // The front page already leads with six stories, so its list starts shorter.
+  // The front page already leads with posters, so its list starts shorter.
   const shownCount = visibleCount - (activeNav === "Home" ? 6 : 0);
   const [remoteResults, setRemoteResults] = useState<{ key: string; articles: Article[]; hasMore: boolean; nextOffset: number; error?: string } | null>(null);
   const lastTyped = useRef(0);
@@ -420,14 +424,16 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
   const featuredCandidates = activeNav === "Home" && category === "All" && !search && !company
     ? sort === "impact" ? filtered.slice(0, 6) : leadStories(filtered)
     : [];
-  const featured = featuredCandidates.find(article => article.id === featuredId) ?? featuredCandidates[0] ?? null;
-  const featuredIndex = featured ? featuredCandidates.findIndex(article => article.id === featured.id) : 0;
+  // A cover and three more posters. The 60-second edition covers all six leads.
+  const posters = featuredCandidates.slice(0, 4);
+  const digest = featuredCandidates.map((item, i) =>
+    `Story ${i + 1} from ${item.source} — ${item.title}. ${item.ai_summary ?? ""}`).join(" ");
 
   const filteredPreview = search.trim() && activeNav === "Explore"
     ? filtered.find((a) => a.id === searchPreview?.id) ?? filtered[0] ?? null
     : null;
 
-  const feed = featured ? filtered.filter(a => !featuredCandidates.some(candidate => candidate.id === a.id)) : filtered;
+  const feed = posters.length ? filtered.filter(a => !posters.some(poster => poster.id === a.id)) : filtered;
 
   const prints = assignPrints([...featuredCandidates, ...feed, ...articles]);
 
@@ -439,7 +445,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
 
   function navigate(label: string) {
     setActiveNav(label);
-    setFeaturedId(null);
+    setQuickEdition(null);
     setSearchPreview(null);
     listPlace.current = null;
     closeArticle();
@@ -469,8 +475,11 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
 
   function openArticle(article: Article) {
     if (!selected) listPlace.current = { path: listPath, y: window.scrollY };
-    setSelected(article);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    openWithPicture(article.id, motionPlaying && !selected, () => {
+      setQuickEdition(null);
+      setSelected(article);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
   }
 
   function closeArticle() {
@@ -486,6 +495,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
     onTopic={name => { navigate("Explore"); setCategory(name); }}
     onCompany={name => { navigate("Explore"); setCompany(name); }} />;
 
+  const onFront = activeNav === "Home" && !selected;
   const showTicker = activeNav === "Home" && !selected && category === "All" && (wire.length > 0 || (!loading && !error && articles.length > 0));
 
   return (
@@ -556,9 +566,14 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
           </div>
         </header>
 
+        <div id="content" tabIndex={-1}>
+        {onFront && !loading && !error && posters.length > 0 && <PosterFront stories={posters} motion={motionPlaying} saved={saved} sample={sampleMode}
+          bookmark={toggleSaved} open={openArticle} ask={openAI} quick={() => setQuickEdition(featuredCandidates)}
+          reference={article => relativeDate(article.published_at, lastChecked)} />}
+        {onFront && loading && category === "All" && <div className="poster poster-cover poster-waiting" aria-hidden="true" />}
         {showTicker && <NewsReel wire={wire} articles={articles} sourceActive={newsHealth?.worker_status === "running"} onOpen={openArticle}
           playing={motionPlaying} />}
-        <div id="content" tabIndex={-1} className={`workspace-content ${selected || activeNav === "AI Assistant" ? "" :
+        <div className={`workspace-content ${selected ? "story-page" : activeNav === "AI Assistant" ? "" :
           activeNav === "Home" ? "wide-edition editorial-home" : "wide-edition archive-edition"}`}>
           {selected ? (
             <ArticleReader key={selected.id} article={selected} articles={articles} saved={saved.includes(selected.id)}
@@ -590,9 +605,11 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
               ) : (
                 <>
                   {!directory && <>
-                    <div className="filter-bar">
+                    <div className="filter-bar" style={category === "All" ? undefined : topicStyle(category)}>
                       <GlideTabs categories={categories} active={category} onChange={(name) => {
                         setCategory(name);
+                        // The posters come and go with "All", so start again from the top.
+                        if (activeNav === "Home") window.scrollTo({ top: 0, behavior: "instant" });
                         setVisibleCount(12);
                       }} />
 
@@ -600,7 +617,6 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                         value={sort}
                         onChange={(event) => {
                           setSort(event.target.value === "impact" ? "impact" : "latest");
-                          setFeaturedId(null);
                           setVisibleCount(12);
                         }}
                         aria-label="Sort articles"
@@ -617,11 +633,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                       </div>
                     )}
                   </>}
-                  {featured && <SpotlightDeck articles={featuredCandidates} index={featuredIndex} select={setFeaturedId} motionEnabled={motionPlaying}
-                    open={openArticle} ask={openAI} saved={saved} bookmark={toggleSaved}
-                    research={prompt => openAI(undefined, "", prompt)}
-                    reference={article => relativeDate(article.published_at, lastChecked)} />}
-                  {activeNav === "Home" && !featured && (
+                  {activeNav === "Home" && (
                     <section aria-label="Ask about the news" className="daily-insights">
                       <div className="research-panel">
                         <form onSubmit={event => {
@@ -635,6 +647,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                           <button type="submit" aria-label="Open research assistant"><Ink name="up" /></button>
                         </form>
                       </div>
+                      {digest && <ReadAloud digest text={digest} />}
                     </section>
                   )}
                   <div className={`dashboard${activeNav === "Home" ? " front-feed" : ""}${filteredPreview ? " search-results" : ""}${directory ? " directory" : ""}`}>
@@ -655,7 +668,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                     ) : (
                       <section className="feed">
 
-                        {(!featured || feed.length > 0) && <div className="section-heading">
+                        {(!posters.length || feed.length > 0) && <div className="section-heading">
                           <h2>
                             {activeNav === "Saved"
                               ? "Saved stories"
@@ -735,7 +748,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                       )}
                       {coveragePanels}
 
-                      {!featured && <section className="rail-card ai-promo">
+                      <section className="rail-card ai-promo">
                         <span className="eyebrow">✳ SYNAPTIX AI</span>
                         <h2>Go beyond the headlines.</h2>
                         <p>
@@ -745,7 +758,7 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                         <button onClick={() => openAI()}>
                           Start researching ↗
                         </button>
-                      </section>}
+                      </section>
                     </aside>}
                   </div>
                 </>
@@ -753,9 +766,12 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
             </>
           )}
         </div>
+        </div>
         <SiteFooter />
       </section>
 
+      {quickEdition && <QuickEdition stories={quickEdition} motion={motionPlaying} close={() => setQuickEdition(null)}
+        open={openArticle} ask={() => openAI(undefined, "", "What are the most important technology stories today?")} />}
       {(selected || activeNav !== "AI Assistant") && <BackToTop />}
       <nav className="mobile-nav">
         {navigation.map((item) => (

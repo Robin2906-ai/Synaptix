@@ -78,7 +78,10 @@ Stories without stored text are still found by their briefings. The experimental
 - Print a story, or save it as a PDF, from the browser's own print command. Buttons and menus are left out and the text is always dark on white.
 - **Back to top** appears after scrolling well down a page.
 - Press `/` to focus search. Escape clears a query or leaves an empty search. Use the topic controls to browse more categories.
-- Select a top story, swipe the cover, use its previous and next buttons, or focus the spotlight and use the arrow keys. Automatic rotation is opt-in. The three perspectives display fields from the indexed article. Switching between them makes no AI calls.
+- The top four stories open the page as posters. Each illustration has its own background colour, and neighbouring stories get different ones. The paper on the first poster shifts slightly with the pointer and with scrolling. Our illustrations are decoration and are never presented as news photographs.
+- **60-second edition** shows up to six top stories one at a time and then ends. Swipe, use the arrow keys, or let it run. It does not run by itself when motion is off.
+- Opening a story grows its picture into the story page in browsers that support view transitions. **Make a poster** draws a 1080 × 1350 picture of the story in the browser, from our own artwork, with the publisher named.
+- Ask AI can show the sentence behind an answer. It is copied word for word from the stored article (`backend/answer_proof.py`), and is left out when no sentence clearly matches.
 - Inspect the desktop publication chart by hovering over an hour or using the arrow keys. It covers the last 24 hours within the loaded articles only. Open the check time to inspect source freshness and worker status. The wire uses the ten newest distinct indexed stories in the loaded feed.
 - The display font is served locally. The [Geist license](public/fonts/Geist-LICENSE.txt) accompanies the Latin variable font file.
 

@@ -20,19 +20,26 @@ export function suitablePrints({ title, category }: Story): number[] {
   return [7, 11];
 }
 
+/** Illustrations with nearly the same background: yellows, turquoises, then reds and oranges. */
+const COLOURS = [[3, 6], [2, 10], [1, 4, 8, 11]];
+const sameColour = (a: number, b: number) => COLOURS.some(family => family.includes(a) && family.includes(b));
+
 /**
  * Choose an illustration for each story in page order, so that nearby stories
- * look different. When every suitable one was just used, take the least recent.
+ * look different, with a change of colour between neighbours where possible. When every suitable one was just used, take the least recent.
  */
 export function assignPrints(stories: Story[]): Map<number, number> {
   const lastUsed = new Map<number, number>();
   const prints = new Map<number, number>();
+  let previous: number | undefined;
   stories.forEach((story, position) => {
     if (prints.has(story.id)) return;
     const age = (print: number) => position - (lastUsed.get(print) ?? -Infinity);
     const options = suitablePrints(story);
-    const print = options.find(option => age(option) > 3)
+    const print = options.find(option => age(option) > 3 && (previous === undefined || !sameColour(option, previous)))
+      ?? options.find(option => age(option) > 3)
       ?? options.reduce((best, option) => age(option) > age(best) ? option : best);
+    previous = print;
     lastUsed.set(print, position);
     prints.set(story.id, print);
   });

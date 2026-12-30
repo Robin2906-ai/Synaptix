@@ -5,6 +5,7 @@ import "./editorial.css";
 import "./spotlight.css";
 import "./magazine.css";
 import "./press.css";
+import "./posters.css";
 import { SITE_DESCRIPTION, SITE_TITLE } from "../lib/site";
 import BackForward from "../components/BackForward";
 import { THEME_BOOTSTRAP } from "../lib/theme";

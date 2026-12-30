@@ -534,22 +534,6 @@ p {
   font-weight: 600;
 }
 
-.featured-card {
-  padding: 26px;
-  border-top: 3px solid var(--accent);
-}
-
-.featured-card .card-headline {
-  max-width: 850px;
-  font-size: clamp(23px, 2.5vw, 31px);
-  letter-spacing: -1px;
-}
-
-.featured-card .card-summary {
-  font-size: 14px;
-  -webkit-line-clamp: 4;
-}
-
 .load-more {
   display: block;
   width: 100%;
@@ -1096,10 +1080,6 @@ p {
 
   .card-headline {
     font-size: 20px;
-  }
-
-  .featured-card .card-headline {
-    font-size: 25px;
   }
 
   .right-rail {
@@ -1692,7 +1672,6 @@ input, select, button { accent-color: var(--accent); }
 .signal-node-name { font-size: 12px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
 .signal-node strong { color: var(--signal-bright); font-size: 13px; letter-spacing: -.3px; }
 .featured-controls { display: flex; align-items: center; gap: 6px; }
-.featured-position { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
 .featured-controls button { display: grid; place-items: center; width: 36px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--secondary); font-size: 23px; line-height: 1; transition: background 160ms, transform 180ms var(--motion-spring), border-color 160ms; }
 .featured-controls button:hover { transform: translateY(-2px); background: var(--soft); border-color: var(--accent); color: var(--text); }
 .featured-controls button:active { transform: scale(.93); }
@@ -1706,7 +1685,6 @@ input, select, button { accent-color: var(--accent); }
   .spotlight-card .card-footer button { transition: color 180ms, transform 180ms; }
   .spotlight-card:hover .card-footer button { transform: translateX(3px); }
 }
-.featured-card { border-radius: 14px; border-top: 1px solid var(--border); border-left: 3px solid var(--accent); background-image: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 58%); }
 .coverage-row { display: grid; gap: 7px; padding: 10px 0 11px; }
 .coverage-row-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; }
 .coverage-row-label small { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
@@ -1730,7 +1708,6 @@ input, select, button { accent-color: var(--accent); }
   .signal-constellation { min-height: 138px; }
   .signal-node { min-height: 47px; font-size: 12px; }
   .featured-controls button { width: 44px; height: 44px; }
-  .featured-card { border-left-width: 3px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .signal-node:hover, .spotlight-card:hover, .featured-controls button:hover, .featured-controls button:active, .spotlight-card:hover .card-footer button { transform: none !important; }
@@ -1769,7 +1746,6 @@ input, select, button { accent-color: var(--accent); }
 .editorial-feed .spotlight-card .card-tags { grid-area: tags; margin-bottom: 10px; }
 .editorial-feed .spotlight-card .story-art-panel { grid-area: art; height: 132px; align-self: center; margin: 0; }
 .editorial-feed .spotlight-card .card-footer { grid-area: footer; padding-top: 9px; }
-.featured-card .story-art-panel { height: 96px; }
 @media (hover: hover) and (pointer: fine) {
   .editorial-feed .spotlight-card:hover { transform: none; box-shadow: none; }
   .editorial-feed .spotlight-card:hover::before { opacity: .75; }
@@ -1784,7 +1760,6 @@ input, select, button { accent-color: var(--accent); }
   .editorial-feed .spotlight-card .story-art-panel { height: 98px; }
   .editorial-feed .spotlight-card .card-headline { font-size: 17px; }
   .editorial-feed .spotlight-card .card-summary { font-size: 12px; }
-  .featured-card .story-art-panel { height: 78px; }
 }
 
 /* Original geometric patterns instead of photo thumbnails. All artwork is
@@ -1939,9 +1914,6 @@ input, select, button { accent-color: var(--accent); }
   outline: 2px solid var(--signal-bright); outline-offset: 4px;
 }
 .signal-constellation:has(.signal-node:focus-visible, .signal-core:focus-visible) .signal-connections { opacity: 1; }
-.featured-card {
-  background-image: linear-gradient(145deg, color-mix(in srgb, var(--accent) 4%, var(--surface)), var(--surface) 74%);
-}
 .story-art-panel { border-radius: 11px; }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .home-hero:hover {

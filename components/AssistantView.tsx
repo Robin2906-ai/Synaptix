@@ -5,6 +5,7 @@ import { sampleMode, type Article } from "../lib/edition";
 import { useRef, useState } from "react";
 import AnswerMarkdown from "./AnswerMarkdown";
 import CopyAnswer from "./CopyAnswer";
+import ProofClipping from "./ProofClipping";
 import ArticlePreview from "./ArticlePreview";
 import { HoldConfirmButton } from "./MotionControls";
 import type { Assistant } from "./useAssistant";
@@ -115,6 +116,10 @@ export default function AssistantView({ assistant, onRead }: {
             {message.role === "assistant" ? (
               <AnswerMarkdown text={message.content} sources={message.sources} onSource={openSource} />
             ) : <p>{message.content}</p>}
+
+            {message.sources?.filter(source => source.quote).slice(0, 2).map(source => (
+              <ProofClipping key={source.number} source={source} onSource={openSource} />
+            ))}
 
             {!!message.sources?.length && (
               <div className="source-list">
