@@ -59,7 +59,7 @@
   .poster-topic {font-size:15px}
   .poster-cover {--foot:206px;height:calc(100svh - 62px - 60px);min-height:510px;max-height:none}
   .poster-cover .poster-words {top:auto;bottom:calc(var(--foot) + 18px);width:auto;right:var(--gutter-poster);gap:10px;justify-content:flex-end}
-  .poster-cover .poster-art {translate:none;height:auto;width:min(100vw,calc(100svh - 122px - var(--foot) - 120px));min-width:190px;right:-4vw;top:-10px}
+  .poster-cover .poster-art {translate:none;height:auto;width:min(100vw,calc(100svh - 122px - var(--foot) - 152px));min-width:176px;right:-3vw;top:-12px}
   .poster-cover .poster-headline {font-size:clamp(40px,12.6vw,64px)}
   .poster-cover .poster-headline[data-size=l] {font-size:clamp(34px,10.4vw,54px)}
   .poster-cover .poster-headline[data-size=m] {font-size:clamp(29px,8.6vw,46px)}

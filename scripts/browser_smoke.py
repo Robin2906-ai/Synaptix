@@ -517,6 +517,11 @@ def exercise_reel(browser, options, name):
             const box = poster.getBoundingClientRect(), text = poster.querySelector('.poster-headline').getBoundingClientRect();
             return text.top >= box.top && text.bottom <= box.bottom && text.left >= 0 && text.right <= innerWidth;
         })""")
+        # The cover picture stays clear of the topic name.
+        assert cover.evaluate("""poster => {
+            const art = poster.querySelector('.poster-art').getBoundingClientRect(), topic = poster.querySelector('.poster-topic').getBoundingClientRect();
+            return art.bottom <= topic.top + 6 || art.left >= topic.right;
+        }""")
         # On every screen the way into the story is visible without scrolling.
         expect(cover.get_by_role("button", name="Read the story", exact=True)).to_be_in_viewport(ratio=1)
         # The sheets drift apart with the pointer, and rest when it leaves.
