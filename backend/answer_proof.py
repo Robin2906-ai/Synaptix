@@ -8,6 +8,8 @@ import re
 MIN_CHARS, MAX_CHARS = 35, 260
 MIN_SHARED = 3
 MIN_SCORE = 0.34
+# An answer such as "iOS 27.3" needs the question to show which sentence is meant.
+SHORT_CLAIM = 4
 
 COMMON = frozenset("""
 a about after all also an and any are as at be because been before being but by can could did do does for from had
@@ -16,7 +18,9 @@ said say says she should so some such than that the their them then there these 
 uses using very was we were what when where which while who why will with would you your article story according
 """.split())
 
-SENTENCE_END = re.compile(r"(?<=[.!?])[\"'”’)]*\s+(?=[\"'“‘(]?[A-Z0-9])")
+SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"'”’)]))\s+(?=[\"'“‘(]?[A-Z0-9])")
+# Two sentences run together on the page: "when it rolls out. but users should".
+RUN_ON = re.compile(r"[a-z]{3}[.!?]\s+[a-z]")
 CITATION = re.compile(r"\[Article\s+(\d+)\]", re.I)
 
 
@@ -37,7 +41,8 @@ def sentences(text):
         for part in SENTENCE_END.split(block):
             sentence = " ".join(part.split())
             if (MIN_CHARS <= len(sentence) <= MAX_CHARS and re.match(r"[\"'“‘(]?[A-Z0-9]", sentence)
-                    and re.search(r"[.!?][\"'”’)]*$", sentence)):
+                    and re.search(r"[.!?][\"'”’)]*$", sentence)
+                    and sentence.count('"') % 2 == 0 and not RUN_ON.search(sentence)):
                 yield sentence
 
 
@@ -49,9 +54,10 @@ def claims(answer, number):
                 yield CITATION.sub(" ", part)
 
 
-def proof_sentence(answer, number, text):
+def proof_sentence(answer, number, text, question=""):
     """The article sentence closest to what the answer credits to this source, or None."""
     wanted = [found for found in (words(claim) for claim in claims(answer, number)) if found]
+    asked = words(question)
     best, best_score = None, 0.0
     for sentence in sentences(text) if wanted else ():
         have = words(sentence)
@@ -60,8 +66,9 @@ def proof_sentence(answer, number, text):
             # A short answer such as "iOS 27.3" has few words, so all of them must appear.
             if len(shared) < min(MIN_SHARED, len(claim)) or len(shared) < 2:
                 continue
-            total = sum(map(weight, shared))
-            score = total / (sum(map(weight, claim)) * sum(map(weight, have))) ** 0.5
+            target = claim | asked if len(claim) <= SHORT_CLAIM else claim
+            total = sum(map(weight, target & have))
+            score = total / (sum(map(weight, target)) * sum(map(weight, have))) ** 0.5
             if score > best_score:
                 best, best_score = sentence, score
     return best if best_score >= MIN_SCORE else None

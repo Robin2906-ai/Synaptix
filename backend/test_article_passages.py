@@ -124,6 +124,13 @@ class SourceTests(unittest.TestCase):
         self.assertNotIn("Matching text", json.dumps(cited))
         self.assertFalse({"content", "coverage", "open_story"} & set(cited[0]))
 
+    def test_stored_stories_come_before_web_pages(self):
+        rows, _ = self.sources("How many wafers will CXMT produce?", found=[2])
+        web = [{"title": "Other", "url": "https://web.example/a", "content": "Extract", "score": 1.0}]
+        merged = research_engine.merge_sources(web, rows)
+        # Story 2 has its full text, page -2 is from the web and story 9 is a briefing.
+        self.assertEqual([(row["number"], row["article_id"]) for row in merged], [(1, 2), (2, -2), (3, 9)])
+
     def test_api_passes_the_open_story(self):
         with (patch.object(api, "acquire_chat", return_value=(MagicMock(), None)),
               patch.object(api, "answer_question", return_value=("A", [])) as answer):

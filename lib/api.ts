@@ -120,10 +120,15 @@ type ChatCallbacks = {
 };
 
 export class ChatRequestError extends Error {
-    /** retryAfter is in seconds, or null when the service did not say. */
-    constructor(public readonly status: number, public readonly retryAfter: number | null = null) {
+    readonly status: number;
+    /** In seconds, or null when the service did not say. */
+    readonly retryAfter: number | null;
+
+    constructor(status: number, retryAfter: number | null = null) {
         super(`Chat request failed: ${status}`);
         this.name = "ChatRequestError";
+        this.status = status;
+        this.retryAfter = retryAfter;
     }
 }
 

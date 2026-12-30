@@ -25,6 +25,20 @@ class ProofTests(unittest.TestCase):
     def test_short_answer(self):
         self.assertIn("iOS 27.3", proof_sentence("**iOS 27.3** [Article 1]", 1, TEXT) or "")
 
+    def test_the_question_decides_which_sentence_a_short_answer_rests_on(self):
+        text = ("Readers can expect a new assistant when iOS 27.3 arrives.\n"
+                "Apple will now check any public iCloud link for \"harmful content\" as part of the iOS 27.3 update.")
+        question = "Which iOS version adds the iCloud link checks?"
+        self.assertIn("Readers can expect", proof_sentence("**iOS 27.3** [Article 1]", 1, text))
+        self.assertIn("public iCloud link", proof_sentence("**iOS 27.3** [Article 1]", 1, text, question))
+        # Words from the question alone prove nothing.
+        self.assertIsNone(proof_sentence("**iOS 28.1** [Article 1]", 1, text, question))
+
+    def test_broken_sentences_are_skipped_and_quotes_stay_whole(self):
+        found = list(sentences('Users should expect changes when it rolls out. but users should expect more.\n'
+                               'Apple will check links for "harmful content." The company did not explain what counts.'))
+        self.assertEqual(found, ['Apple will check links for "harmful content."', "The company did not explain what counts."])
+
     def test_unrelated_or_uncited_answers_have_no_proof(self):
         for answer in ("Bananas are rich in potassium and fibre [Article 1].", "Apple will check links in iOS 27.3.",
                        "Apple will check links in iOS 27.3 [Article 2].", "Yes [Article 1]", ""):
