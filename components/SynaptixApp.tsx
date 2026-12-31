@@ -15,6 +15,7 @@ import SiteFooter from "./SiteFooter";
 import { StoryPrints } from "./StoryArt";
 import BackToTop from "./BackToTop";
 import StoryCard from "./StoryCard";
+import FrontPage from "./FrontPage";
 import { useAssistant } from "./useAssistant";
 import { relativeDate, timestamp } from "../lib/dates";
 import { leadStories, mixPublishers } from "../lib/frontPage";
@@ -697,19 +698,18 @@ export default function SynaptixApp({ initialArticle = null }: { initialArticle?
                           <span>{feed.length}{currentRemote?.hasMore ? "+" : ""} {feed.length === 1 && !currentRemote?.hasMore ? "STORY" : "STORIES"}</span>
                         </div>}
 
-                        <div className={`news-grid ${activeNav === "Home" ? "editorial-feed" : ""}`} aria-busy={remotePending}>
-                          {feed.slice(0, shownCount).map((article) => (
-                            <StoryCard key={article.id} article={article} reference={lastChecked} bookmarked={saved.includes(article.id)}
-                              previewed={filteredPreview ? filteredPreview.id === article.id : undefined}
-                              onBookmark={() => toggleSaved(article.id)}
-                              onHeadline={() => {
-                                if (filteredPreview) previewResult(article);
-                                else openArticle(article);
-                              }}
-                              onOpen={() => openArticle(article)} onAsk={() => openAI(article)}
-                              onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
-                          ))}
-                        </div>
+                        <FrontPage stories={feed.slice(0, shownCount)} busy={remotePending} list={!!filteredPreview}
+                          card={(article, layout) => (
+                            <StoryCard key={article.id} article={article} layout={layout} reference={lastChecked} bookmarked={saved.includes(article.id)}
+                            previewed={filteredPreview ? filteredPreview.id === article.id : undefined}
+                            onBookmark={() => toggleSaved(article.id)}
+                            onHeadline={() => {
+                              if (filteredPreview) previewResult(article);
+                              else openArticle(article);
+                            }}
+                            onOpen={() => openArticle(article)} onAsk={() => openAI(article)}
+                            onCompany={(name) => { navigate("Explore"); setCompany(name); }} />
+                          )} />
 
                         {remotePending ? <FeedSkeleton searching />
                           : remoteError && <div className="empty-state" role="status">

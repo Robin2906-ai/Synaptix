@@ -54,3 +54,17 @@ const { singleCitations } = await load("citations");
 assert.equal(singleCitations("Limited [Articles 1, 12]. So [Article 3 and Article 6]."), "Limited [Article 1] [Article 12]. So [Article 3] [Article 6].");
 for (const same of ["Known [Article 4].", "The [Articles of 1776] stay.", "a [1, 2] list"]) assert.equal(singleCitations(same), same);
 console.log("Poster colours, torn edges, headline sizes, neighbours, line breaks and grouped sources passed.");
+
+const { spreads, standfirst } = await import("data:text/javascript;base64," +
+  Buffer.from(stripTypeScriptTypes(readFileSync(new URL("../lib/spreads.ts", import.meta.url), "utf8"))).toString("base64"));
+for (let count = 0; count < 40; count++) {
+  const stories = Array.from({ length: count }, (_, n) => n);
+  const page = spreads(stories);
+  // Every story once and in order, and no row with a hole.
+  assert.deepEqual(page.flatMap(({ lead, sides, briefs }) => [...(lead === undefined ? [] : [lead]), ...sides, ...briefs]), stories);
+  assert(page.every(({ lead, sides, briefs }) => sides.length === (lead === undefined ? 0 : 2) && briefs.length <= 4 && (lead === undefined || briefs.length !== 1)));
+}
+assert.equal(standfirst("The U.S. Senate passed the bill on Tuesday night. More follows."), "The U.S. Senate passed the bill on Tuesday night.");
+assert.equal(standfirst("The first sentence says what happened. The second adds a price. A third is too long to fit.", 70), "The first sentence says what happened. The second adds a price.");
+assert.equal(standfirst(""), "");
+console.log("Newspaper rows and standfirsts passed.");

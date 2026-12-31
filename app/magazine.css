@@ -382,11 +382,11 @@ button:focus-visible, summary:focus-visible, [role=slider]:focus-visible { outli
   .headline-rail { display: block; min-width: 0; }
   .headline-rail button { background: transparent; border: 0; }
   .headline-rail a { text-decoration: none; }
-  .wide-edition .dashboard:has(.feed > .news-grid:only-child:empty) {
+  .wide-edition .dashboard:has(.feed > .front-page:only-child:empty) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .wide-edition .feed:has(> .news-grid:only-child:empty) { display: none; }
-  .wide-edition .dashboard:has(.feed > .news-grid:only-child:empty) .right-rail {
+  .wide-edition .feed:has(> .front-page:only-child:empty) { display: none; }
+  .wide-edition .dashboard:has(.feed > .front-page:only-child:empty) .right-rail {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 40px;
     position: static;

@@ -25,8 +25,9 @@ export default function StoryArt({article, large}: {article: Article; large: boo
     let observer: IntersectionObserver | undefined;
     if (large || !("IntersectionObserver" in window)) load();
     else {
-      observer = new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting) { load(); observer?.disconnect(); }
+      observer = new IntersectionObserver(entries => {
+        // Several changes can arrive at once. The first may still say "not in view".
+        if (entries.some(entry => entry.isIntersecting)) { load(); observer?.disconnect(); }
       }, {rootMargin:"220px"});
       observer.observe(node);
     }
