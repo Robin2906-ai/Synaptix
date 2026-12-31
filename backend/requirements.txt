@@ -7,6 +7,10 @@ pydantic
 python-dotenv
 openai
 sentence-transformers
+# The natural reading voice (natural_voice.py). Without them the browser's voice reads.
+onnxruntime>=1.20
+phonemizer>=3.3
+espeakng-loader>=0.2.4
 tavily-python
 # The CPU torch wheel index selected vulnerable setuptools 78.1.0 in CI.
 # Enforce the patched minimum from the installed-environment advisory scan.

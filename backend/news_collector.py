@@ -14,6 +14,7 @@ import psycopg
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+from news_input import condense
 from ai_analyzer import analyze_article, validate_analysis
 from article_images import image_from_entry, publisher_for
 from publisher_text import article_text, publisher_context, read_body
@@ -89,8 +90,6 @@ FEED_ONLY = {"MIT Technology Review", "IEEE Spectrum", "Semiconductor Engineerin
 # Publisher pages read per cycle, or two for each analysis call in a larger run.
 # Later stories wait for the next cycle.
 MAX_PAGE_LOOKUPS = 40
-# The start of the article given to the analyzer. The whole text is stored.
-MAX_ANALYSIS_CHARS = 20_000
 
 
 def has_story_text(description):
@@ -383,7 +382,7 @@ def collect_news(limit=10, *, max_ai_calls=None, max_age_hours=None, cache_rejec
             try:
                 analysis = analyze_article(
                     values["title"],
-                    text[:MAX_ANALYSIS_CHARS],
+                    condense(values["title"], text),
                 )
                 analysis = validate_analysis(analysis)
             except Exception as error:

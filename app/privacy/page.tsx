@@ -11,7 +11,7 @@ export default function Privacy() {
 
     <h2>Stored in your browser</h2>
     <ul>
-      <li><strong>Conversations:</strong> up to 50 completed exchanges with the AI assistant, each for 24 hours. Anyone using the same browser profile can read them. New chat deletes them.</li>
+      <li><strong>Conversations:</strong> your chats with the AI assistant, up to 50 questions in each. Every question and its answer is deleted after 24 hours. Anyone using the same browser profile can read them. You can delete a chat from the list at any time.</li>
       <li><strong>Saved stories and settings:</strong> the stories you bookmark, your theme, reading level, text size and animation preference. They stay until you clear this site’s data.</li>
       <li><strong>A usage cookie:</strong> on the free public service, the AI assistant sets a cookie that lasts up to 24 hours. It counts your questions against the free allowance and isn’t used for advertising or tracking.</li>
     </ul>
@@ -32,6 +32,6 @@ export default function Privacy() {
     <p>These companies keep data under their own policies. Don’t include personal, confidential or sensitive information in a question.</p>
 
     <h2>Read aloud</h2>
-    <p>Read aloud uses a voice installed on your device. Synaptix doesn’t send the text to a speech service.</p>
+    <p>Read aloud uses a voice made by Synaptix’s own server or one installed on your device. The text isn’t sent to an outside speech service.</p>
   </PolicyPage>;
 }

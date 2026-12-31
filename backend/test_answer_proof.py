@@ -98,8 +98,8 @@ class ProofTests(unittest.TestCase):
     def test_answer_rules_reach_the_model_with_the_field_they_name(self):
         story = {"number": 1, "article_id": 5, "title": "T", "source": "S", "url": "https://example.com/a",
                  "type": "database", "content": TEXT, "coverage": "passages"}
-        system, user = research_engine.research_messages("Which version?", [story])
-        self.assertIn('Evidence with a "coverage" field', system["content"])
+        system, user = research_engine.research_messages("Which version?", [story, {**story, "number": 2}])
+        self.assertIn('evidence with a "coverage" field', system["content"])
         self.assertIn('"coverage": "passages"', user["content"])
 
     def test_only_stored_article_text_is_quoted(self):

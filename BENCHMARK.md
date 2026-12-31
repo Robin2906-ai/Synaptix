@@ -72,3 +72,24 @@ The same 283 articles, counted with the public `gpt-4o` tokenizer, so the provid
 - Choosing the passages took a median of about 0.2 to 0.4 seconds.
 - A fact counts only when it comes from the expected article, so another article with the same answer counts as a miss.
 - This measures what is sent, not the written answers. The thinking level was lowered from medium to low for most questions, and its effect on tokens and quality needs live answers to measure.
+
+## Tokens after the second round (31 December 2026)
+
+Same articles, same 91 questions, same counting. No paid calls were made.
+
+| Sent to the AI for one question | 30 December | 31 December |
+| --- | ---: | ---: |
+| No story open, median | 974 | 692 |
+| Story open, median | 1,010 | 809 |
+| Exact fact reaches the AI, no story open | 87 of 91 | 87 of 91 |
+| Exact fact reaches the AI, story open | 90 of 91 | 90 of 91 |
+| "Explain simply", "Why does it matter?", latest-news questions | about 1,000 | 0 |
+
+| Sent to the AI for one collected story (mean of 283) | Before | After |
+| --- | ---: | ---: |
+| Instructions | 549 | 346 |
+| Article text | 1,771 | 803 |
+
+- The limit for leaving out weaker passages was chosen on these same 91 questions, so new questions may do slightly worse.
+- Sending only the best sentences of each passage would have saved about 100 more tokens, but lost 5 to 7 facts, so it was not kept.
+- Whether shorter article text changes the quality of briefings needs live calls to judge.

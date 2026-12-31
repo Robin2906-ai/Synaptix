@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { naturalVoice, playNatural, speechParts, type Playback } from "../lib/narrator";
 import { VelocitySlider } from "./MotionControls";
 
 type Caption = { text: string; start: number; end: number };
@@ -26,6 +27,8 @@ export default function ReadAloud({ text, digest = false, onPlayback }: {
   text: string; digest?: boolean; onPlayback?: (active: boolean) => void;
 }) {
   const speech = useRef<SpeechSynthesisUtterance | null>(null);
+  const narration = useRef<Playback | null>(null);
+  const [natural, setNatural] = useState(false);
   const [active, setActive] = useState(false);
   const [note, setNote] = useState("");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -56,8 +59,12 @@ export default function ReadAloud({ text, digest = false, onPlayback }: {
     const update = () => setVoices(localVoices());
     const timer = window.setTimeout(update, 0);
     synth?.addEventListener("voiceschanged", update);
+    let mounted = true;
+    void naturalVoice().then(found => { if (mounted) setNatural(found); });
     return () => {
+      mounted = false;
       clearTimeout(timer);
+      narration.current?.stop();
       synth?.removeEventListener("voiceschanged", update);
       if (speech.current) {
         speech.current = null;
@@ -68,6 +75,8 @@ export default function ReadAloud({ text, digest = false, onPlayback }: {
 
   function finish() {
     speech.current = null;
+    narration.current?.stop();
+    narration.current = null;
     setActive(false);
     setCaption(null);
     onPlayback?.(false);
@@ -77,20 +86,45 @@ export default function ReadAloud({ text, digest = false, onPlayback }: {
     const synth = window.speechSynthesis;
     if (active) {
       finish();
-      synth.cancel();
+      synth?.cancel();
       return;
     }
+    if (natural && !choice) {
+      const parts = speechParts(text);
+      setNote("");
+      setActive(true);
+      onPlayback?.(true);
+      narration.current = playNatural(parts, {
+        rate: () => rateRef.current,
+        onWord: (part, start, end) => setCaption(old =>
+          old?.text === part.text && old.start === start ? old : { text: part.text, start, end }),
+        onEnd: finish,
+        onFail: index => {
+          narration.current = null;
+          setNatural(false);
+          readWithDevice(parts.slice(index).map(part => part.text).join("\n"));
+        },
+      });
+      return;
+    }
+    readWithDevice(text);
+  }
+
+  /** The device's own voice: chosen by the reader, or when the natural one is not there. */
+  function readWithDevice(words: string) {
+    const synth = window.speechSynthesis;
+    const stopped = (reason: string) => { finish(); setNote(reason); };
     if (!synth || !window.SpeechSynthesisUtterance) {
-      setNote("Read-aloud is unavailable in this browser.");
+      stopped("Read-aloud is unavailable in this browser.");
       return;
     }
     const available = localVoices();
     const voice = available.find(v => v.voiceURI === choice) ?? available[0];
     if (!voice) {
-      setNote("Enable a local English voice in your device settings and retry.");
+      stopped("Enable a local English voice in your device settings and retry.");
       return;
     }
-    const parts = phrases(text);
+    const parts = phrases(words);
     let index = 0;
     setNote("");
     setActive(true);
@@ -160,11 +194,11 @@ export default function ReadAloud({ text, digest = false, onPlayback }: {
         <summary>Speed {Number(rate.toFixed(2))}×</summary>
         {voices.length > 0 && <select aria-label="Local English voice" value={choice}
           disabled={active} onChange={event => setChoice(event.target.value)}>
-          <option value="">Automatic · {voices[0].name}</option>
+          <option value="">Automatic · {natural ? "Natural voice" : voices[0].name}</option>
           {voices.map((voice, i) => <option key={i} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>)}
         </select>}
         <VelocitySlider value={rate} onChange={next => { rateRef.current = next; setRate(next); }} />
-        {active && <small>Speed applies from the next phrase.</small>}
+        {active && !(natural && !choice) && <small>Speed applies from the next phrase.</small>}
       </details>
       {captions}
       {note && <small role="status">{note}</small>}

@@ -1,15 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { answerPacer } from "../lib/answerPacer";
 import { limitMessage } from "../lib/chatLimit";
 import { smallTalk } from "../lib/smallTalk";
-import { CHAT_KEY, turnExpiry, fresh, readChat, saveChat, type Message } from "../lib/chatHistory";
+import {
+  CHATS_KEY, chatTitle, deleteChat, fresh, newChatId, readChats, saveChat, turnExpiry, type Chat, type Message,
+} from "../lib/chatHistory";
 import { getArticle, askTechAI, ChatRequestError, sampleMode, type Article, type SourceArticle } from "../lib/edition";
 
 /** Chat state lives above the views, so an answer keeps arriving while the reader browses. */
 export function useAssistant(articles: Article[]) {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [chats, setChats] = useState<Chat[]>([]);
+  // The open conversation. A new one is saved, and listed, with its first answer.
+  const [chatId, setChatId] = useState("new");
+  const [pending, setPending] = useState<{ chatId: string; message: Message } | null>(null);
   const [historyBlocked, setHistoryBlocked] = useState(false);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
@@ -26,24 +31,31 @@ export function useAssistant(articles: Article[]) {
   const [previewLoading, setPreviewLoading] = useState(false);
   const previewRequest = useRef<AbortController | null>(null);
   const [chatExcerpt, setChatExcerpt] = useState("");
+  const openChat = useRef(chatId);
+  useEffect(() => { openChat.current = chatId; }, [chatId]);
+  const contextRequest = useRef<AbortController | null>(null);
+  const chat = chats.find(item => item.id === chatId);
+  const messages = useMemo(() => [...(chat?.messages ?? []), ...(pending?.chatId === chatId ? [pending.message] : [])],
+    [chat, pending, chatId]);
 
   // Expiry belongs to each turn. Continuing a chat never extends older turns.
   useEffect(() => {
     if (sampleMode) return;
+    function expire(old: Chat[]) {
+      return old.map(item => ({ ...item, messages: fresh(item.messages) })).filter(item => item.messages.length);
+    }
     function refresh() {
-      // A suspended tab can miss storage events while another tab clears history.
-      const saved = readChat();
-      if (chatRequest.current || historyBlocked) setMessages(old => fresh(old));
-      else setMessages(saved);
+      // A suspended tab can miss storage events while another tab changes the history.
+      setChats(old => historyBlocked ? expire(old) : readChats());
     }
     function sync(event: StorageEvent) {
-      if (event.key !== CHAT_KEY && event.key !== null) return;
-      const saved = readChat();
+      if (event.key !== CHATS_KEY && event.key !== null) return;
+      const saved = readChats();
       if (!saved.length) chatRequest.current?.abort();
-      if (!chatRequest.current || !saved.length) setMessages(saved);
+      setChats(saved);
     }
-    const timer = messages.length ? window.setTimeout(refresh,
-      Math.max(1, Math.min(...messages.map(m => m.expires)) - Date.now() + 1)) : undefined;
+    const ends = chats.flatMap(item => item.messages.map(m => m.expires));
+    const timer = ends.length ? window.setTimeout(refresh, Math.max(1, Math.min(...ends) - Date.now() + 1)) : undefined;
     window.addEventListener("storage", sync);
     window.addEventListener("pageshow", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -53,13 +65,37 @@ export function useAssistant(articles: Article[]) {
       window.removeEventListener("pageshow", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [messages, historyBlocked]);
+  }, [chats, historyBlocked]);
+
+  /** Bring back the story a saved chat is about. */
+  async function restoreContext(item?: Chat) {
+    contextRequest.current?.abort();
+    setChatContext(null);
+    if (!item?.article) return;
+    const controller = new AbortController();
+    contextRequest.current = controller;
+    try {
+      const article = await getArticle(item.article.id, controller.signal);
+      if (!controller.signal.aborted) setChatContext(article);
+    } catch {
+      // The conversation can still be read when its story is gone.
+    }
+  }
 
   useEffect(() => {
-    const restore = window.setTimeout(() => { if (!sampleMode) setMessages(readChat()); }, 0);
+    const restore = window.setTimeout(() => {
+      if (sampleMode) return;
+      const saved = readChats();
+      setChats(saved);
+      if (saved.length) {
+        setChatId(saved[0].id);
+        void restoreContext(saved[0]);
+      }
+    }, 0);
     return () => {
       window.clearTimeout(restore);
       previewRequest.current?.abort();
+      contextRequest.current?.abort();
       chatRequest.current?.abort();
     };
   }, []);
@@ -95,17 +131,41 @@ export function useAssistant(articles: Article[]) {
     }
   }
 
-  /** Start a question about a story, a selected passage, or nothing in particular. */
+  /**
+   * Start a question about a story, a selected passage, or nothing in particular.
+   * Each story has its own chat, and returning to a story continues it.
+   */
   function begin(article?: Article, excerpt = "", prompt = "") {
+    if (!article && !excerpt && !prompt) return; // Only opening the assistant: the last chat is still there.
+    contextRequest.current?.abort();
     clearSourcePreview();
+    setChatId(old => {
+      const open = chats.find(item => item.id === old);
+      if (!article) return open?.article || chatContext ? newChatId() : old;
+      if (open?.article?.id === article.id || (!open && chatContext?.id === article.id)) return old;
+      return chats.find(item => item.article?.id === article.id)?.id ?? newChatId();
+    });
     setChatContext(article ?? null);
     setChatExcerpt(excerpt);
+    setChatError("");
     setQuestion(prompt || (excerpt ? "Explain this selected text in simple terms." : ""));
   }
 
+  function open(id: string) {
+    const item = chats.find(candidate => candidate.id === id);
+    if (!item || id === chatId) return;
+    clearSourcePreview();
+    setChatId(id);
+    setChatExcerpt("");
+    setChatError("");
+    setQuestion("");
+    void restoreContext(item);
+  }
+
+  /** A new, empty chat. The others stay in the list. */
   function reset() {
-    if (!sampleMode) setHistoryBlocked(!saveChat([]));
-    setMessages([]);
+    contextRequest.current?.abort();
+    setChatId(newChatId());
     clearSourcePreview();
     setChatContext(null);
     setChatExcerpt("");
@@ -113,7 +173,15 @@ export function useAssistant(articles: Article[]) {
     setQuestion("");
   }
 
+  function remove(id: string) {
+    if (pending?.chatId === id) chatRequest.current?.abort();
+    if (!sampleMode && !historyBlocked) setHistoryBlocked(!deleteChat(id));
+    setChats(old => old.filter(item => item.id !== id));
+    if (id === chatId) reset();
+  }
+
   function clearContext() {
+    contextRequest.current?.abort();
     setChatContext(null);
     setChatExcerpt("");
   }
@@ -139,7 +207,11 @@ export function useAssistant(articles: Article[]) {
 
     const expires = turnExpiry();
     const user: Message = { role: "user", content: value, expires };
-    setMessages(old => [...fresh(old), user]);
+    // The answer belongs to this chat, also when the reader opens another one meanwhile.
+    const id = chatId;
+    const before = fresh(chat?.messages ?? []);
+    const story = chat ? chat.article : chatContext ? { id: chatContext.id, title: chatContext.title } : undefined;
+    setPending({ chatId: id, message: user });
 
     try {
       const context = chatContext
@@ -155,7 +227,7 @@ export function useAssistant(articles: Article[]) {
         articleId: chatContext?.id,
         onDelta: pacer.update,
         onStatus: setChatPhase,
-        conversationContext: fresh(messages).slice(-4)
+        conversationContext: before.slice(-4)
           .map((m) => `${m.role}: ${m.content.slice(0, 850)}`).join("\n").slice(0, 4000),
       });
 
@@ -170,14 +242,17 @@ export function useAssistant(articles: Article[]) {
 
       if (controller.signal.aborted) throw new Error("Cancelled");
       const reply: Message = { role: "assistant", content: answer, sources, expires };
-      const previous = sampleMode || historyBlocked ? fresh(messages) : readChat();
-      const completed = [...previous, user, reply].slice(-100);
-      setMessages(completed);
-      if (!sampleMode) setHistoryBlocked(!saveChat(completed));
-      if (sources.length) void showSource(sources[0]);
+      const blocked = sampleMode || historyBlocked;
+      const previous = blocked ? before : readChats().find(item => item.id === id)?.messages ?? before;
+      const completed: Chat = { id, title: chat?.title ?? chatTitle(story?.title ?? value),
+        ...(story ? { article: story } : {}), messages: [...previous, user, reply].slice(-100) };
+      if (!blocked) setHistoryBlocked(!saveChat(completed));
+      setChats(old => [completed, ...old.filter(item => item.id !== id)]);
+      setPending(null);
+      if (sources.length && openChat.current === id) void showSource(sources[0]);
     } catch (error) {
       // Remove the failed turn so a retry does not duplicate it in the transient context.
-      setMessages(old => old.filter(m => m !== user));
+      setPending(null);
       if (error instanceof ChatRequestError && error.status === 401) {
         if (!publicMode) setShowBetaKey(true);
         setChatError(publicMode ? "Unable to start free access. Please try again later." : "Enter a valid Synaptix beta access key and retry.");
@@ -188,7 +263,7 @@ export function useAssistant(articles: Article[]) {
           ? "Response stopped. The server may take a moment to stop processing."
           : "Unable to generate an answer. Please retry.");
       }
-      setQuestion(value);
+      if (openChat.current === id) setQuestion(value);
     } finally {
       pacer.stop();
       chatRequest.current = null;
@@ -201,6 +276,7 @@ export function useAssistant(articles: Article[]) {
     messages, historyBlocked, question, setQuestion, asking, chatError, publicMode, betaKey, setBetaKey,
     showBetaKey, streamedAnswer, chatPhase, chatContext, chatExcerpt, setChatExcerpt, previewSource,
     previewLoading, activePreview: previewSource ? previewArticle : chatContext,
+    chats, chatId, open, remove, answeringHere: asking && pending?.chatId === chatId,
     begin, reset, clearContext, clearSourcePreview, showSource, sendQuestion,
     stop: () => chatRequest.current?.abort(),
   };

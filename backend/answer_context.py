@@ -20,11 +20,12 @@ SURE = 1.0
 CLEAR = 3.5                 # below this the scores are close together, so more blocks are sent
 UNRELATED = -5.0
 FAR_BEHIND = 6.0
+CLOSE = 4.0                 # when one block clearly answers, others this far behind add nothing
 FRESH_DAYS = 14
 
 OVERVIEW_WORDS = set("""
     summarize summarise summary summarized summarised overview key main point points takeaway takeaways tldr tl dr
-    gist idea matter matters important importance happened happening happen brief briefly short simple simply simpler
+    gist idea matter matters affect affects important importance happened happening happen brief briefly short simple simply simpler
     terms beginner beginners sentence sentences bullet bullets words line lines quick quickly two three five eli5 easy
     understand mean means care significance significant big deal whole
 """.split())
@@ -104,7 +105,14 @@ def choose(question, candidates, limit, *, keep_unrelated=False):
 
 def enough(chosen, limit=ANSWER_BLOCKS):
     """Few blocks when one clearly answers, all the chosen ones when none does."""
-    return chosen[:limit] if chosen and (chosen[0][1] is None or chosen[0][1] >= CLEAR) else chosen
+    if not chosen:
+        return chosen
+    best = chosen[0][1]
+    if best is None:
+        return chosen[:limit]
+    if best < CLEAR:
+        return chosen
+    return [(item, score) for item, score in chosen[:limit] if score >= best - CLOSE]
 
 
 def is_sure(chosen):

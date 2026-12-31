@@ -20,55 +20,6 @@ export function MagneticButton({ className = "", children, ...props }: ButtonHTM
 }
 
 /** Hold for 800 ms, early release drains; short/keyboard activation offers confirm. */
-export function HoldConfirmButton({ requiresConfirmation, disabled, onConfirm }: {
-  requiresConfirmation: boolean; disabled?: boolean; onConfirm: () => void;
-}) {
-  const [holding, setHolding] = useState(false);
-  const timer = useRef<number | null>(null);
-  const completed = useRef(false);
-  const pointer = useRef<number | null>(null);
-  function cancel() {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = null; pointer.current = null; setHolding(false);
-  }
-  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
-  useEffect(() => {
-    if (disabled && timer.current !== null) {
-      window.clearTimeout(timer.current); timer.current = null; pointer.current = null;
-      const frame = requestAnimationFrame(() => setHolding(false));
-      return () => cancelAnimationFrame(frame);
-    }
-  }, [disabled]);
-  function start(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (disabled || !requiresConfirmation || !event.isPrimary || event.button !== 0) return;
-    completed.current = false;
-    pointer.current = event.pointerId;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setHolding(true);
-    timer.current = window.setTimeout(() => {
-      timer.current = null; pointer.current = null; completed.current = true;
-      setHolding(false); onConfirm();
-    }, 800);
-  }
-  return <button type="button" className="secondary-button hold-confirm" disabled={disabled}
-    data-holding={holding} aria-label="New chat" title="New chat"
-    onPointerDown={start}
-    onPointerMove={event => {
-      if (pointer.current !== event.pointerId) return;
-      const r = event.currentTarget.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) cancel();
-    }}
-    onPointerUp={cancel} onPointerCancel={cancel} onLostPointerCapture={cancel} onBlur={cancel}
-    onContextMenu={event => event.preventDefault()}
-    onClick={() => {
-      if (completed.current) { completed.current = false; return; }
-      if (!requiresConfirmation || window.confirm("Start a new chat? The current conversation will be cleared.")) onConfirm();
-    }}>
-    <span className="hold-fill" aria-hidden="true"/>
-    <span className="hold-label">{holding ? "Hold to clear…" : "+ New chat"}</span>
-  </button>;
-}
-
 /** Leading edge arrives first; trailing edge follows. Actual tab width is measured. */
 export function GlideTabs({ categories, active, onChange }: {categories: string[]; active: string; onChange: (value: string) => void;}) {
   const track = useRef<HTMLDivElement>(null);
