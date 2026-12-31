@@ -354,7 +354,7 @@ def exercise(browser, options, name):
         # Only the completed conversation survives reload. Credentials stay in memory.
         assert page.evaluate("""([key, question, answer]) => {
             const values = JSON.stringify({...localStorage, ...sessionStorage});
-            const pair = JSON.parse(localStorage.getItem('synaptix-chat-v1'));
+            const pair = JSON.parse(localStorage.getItem('synaptix-chats-v2'))[0].messages;
             const remaining = pair[0].expires - Date.now();
             return !values.includes(key) && pair.length === 2 && pair[0].content === question
               && pair[1].content.includes(answer) && pair[1].expires === pair[0].expires
@@ -367,35 +367,33 @@ def exercise(browser, options, name):
         expect(page.locator("#beta-access-key")).to_have_value("")
         # Simulate missed cross-tab events while a page was suspended.
         history = page.evaluate("""() => {
-            const saved = localStorage.getItem('synaptix-chat-v1');
-            localStorage.removeItem('synaptix-chat-v1');
+            const saved = localStorage.getItem('synaptix-chats-v2');
+            localStorage.removeItem('synaptix-chats-v2');
             window.dispatchEvent(new Event('pageshow'));
             return saved;
         }""")
         expect(page.locator(".message")).to_have_count(0)
         page.evaluate("""saved => {
-            localStorage.setItem('synaptix-chat-v1', saved);
+            localStorage.setItem('synaptix-chats-v2', saved);
             window.dispatchEvent(new Event('pageshow'));
         }""", history)
         expect(page.locator(".message.assistant b").filter(has_text=MARKER)).to_be_visible()
         assert len(mock_calls) == 1
-        # Short release does not clear chat (confirmation is dismissed).
-        reset = page.locator(".hold-confirm")
-        reset.scroll_into_view_if_needed()
-        box = reset.bounding_box()
-        assert box
-        page.mouse.move(box["x"] + box["width"]/2, box["y"] + box["height"]/2)
-        page.mouse.down()
-        expect(reset).to_have_attribute("data-holding", "true")
-        page.mouse.up()
-        expect(reset).to_have_attribute("data-holding", "false")
-        expect(page.locator(".message")).to_have_count(2)
-        # Long press confirms exactly once.
-        page.mouse.down()
-        page.wait_for_timeout(950)
-        page.mouse.up()
+        # A new chat leaves the last one in the list, and opening it again shows it.
+        chats = page.get_by_role("navigation", name="Your chats")
+        page.get_by_role("button", name="New chat", exact=False).click()
         expect(page.locator(".message")).to_have_count(0)
-        assert page.evaluate("localStorage.getItem('synaptix-chat-v1')") is None
+        assert page.evaluate("JSON.parse(localStorage.getItem('synaptix-chats-v2')).length") == 1
+        if name == "mobile":
+            chats.get_by_role("button", name="Your chats (1)").click()
+        chats.locator(".chat-open").click()
+        expect(page.locator(".message")).to_have_count(2)
+        if name == "mobile":
+            chats.get_by_role("button", name="Your chats (1)").click()
+        chats.get_by_role("button", name="Delete chat:", exact=False).click()
+        expect(page.locator(".message")).to_have_count(0)
+        expect(chats).to_have_count(0)
+        assert page.evaluate("localStorage.getItem('synaptix-chats-v2')") is None
 
         page.reload(wait_until="domcontentloaded")
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")

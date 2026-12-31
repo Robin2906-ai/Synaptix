@@ -256,7 +256,7 @@
   .firm-controls label {padding-block:0}
   .reader-print,.reader-photo {aspect-ratio:2.1;margin:16px 0}
   .header .header-refresh,.header .theme-button,.heart-button {min-width:44px;min-height:44px}
-  .hold-confirm,.global-search,.research-panel button,.reader-actions .icon-action {min-height:44px}
+  .new-chat,.global-search,.research-panel button,.reader-actions .icon-action {min-height:44px}
   .research-panel button {min-width:44px}
 }
 /* The charts left the front page, so Explore shows them below its stories on small screens. */

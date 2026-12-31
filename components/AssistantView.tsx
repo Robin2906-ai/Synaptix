@@ -9,7 +9,7 @@ import AnswerMarkdown from "./AnswerMarkdown";
 import CopyAnswer from "./CopyAnswer";
 import ProofClipping from "./ProofClipping";
 import ArticlePreview from "./ArticlePreview";
-import { HoldConfirmButton } from "./MotionControls";
+import ChatList from "./ChatList";
 import type { Assistant } from "./useAssistant";
 
 const NEWS_QUESTIONS = [
@@ -32,6 +32,7 @@ export default function AssistantView({ assistant, onRead }: {
     messages, historyBlocked, question, setQuestion, asking, chatError, publicMode, betaKey, setBetaKey,
     showBetaKey, streamedAnswer, chatPhase, chatContext, chatExcerpt, setChatExcerpt, previewSource,
     previewLoading, activePreview, reset, clearContext, clearSourcePreview, showSource, sendQuestion, stop,
+    chats, chatId, open, remove, answeringHere,
   } = assistant;
   const textSize = useTextSize();
   const rail = useRef<HTMLElement | null>(null);
@@ -49,7 +50,8 @@ export default function AssistantView({ assistant, onRead }: {
     void sendQuestion(text);
   }
   return (
-    <section className={`ai-workspace ${activePreview || previewSource ? "with-preview" : ""}`}>
+    <section className={`ai-workspace ${activePreview || previewSource ? "with-preview" : ""} ${chats.length ? "with-chats" : ""}`}>
+      {chats.length > 0 && <ChatList chats={chats} current={chatId} onOpen={open} onRemove={remove} />}
       <div className="chat-main">
       <div className="ai-header">
         <div>
@@ -57,8 +59,7 @@ export default function AssistantView({ assistant, onRead }: {
           <p>{sampleMode ? "Preview mode · Search the sample edition locally. No AI service is connected." : "Answers from the news, with sources you can check."}</p>
         </div>
 
-        <HoldConfirmButton disabled={asking} requiresConfirmation={messages.length > 0 || !!question.trim()}
-          onConfirm={reset} />
+        <button type="button" className="secondary-button new-chat" title="New chat" onClick={reset}>+ New chat</button>
         <TextSizeSlider />
       </div>
 
@@ -144,11 +145,11 @@ export default function AssistantView({ assistant, onRead }: {
           </div>
         ))}
 
-        {asking && streamedAnswer && <div className="message assistant">
+        {answeringHere && streamedAnswer && <div className="message assistant">
           <strong>Synaptix AI</strong>
           <AnswerMarkdown text={streamedAnswer} onSource={openSource} />
         </div>}
-        {asking && !streamedAnswer && (
+        {answeringHere && !streamedAnswer && (
           <div className="thinking" role="status">
             {chatPhase === "generating" ? "Composing your answer…" : "Researching articles and evidence…"}
           </div>
@@ -191,7 +192,7 @@ export default function AssistantView({ assistant, onRead }: {
         AI answers may contain errors. Verify important claims using the original sources.
         {sampleMode ? " Demo chat stays in this tab." : <>
           {historyBlocked ? " Browser storage unavailable. History changes may not persist." :
-            " This browser keeps up to 50 completed exchanges for 24 hours each. New chat clears them."}
+            " This browser keeps your chats for 24 hours. New chat starts another one."}
           {" "}Recent context goes to OpenAI and relevant queries may go to the search provider. Avoid sensitive information.
         </>}
       </p>

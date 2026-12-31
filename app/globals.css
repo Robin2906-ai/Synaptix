@@ -1368,13 +1368,7 @@ input, select, button { accent-color: var(--accent); }
   width: 100%; background: transparent; padding: 9px 5px 2px; border: 0; color: var(--secondary); font-size: 12px; }
 .system-choice[aria-pressed="true"] { color: var(--accent); font-weight: 650; }
 
-/* 2. Hold, fill, confirm; releasing or leaving drains the fill. */
-.hold-confirm { position: relative; isolation: isolate; overflow: hidden; white-space: nowrap; min-width: 116px; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
-.hold-fill { position: absolute; z-index: -1; inset: 0; transform: scaleX(0); transform-origin: left center;
-  background: var(--soft); transition: transform 200ms var(--motion-ease); pointer-events: none; }
-.hold-confirm[data-holding="true"] .hold-fill { transform: scaleX(1); transition: transform 800ms linear; }
-.hold-confirm[data-holding="true"] { user-select: none; touch-action: manipulation; }
-.hold-label { position: relative; }
+.new-chat { white-space: nowrap; min-width: 116px; }
 
 /* 3. Magnetic attraction limited to a few pixels. */
 .magnetic-target { display: inline-flex; flex: 0 0 auto; max-width: 100%; }
@@ -1975,3 +1969,31 @@ input, select, button { accent-color: var(--accent); }
   .video-brief .video-tools {gap:4px;padding:8px;justify-content:center}
   .video-brief .video-tools :is(button,select){padding:0 8px;font-size:12px}
 }
+
+/* Saved chats, to the left of the conversation. */
+.ai-workspace.with-chats { max-width: 1120px; display: grid; grid-template-columns: 210px minmax(0,1fr); gap: 28px; align-items: start; }
+.ai-workspace.with-chats.with-preview { max-width: 1440px; grid-template-columns: 210px minmax(0,1fr) minmax(250px,320px); }
+.chat-list { position: sticky; top: 95px; max-height: calc(100dvh - 115px); overflow-y: auto; min-width: 0;
+  padding-right: 14px; border-right: 1px solid var(--border); }
+.chat-list h2 { font-size: 13px; font-weight: 650; margin: 6px 0 10px; }
+.chat-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.chat-list li { display: flex; align-items: center; border-radius: 8px; }
+.chat-list li:hover { background: var(--soft); }
+.chat-list li[data-current="true"] { background: var(--soft); box-shadow: inset 3px 0 0 var(--accent); }
+.chat-list button { border: 0; background: transparent; color: var(--text); cursor: pointer; }
+.chat-open { flex: 1; min-width: 0; min-height: 44px; text-align: left; padding: 8px 4px 8px 12px; display: grid; gap: 2px; }
+.chat-open small { font-size: 11px; color: var(--muted); }
+.chat-open span { font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; }
+.chat-list .chat-remove { width: 32px; min-height: 44px; flex: none; color: var(--muted); font-size: 17px; }
+.chat-list .chat-remove:hover { color: var(--text); }
+.chat-list p { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
+.chat-list .chat-list-toggle { display: none; }
+@media (max-width: 1050px) {
+  .ai-workspace.with-chats, .ai-workspace.with-chats.with-preview { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+  .chat-list { position: static; order: 0; width: 100%; max-height: none; padding: 0; border: 0; }
+  .chat-list .chat-list-toggle { display: block; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+  .chat-list h2, .chat-list[data-shown="false"] ul, .chat-list[data-shown="false"] p { display: none; }
+  .chat-list ul { margin-top: 8px; max-height: 45dvh; overflow-y: auto; }
+}
+@media print { .chat-list { display: none; } }

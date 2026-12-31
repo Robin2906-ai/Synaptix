@@ -383,6 +383,32 @@ def chat_stream(request: ChatRequest, http_request: Request, authorization: str 
     return response
 
 
+# ============================================================
+# READING ALOUD
+# ============================================================
+
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=600)
+    paragraph: bool = False
+
+
+@app.get("/speech")
+def speech_available(response: Response):
+    from natural_voice import get_voice
+    response.headers["Cache-Control"] = "no-store"
+    return {"available": get_voice() is not None}
+
+
+@app.post("/speech")
+def speech(request: SpeechRequest):
+    """A short text as sound, made on this computer without any AI provider."""
+    from natural_voice import speak
+    sound = speak(request.text, paragraph=request.paragraph)
+    if sound is None:
+        raise HTTPException(status_code=404, detail="The natural voice is not available.")
+    return Response(sound, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/wire")
 def publisher_wire(response: Response):
     from live_wire import headlines

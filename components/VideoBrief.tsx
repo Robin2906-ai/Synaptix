@@ -4,6 +4,7 @@ import {useEffect, useMemo, useRef, useState} from "react";
 import type {Article} from "../lib/api";
 import {lengthOf, storyboard} from "../lib/video";
 import {drawFrame} from "../lib/videoFrames";
+import {naturalVoice, playNatural, speechParts, type Playback} from "../lib/narrator";
 import ReadAloud, {localVoices} from "./ReadAloud";
 import Ink from "./Ink";
 import {safeLink} from "./ArticlePreview";
@@ -22,6 +23,7 @@ export default function VideoBrief({article,text,sample,onAsk}:Props) {
   const [rate,setRate] = useState(1);
   const [voice,setVoice] = useState(false);
   const [available,setAvailable] = useState(false);
+  const [natural,setNatural] = useState(false);
   const [recording,setRecording] = useState(false);
   const recorder = useRef<MediaRecorder|null>(null);
   const [file,setFile] = useState<{url:string;ext:string}|null>(null);
@@ -42,13 +44,18 @@ export default function VideoBrief({article,text,sample,onAsk}:Props) {
   }
 
   useEffect(()=>()=>stopCapture(true),[]);
+  useEffect(()=>{
+    let mounted=true;
+    void naturalVoice().then(found=>{if(mounted) setNatural(found);});
+    return ()=>{mounted=false;};
+  },[]);
   useEffect(()=>()=>{if(file) URL.revokeObjectURL(file.url);},[file]);
   useEffect(()=>{
     if(!open || !window.speechSynthesis) return;
-    const update = ()=>setAvailable(localVoices().length>0);
+    const update = ()=>setAvailable(natural || localVoices().length>0);
     speechSynthesis.addEventListener("voiceschanged",update);
     return ()=>speechSynthesis.removeEventListener("voiceschanged",update);
-  },[open]);
+  },[open,natural]);
 
   useEffect(()=>{
     if (!open || !scene) return;
@@ -63,7 +70,9 @@ export default function VideoBrief({article,text,sample,onAsk}:Props) {
     let last = -Infinity;
     const duration = scene.seconds * 1000 / rate;
     const start = performance.now() - progress.current * duration;
-    const narrator = voice && !recording && localVoices()[0];
+    const narrated = voice && !recording && scene.label!=="Source";
+    const narrator = narrated && !natural && localVoices()[0];
+    let narration: Playback|undefined;
     let speaking = false;
     function advance() {
       if (!active) return;
@@ -85,11 +94,16 @@ export default function VideoBrief({article,text,sample,onAsk}:Props) {
         last=now;
         progress.current=Math.min(1,Math.max(0,(now-start)/duration));
         paint();
-        if(progress.current>=1 && (!speaking || now-start>duration*2+2500)) return advance();
+        if(progress.current>=1 && (!speaking || now-start>duration*2+(narration?9000:2500))) return advance();
       }
       frame=requestAnimationFrame(tick);
     }
-    if(narrator && scene.label!=="Source"){
+    if(narrated && natural){
+      speaking=true;
+      narration=playNatural(speechParts(scene.text),{rate:()=>rate,
+        onEnd:()=>{speaking=false;},
+        onFail:()=>{speaking=false;if(active) setNatural(false);}});
+    } else if(narrator){
       const speech = new SpeechSynthesisUtterance(scene.text);
       speech.voice=narrator;
       speech.lang=narrator.lang;
@@ -103,9 +117,10 @@ export default function VideoBrief({article,text,sample,onAsk}:Props) {
     return ()=>{
       active=false;
       cancelAnimationFrame(frame);
-      if(speaking) window.speechSynthesis.cancel();
+      narration?.stop();
+      if(speaking && !narration) window.speechSynthesis.cancel();
     };
-  },[open,playing,index,article,scene,scenes,rate,voice,sample,recording]);
+  },[open,playing,index,article,scene,scenes,rate,voice,natural,sample,recording]);
 
   function jump(i:number) {
     progress.current=0;
@@ -166,7 +181,7 @@ export default function VideoBrief({article,text,sample,onAsk}:Props) {
     {scene && <>
       <button type="button" className="secondary-button icon-action watch-brief" disabled={listening}
         aria-label={`Watch · ${lengthOf(scenes)}s video briefing`} title={`Watch the ${lengthOf(scenes)}s video briefing`} onClick={()=>{
-        const local=!!window.SpeechSynthesisUtterance && localVoices().length>0;
+        const local=natural || (!!window.SpeechSynthesisUtterance && localVoices().length>0);
         setAvailable(local);
         setVoice(local);
         setRate(1);
