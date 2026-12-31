@@ -90,7 +90,7 @@ def record_usage(stage, response):
         # Numbers only, never the question or the answer.
         tokens = extract_token_usage(response)
         if tokens["total"] is not None:
-            print(f"AI tokens for this {stage}: {tokens['input']} read, {tokens['output']} written, {tokens['total']} in all")
+            print(f"AI tokens for this {stage}: {tokens['input']} read, {tokens['output']} written, {tokens['total']} in all", flush=True)
         return
     usage = getattr(response, "usage", None)
     data = usage.model_dump() if usage is not None else {}
@@ -813,7 +813,7 @@ def remembered_stream(question, sources, config, *, conversation_context=""):
     key = answer_key(question, sources, config, conversation_context)
     saved = answers.get(key) if remembers() else None
     if saved is not None:
-        print("AI tokens for this answer: 0, answered again from memory")
+        print("AI tokens for this answer: 0, answered again from memory", flush=True)
         yield saved
         return
     parts, cut = [], []
