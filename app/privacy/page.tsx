@@ -32,6 +32,6 @@ export default function Privacy() {
     <p>These companies keep data under their own policies. Don’t include personal, confidential or sensitive information in a question.</p>
 
     <h2>Read aloud</h2>
-    <p>Read aloud uses a voice installed on your device. Synaptix doesn’t send the text to a speech service.</p>
+    <p>Read aloud uses a voice made by Synaptix’s own server or one installed on your device. The text isn’t sent to an outside speech service.</p>
   </PolicyPage>;
 }

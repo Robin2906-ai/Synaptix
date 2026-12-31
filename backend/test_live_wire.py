@@ -70,7 +70,7 @@ class LiveTest(unittest.TestCase):
                   patch.object(news_collector, "publisher_context", return_value=(body,None)),
                   patch.object(news_collector, "analyze_article", return_value=analysis) as analyze):
                 news_collector.collect_news(max_ai_calls=1)
-            analyze.assert_called_once_with("Test", expected[:news_collector.MAX_ANALYSIS_CHARS])
+            analyze.assert_called_once_with("Test", news_collector.condense("Test", expected))
             sql, params = cursor.execute.call_args.args
             self.assertIn("article_origins", sql)
             self.assertIn("article_texts", sql)

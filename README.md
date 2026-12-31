@@ -59,7 +59,7 @@ For each new story the collector:
 
 1. Reads the whole article from the publisher's page, if its `robots.txt` allows that, or from its feed. `FEED_ONLY` publishers are read from the feed alone.
 2. Skips stories without enough text, promotions, and copies of a stored story (same address, near-identical title or mostly the same text). Coverage of one event by two newsrooms is kept.
-3. Sends up to 20,000 characters to the analyzer, and skips stories that aren't about technology or rate 1–2 for importance.
+3. Sends up to 4,500 characters to the analyzer: the opening and the paragraphs that say most about the story, chosen on this computer (`news_input.py`). It skips stories that aren't about technology or rate 1–2 for importance.
 4. Saves the briefing with the full article text in `article_texts`. The public API never returns that text.
 
 An existing database needs `db_setup.py --apply` once to add the table. After that, `backfill_article_text.py` counts older stories without text and `--apply` fetches them. Neither makes AI calls.
@@ -68,15 +68,21 @@ An existing database needs `db_setup.py --apply` once to add the table. After th
 
 1. `article_passages.py` splits each stored article into passages of up to 200 tokens, on paragraph and sentence boundaries. No text is left out, and neighbours overlap slightly. The news worker indexes new articles. Run `article_passages.py --apply` once after a backfill.
 2. A question is matched against every passage by meaning and by its words, with rare words counting more. The two rankings are combined. Unrelated passages are dropped.
-3. A small ranking model on this computer (`local_reranker.py`, no AI calls) reads the question next to the 15 best passages. The four best go to the AI, about 800 tokens. If none clearly answers, it looks again inside the likely stories and sends up to eight.
+3. A small ranking model on this computer (`local_reranker.py`, no AI calls) reads the question next to the 15 best passages. One to four go to the AI: when one clearly answers, much weaker ones are left out. If none clearly answers, it looks again inside the likely stories and sends up to eight.
 4. With a story open, only that story's best passages are sent. A short story is sent whole, a summary question gets the briefing and the opening, and a question such as "list every company" gets up to 10,000 characters.
 5. The web is searched once, and only when the stored stories don't clearly answer, are older than two weeks for a question about recent news, or the question compares things or asks what if. At most four pages are used, 800 characters each.
 6. Earlier messages are sent only with a follow-up question, and then only the last turn.
 7. On your own computer (`SYNAPTIX_DEPLOYMENT_MODE=local`, the default), the same question over the same evidence within an hour is answered from memory without the AI. Answers are not written to disk, and shared servers don't keep them.
 
+8. Some questions need no AI at all (`ready_answers.py`). "Explain this simply", "Why does it matter?" and "Summarize this" on an open story are answered from its stored briefing, and "What is the latest news about Samsung?" from the newest stored stories. Asking again goes to the AI.
+
 The API prints how many tokens each answer used, never the question. The choices are in `answer_context.py`.
 
 Stories without stored text are still found by their briefings. The experimental engine (`SYNAPTIX_EXPERIMENTAL_RESEARCH=1`) doesn't use passages. Measurements are in [BENCHMARK.md](BENCHMARK.md).
+
+### Reading aloud
+
+On your own computer, Listen uses a natural voice (`natural_voice.py`, the open Kokoro-82M model) that runs without any AI provider or cost. The first use downloads about 330 MB. Until it is ready, or when its packages are missing, the browser's own voice reads. A shared server leaves it off unless `SYNAPTIX_NATURAL_VOICE=1`, because each listener uses its processor. The model is Apache 2.0; the pronunciation packages `phonemizer` and `espeak-ng` are GPL v3, so check that licence before giving out the software itself.
 
 ## Reading the Daily Briefing
 
@@ -139,7 +145,7 @@ Mocked automated tests do not require paid API calls. See [December 24 developme
 
 ## Privacy and research
 
-The server does not store chat messages or search queries. On your own computer the API keeps recent answers in memory for up to an hour, under a scrambled key, and loses them when it stops. The browser keeps up to 50 completed chat exchanges for 24 hours each, plus bookmark IDs, the theme, the reading level, the text size and the headline animation setting. New chat clears the conversation. The gateway holds visitor IP addresses in memory for rate limiting and does not log them. The in-app `/privacy` and `/terms` pages describe this to readers; have them reviewed before a public launch and set `SYNAPTIX_CONTACT_EMAIL`. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
+The server does not store chat messages or search queries. On your own computer the API keeps recent answers in memory for up to an hour, under a scrambled key, and loses them when it stops. The browser keeps up to 100 chats, one for each story and each new chat, and every exchange for 24 hours, plus bookmark IDs, the theme, the reading level, the text size and the headline animation setting. New chat keeps the earlier ones in the list, and each can be deleted. The gateway holds visitor IP addresses in memory for rate limiting and does not log them. The in-app `/privacy` and `/terms` pages describe this to readers; have them reviewed before a public launch and set `SYNAPTIX_CONTACT_EMAIL`. The AI and web-search providers receive necessary request data and have their own retention policies; do not enter sensitive information. Keys and private artifacts are excluded from Git. Experimental retrieval stays opt-in until relevance and actual token/latency tests are complete.
 
 ## Release operations
 
